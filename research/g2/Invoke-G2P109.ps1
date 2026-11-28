@@ -25,14 +25,20 @@ function New-P108Exact([string]$Op,[string[]]$Evidence,$Roles,[string]$Task){
 $bankPaths=@('P95_BINDING_BANK.json','P96_FRESH_BANK.json','P97_COVERAGE_BANK.json','P98_FRESH_BANK.json','P99_FRESH_BANK.json','P101_OPERATION_BANK.json','P103_FRESH_BANK.json')
 $ids=@('SUM-BASE','SUM-CONTEXT','DIFF-REVERSE','RATE-BASE','RATE-CONTEXT','J02','K101-01','L08','COST-BASE','UTILITY-REVERSE','PPV-CONTEXT','E04','G06','K101-03','L01','L07','CONTROL-MISSING','E01','E06','G02','G04','J07','L09','L12','CONTROL-QUOTE','K101-08')
 
-$all=@(foreach($name in $bankPaths){ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot $name))})
-Assert-P93 ($all.Count -eq 68 -and @($all.id|Sort-Object -Unique).Count -eq 68) 'Historical bank mismatch'
+# Windows PowerShell 5.1 emits a JSON array as one pipeline object.
+# Explicitly enumerate the decoded elements before aggregating banks.
+$all=@(foreach($name in $bankPaths){
+    $decoded=ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot $name))
+    foreach($item in @($decoded)){$item}
+})
+Assert-P93 ($all.Count -eq 68 -and @($all.id|Sort-Object -Unique).Count -eq 68) ('Historical bank mismatch: items='+$all.Count+' unique='+@($all.id|Sort-Object -Unique).Count)
 $cases=@(foreach($id in $ids){
     $hit=@($all|Where-Object id -ceq $id)
     Assert-P93 ($hit.Count -eq 1) ('Missing historical case '+$id)
     $hit[0]|Add-Member -NotePropertyName subset -NotePropertyValue 'FROZEN' -PassThru
 })
-$fresh=@(ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'P109_FRESH_BANK.json')))
+$freshDecoded=ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'P109_FRESH_BANK.json'))
+$fresh=@($freshDecoded)
 foreach($c in $fresh){$c|Add-Member -NotePropertyName subset -NotePropertyValue 'FRESH'}
 $cases=@($cases)+@($fresh)
 $checks=New-Object 'System.Collections.Generic.List[object]'
