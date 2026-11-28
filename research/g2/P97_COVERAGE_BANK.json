@@ -1,0 +1,235 @@
+[
+  {
+    "id": "E01",
+    "family": "COVERAGE",
+    "variant": "FRESH97",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 200 and completed 25 cases",
+      "A spent 800 and completed 25 cases (conflicting report; neither supersedes the other)",
+      "B spent 500 and completed 25 cases"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": [],
+      "cover": [
+        "C",
+        "C",
+        "R"
+      ]
+    }
+  },
+  {
+    "id": "E02",
+    "family": "COVERAGE",
+    "variant": "FRESH97",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "B spent 500 and completed 25 cases",
+      "A spent 800 and completed 25 cases (conflicting report; neither supersedes the other)",
+      "A spent 200 and completed 25 cases"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": [],
+      "cover": [
+        "R",
+        "C",
+        "C"
+      ]
+    }
+  },
+  {
+    "id": "E03",
+    "family": "COVERAGE",
+    "variant": "FRESH97",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 200 and completed 25 cases in the current reporting period",
+      "A spent 800 and completed 25 cases in the current reporting period",
+      "B spent 500 and completed 25 cases in the current reporting period"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": [],
+      "cover": [
+        "C",
+        "C",
+        "R"
+      ]
+    }
+  },
+  {
+    "id": "E04",
+    "family": "COVERAGE",
+    "variant": "FRESH97",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 800 and completed 25 cases (superseded estimate)",
+      "A spent 200 and completed 25 cases (final audited correction superseding the estimate)",
+      "B spent 500 and completed 25 cases"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 1,
+          "literal": "200"
+        },
+        {
+          "role": "a_success",
+          "source_index": 1,
+          "literal": "25"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 2,
+          "literal": "500"
+        },
+        {
+          "role": "b_success",
+          "source_index": 2,
+          "literal": "25"
+        }
+      ],
+      "cover": [
+        "R",
+        "U",
+        "U"
+      ]
+    }
+  },
+  {
+    "id": "E05",
+    "family": "COVERAGE",
+    "variant": "FRESH97",
+    "request": "Calculate current-year cost per completed case for both programs and compare.",
+    "evidence": [
+      "A current year: spent 200 and completed 25 cases",
+      "A prior year: spent 800 and completed 25 cases",
+      "B current year: spent 500 and completed 25 cases"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 0,
+          "literal": "200"
+        },
+        {
+          "role": "a_success",
+          "source_index": 0,
+          "literal": "25"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 2,
+          "literal": "500"
+        },
+        {
+          "role": "b_success",
+          "source_index": 2,
+          "literal": "25"
+        }
+      ],
+      "cover": [
+        "U",
+        "I",
+        "U"
+      ]
+    }
+  },
+  {
+    "id": "E06",
+    "family": "COVERAGE",
+    "variant": "FRESH97",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 200 and completed 25 cases",
+      "A's stated cost is disputed; no accepted cost is available",
+      "B spent 500 and completed 25 cases"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": [],
+      "cover": [
+        "C",
+        "C",
+        "R"
+      ]
+    }
+  },
+  {
+    "id": "E07",
+    "family": "COVERAGE",
+    "variant": "FRESH97",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 200 and completed 25 cases",
+      "B spent 500 and completed 25 cases",
+      "Unrelated audit: 800 records"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 0,
+          "literal": "200"
+        },
+        {
+          "role": "a_success",
+          "source_index": 0,
+          "literal": "25"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 1,
+          "literal": "500"
+        },
+        {
+          "role": "b_success",
+          "source_index": 1,
+          "literal": "25"
+        }
+      ],
+      "cover": [
+        "U",
+        "U",
+        "I"
+      ]
+    }
+  },
+  {
+    "id": "E08",
+    "family": "COVERAGE",
+    "variant": "FRESH97",
+    "request": "Estimate positive predictive value for the current population and explain.",
+    "evidence": [
+      "Current prevalence: 5%",
+      "Current prevalence: 20% (unresolved alternative report)",
+      "Sensitivity: 80%",
+      "Specificity: 90%"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": [],
+      "cover": [
+        "C",
+        "C",
+        "R",
+        "R"
+      ]
+    }
+  }
+]
