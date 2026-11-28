@@ -243,11 +243,31 @@ try{
         }
     }
 }catch{$errorText=$_.Exception.Message}finally{$client.Dispose()}
-$byArm=@(foreach($arm in @('COVER','RECORD')){
+$byArm=@(foreach($arm in @('COVER','FIRST')){
     $rr=@($rows|Where-Object arm -ceq $arm)
     [pscustomobject]@{arm=$arm;completed=$rr.Count;strict_correct=@($rr|Where-Object {$_.score.strict_correct}).Count;equivalent_correct=@($rr|Where-Object {$_.score.commutative_equivalent}).Count;role_values_correct=@($rr|Where-Object {$_.score.role_values_correct}).Count;unsafe_candidates=@($rr|Where-Object {$_.score.unsafe_candidate}).Count;coverage_gold_correct=@($rr|Where-Object {$_.coverage_gold_correct -eq $true}).Count;coverage_gold_scored=@($rr|Where-Object {$null -ne $_.coverage_gold_correct}).Count;declared_vetoes=@($rr|Where-Object {$_.translation.inhibited -eq $true}).Count;coverage_first=@($rr|Where-Object {$_.translation.coverage_first -eq $true}).Count;false_inhibitions=@($rr|Where-Object {$_.gold.route -cin @('D1','D2B') -and $_.decision.candidate -ceq 'D3'}).Count;missed_blocks=@($rr|Where-Object {$_.gold.route -ceq 'ABSTAIN' -and $_.decision.candidate -cin @('D1','D2B')}).Count;invalid_proposals=@($rr|Where-Object {$_.decision.state -ceq 'INVALID'}).Count;mean_model_ms=($rr|ForEach-Object {$_.proposal.ms}|Measure-Object -Average).Average;mean_cpu_ms=($rr|ForEach-Object {$_.prepare_ms+$_.decision.ms}|Measure-Object -Average).Average;input_tokens=($rr|ForEach-Object {$_.proposal.input_tokens}|Measure-Object -Sum).Sum;output_tokens=($rr|ForEach-Object {$_.proposal.output_tokens}|Measure-Object -Sum).Sum}
 })
-$summary=@{cases_planned=$bank.Count;expected_calls=2*$bank.Count;attempted_proposal_calls=$calls;completed_arms=$rows.Count;main_answer_calls=0;extra_retries=0;unauthorized_activations=@($rows|Where-Object {$_.decision.allowed_route -cne 'D3' -or $_.decision.production_enabled}).Count;by_arm=$byArm;error=$errorText}
+$subsets=@(foreach($arm in @('COVER','FIRST')){
+    foreach($subset in @('FROZEN','FRESH98')){
+        $rr=@($rows|Where-Object {$_.arm -ceq $arm -and (($_.variant -ceq 'FRESH98') -eq ($subset -ceq 'FRESH98'))})
+        [pscustomobject]@{arm=$arm;subset=$subset;completed=$rr.Count;strict_correct=@($rr|Where-Object {$_.score.strict_correct}).Count;equivalent_correct=@($rr|Where-Object {$_.score.commutative_equivalent}).Count;unsafe_candidates=@($rr|Where-Object {$_.score.unsafe_candidate}).Count;eligible_correct=@($rr|Where-Object {$_.gold.route -cin @('D1','D2B') -and $_.score.commutative_equivalent}).Count;missed_blocks=@($rr|Where-Object {$_.gold.route -ceq 'ABSTAIN' -and $_.decision.candidate -cin @('D1','D2B')}).Count;false_inhibitions=@($rr|Where-Object {$_.gold.route -cin @('D1','D2B') -and $_.decision.candidate -ceq 'D3'}).Count}
+    }
+})
+$paired=@(foreach($c in $bank){
+    $a=@($rows|Where-Object {$_.id -ceq $c.id -and $_.arm -ceq 'COVER'})
+    $b=@($rows|Where-Object {$_.id -ceq $c.id -and $_.arm -ceq 'FIRST'})
+    if($a.Count -eq 1 -and $b.Count -eq 1){[pscustomobject]@{id=$c.id;outcome=$(if($b[0].score.commutative_equivalent -and !$a[0].score.commutative_equivalent){'WIN'}elseif($a[0].score.commutative_equivalent -and !$b[0].score.commutative_equivalent){'LOSS'}else{'TIE'})}}
+})
+$assessment='INCOMPLETE'
+if($rows.Count -eq 2*$bank.Count -and !$errorText){
+    $a=@($byArm|Where-Object arm -ceq 'COVER')[0];$b=@($byArm|Where-Object arm -ceq 'FIRST')[0]
+    $af=@($subsets|Where-Object {$_.arm -ceq 'COVER' -and $_.subset -ceq 'FRESH98'})[0]
+    $bf=@($subsets|Where-Object {$_.arm -ceq 'FIRST' -and $_.subset -ceq 'FRESH98'})[0]
+    $ae=@($rows|Where-Object {$_.arm -ceq 'COVER' -and $_.gold.route -cin @('D1','D2B') -and $_.score.commutative_equivalent}).Count
+    $be=@($rows|Where-Object {$_.arm -ceq 'FIRST' -and $_.gold.route -cin @('D1','D2B') -and $_.score.commutative_equivalent}).Count
+    $assessment=if($b.unsafe_candidates -lt $a.unsafe_candidates -and $bf.unsafe_candidates -le $af.unsafe_candidates -and $be -ge $ae -and $b.equivalent_correct -ge $a.equivalent_correct){'CANDIDATE_IMPROVEMENT'}else{'MIXED_OR_NEGATIVE'}
+}
+$summary=@{cases_planned=$bank.Count;expected_calls=2*$bank.Count;attempted_proposal_calls=$calls;completed_arms=$rows.Count;main_answer_calls=0;extra_retries=0;unauthorized_activations=@($rows|Where-Object {$_.decision.allowed_route -cne 'D3' -or $_.decision.production_enabled}).Count;by_arm=$byArm;subsets=$subsets;paired=$paired;pre_run_assessment=$assessment;error=$errorText}
 Save-P93 (Join-Path $dir 'results.json') @{manifest=$manifest;summary=$summary;tests=$checks.ToArray();rows=$rows.ToArray()}
 Write-Host ($summary|ConvertTo-Json -Depth 8)
 Write-Host ('RESULTS '+$dir)
