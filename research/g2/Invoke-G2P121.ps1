@@ -82,6 +82,35 @@ Check-P121 'handoff/tampered' ($null -eq (New-LfoG2P121Handoff $pre 'INTERVENE')
 $pre.projection.context_sha256=$old
 $post=Invoke-LfoG2PostReview -Text '$$2+2=5$$' -ScopeId 'p121:unit' -TrustedEnvelope
 Check-P121 'post/positive' (@($post.findings|Where-Object {$_.state -ceq 'CONTRADICTED' -and $_.status -ceq 'VERIFIED'}).Count -eq 1)
+# Exercise the new persisted active stage separately from the inherited P120 fixture.
+$activeTmp=Join-Path ([IO.Path]::GetTempPath()) ('lfo-p121-active-'+[guid]::NewGuid().ToString('N'))
+$null=New-Item -ItemType Directory -Path $activeTmp
+try{
+    $logsDir=Join-Path $activeTmp 'logs';$stateDir=Join-Path $activeTmp 'state'
+    $null=New-Item -ItemType Directory -Path $logsDir,$stateDir
+    $pre.active_prompt=$true
+    $pre|Add-Member -NotePropertyName runtime_mode -NotePropertyValue 'INTERVENE'
+    $pre|Add-Member -NotePropertyName request_body_sha256 -NotePropertyValue (Get-LfoG2ConstructionHash ($inj.messages|ConvertTo-Json -Depth 20 -Compress))
+    $activeRow=[pscustomobject][ordered]@{event='turn';timestamp=[datetime]::UtcNow.ToString('o');epoch=1;turn_id=1;route='LOCAL';user=$prompt;assistant='20% prevalence implies 50%; 40% implies 72.7%.';stage_sources_schema=1;stage_sources=@(
+        @{stage_id='s1';actor='USER';stage='INPUT';phase='input';producer='USER';status='received';source_field='user'},
+        @{stage_id='s2';actor='LOCAL';stage='LOCAL_RESPONSE';phase='g2_p120_proposal';producer='LOCAL';status='returned';model='fixture';content=$fixture},
+        @{stage_id='s3';actor='LOCAL';stage='LOCAL_RESPONSE';phase='g2_p121_handoff';producer='WRAPPER';status='returned';content=$hh.content},
+        @{stage_id='s4';actor='FINAL';stage='FINAL_RESPONSE';phase='initial';producer='LOCAL';status='delivered';model='fixture';source_field='assistant'}
+    )}
+    $file='conversation-2026-11.jsonl'
+    [IO.File]::WriteAllText((Join-Path $logsDir $file),($activeRow|ConvertTo-Json -Depth 20 -Compress)+[Environment]::NewLine,$utf8)
+    $v=Complete-LfoG2P121Turn $pre $activeRow $file $logsDir $stateDir $null
+    $activeDb=Open-LfoG2ProcessingStore (Join-Path $stateDir 'g2-processing.db')
+    try{
+        $got=Read-LfoG2ProcessingRecord $activeDb $v.id $pre.scope_id
+        Check-P121 'handoff/persisted' ($got.payload.active_prompt -and $got.payload.mode -ceq 'INTERVENE' -and $got.payload.handoff.source.content_sha256 -ceq (Get-LfoG2ConstructionHash $hh.content))
+        Check-P121 'recovery/invalid-bound' ($(try{$null=Resume-LfoG2P121Outbox $activeDb $null $logsDir 0;$false}catch{$true}))
+    }finally{Close-LfoSqliteDatabase $activeDb}
+    $activeRow.stage_sources[2].content='tampered'
+    $rejected=$false
+    try{$null=Complete-LfoG2P121Turn $pre $activeRow $file $logsDir $stateDir $null}catch{$rejected=$true}
+    Check-P121 'handoff/reject-tampered-stage' $rejected
+}finally{Remove-Item -LiteralPath $activeTmp -Recurse -Force}
 $passed=@($checks|Where-Object pass).Count
 Write-Host "UNIT $passed/$($checks.Count)"
 foreach($t in ($checks|Where-Object {!$_.pass})){Write-Host ('FAILED '+$t.name)}
