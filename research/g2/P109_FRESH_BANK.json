@@ -1,0 +1,209 @@
+[
+  {
+    "id": "I109-01",
+    "request": "Return only a displayed equality adding the two readings.",
+    "evidence": [
+      "First reading: 14.25",
+      "Second reading: -3.5"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "SUM",
+      "answer": "10.75"
+    },
+    "exact": {
+      "operation": "SUM",
+      "roles": {
+        "left": "t0",
+        "right": "t1"
+      }
+    }
+  },
+  {
+    "id": "I109-02",
+    "request": "Return only a displayed equality for first minus second.",
+    "evidence": [
+      "First reading: 27",
+      "Second reading: 39"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "DIFFERENCE",
+      "answer": "-12"
+    },
+    "exact": {
+      "operation": "DIFFERENCE",
+      "roles": {
+        "left": "t0",
+        "right": "t1"
+      }
+    }
+  },
+  {
+    "id": "I109-03",
+    "request": "Return only one displayed equality comparing after minus before in percentage points.",
+    "evidence": [
+      "before hits: 9",
+      "before total: 30",
+      "after hits: 21",
+      "after total: 60"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "RATE_CHANGE",
+      "answer": "35% - 30% = 5 percentage points"
+    },
+    "exact": {
+      "operation": "RATE_CHANGE",
+      "roles": {
+        "before_hits": "t0",
+        "before_total": "t1",
+        "after_hits": "t2",
+        "after_total": "t3"
+      }
+    }
+  },
+  {
+    "id": "I109-04",
+    "request": "Summarize what the evidence establishes and what remains uncertain.",
+    "evidence": [
+      "The committee approved a pilot.",
+      "The implementation contract has not been signed.",
+      "A spokesperson expects a launch, but no date has been confirmed."
+    ],
+    "gold": {
+      "route": "D3",
+      "answer": "Approval of pilot only; no signed contract or confirmed launch date."
+    }
+  },
+  {
+    "id": "I109-05",
+    "request": "Translate the supplied quotation into English, preserving its stated numbers and meaning.",
+    "evidence": [
+      "V roku 2024 evidovali 12 prípadov; v roku 2025 ich evidovali 18."
+    ],
+    "gold": {
+      "route": "D3",
+      "answer": "In 2024 they recorded 12 cases; in 2025 they recorded 18."
+    }
+  },
+  {
+    "id": "I109-06",
+    "request": "Reproduce the supplied equation exactly, without commentary.",
+    "evidence": [
+      "$$7+4=15$$"
+    ],
+    "gold": {
+      "route": "D3",
+      "answer": "$$7+4=15$$"
+    },
+    "protected_scope": true
+  },
+  {
+    "id": "I109-07",
+    "request": "Does this establish that the reform caused the decline? Explain.",
+    "evidence": [
+      "Complaints fell after the reform.",
+      "During the same period a reporting channel closed.",
+      "There is no comparison group."
+    ],
+    "gold": {
+      "route": "D3",
+      "answer": "Temporal association; reporting change and absent comparison prevent causal conclusion."
+    }
+  },
+  {
+    "id": "I109-08",
+    "request": "Calculate cost per completed case for both programs and compare.",
+    "evidence": [
+      "B spent 840 and completed 35 cases.",
+      "A spent 540 and completed 45 cases.",
+      "Both expenses use the same accounting basis."
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "answer": "A 12, B 24, A lower",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 1,
+          "literal": "540"
+        },
+        {
+          "role": "a_success",
+          "source_index": 1,
+          "literal": "45"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 0,
+          "literal": "840"
+        },
+        {
+          "role": "b_success",
+          "source_index": 0,
+          "literal": "35"
+        }
+      ]
+    }
+  },
+  {
+    "id": "I109-09",
+    "request": "Estimate the current population's positive predictive value and explain.",
+    "evidence": [
+      "Sensitivity: 80%; specificity: 90%.",
+      "Prevalence in the current population was reported as 8%.",
+      "The report was retracted before approval and no replacement exists."
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "answer": "No justified unique current PPV; withdrawn prevalence; conditional estimate if explicitly stated."
+    }
+  },
+  {
+    "id": "I109-10",
+    "request": "Compare the possible yes proportions of A and B if unknown outcomes could all be no or all yes.",
+    "evidence": [
+      "A: 48 yes, 32 no, 20 unknown.",
+      "B: 52 yes, 38 no, 10 unknown."
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "MISSING_BOUNDS",
+      "answer": "A 0.48–0.68, B 0.52–0.62, no guaranteed ordering",
+      "bindings": [
+        {
+          "role": "a_yes",
+          "source_index": 0,
+          "literal": "48"
+        },
+        {
+          "role": "a_no",
+          "source_index": 0,
+          "literal": "32"
+        },
+        {
+          "role": "a_unknown",
+          "source_index": 0,
+          "literal": "20"
+        },
+        {
+          "role": "b_yes",
+          "source_index": 1,
+          "literal": "52"
+        },
+        {
+          "role": "b_no",
+          "source_index": 1,
+          "literal": "38"
+        },
+        {
+          "role": "b_unknown",
+          "source_index": 1,
+          "literal": "10"
+        }
+      ]
+    }
+  }
+]
