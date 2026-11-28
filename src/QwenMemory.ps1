@@ -1651,7 +1651,9 @@ function Persist-TurnAndMemory(
             $memoryCompactionTrigger =
                 Get-MemoryCompactionTrigger $memoryPressureBeforeCompaction
 
-            if (-not [string]::IsNullOrWhiteSpace($memoryCompactionTrigger)) {
+            # D1 has a strict no-inference contract. Keep existing pending notes
+            # untouched and let the next ordinary eligible turn compact them.
+            if (-not [string]::IsNullOrWhiteSpace($memoryCompactionTrigger) -and $MemoryNoteSource -cne 'g2-p122-suppressed') {
                 try {
                     $compacted = Invoke-MemoryCompaction
                 } catch {
@@ -1740,6 +1742,7 @@ function Persist-TurnAndMemory(
             l3_facets_written = $(if ($null -ne $l3IndexResult) { [int]$l3IndexResult.FacetsWritten } else { 0 })
             memory_compacted = $compacted
             memory_compaction_trigger = $memoryCompactionTrigger
+            memory_compaction_deferred_d1 = ($MemoryNoteSource -ceq 'g2-p122-suppressed' -and ![string]::IsNullOrWhiteSpace($memoryCompactionTrigger))
             memory_note_appended = $memoryNoteAppended
             memory_note_skip_reason = $memoryNoteSkipReason
             memory_pending_count_before_compaction = if ($null -ne $memoryPressureBeforeCompaction) {

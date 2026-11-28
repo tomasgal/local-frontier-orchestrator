@@ -46,7 +46,7 @@ function Complete-LfoG2P122Turn {
     $post=Invoke-LfoG2PostReview -Text ([string]$Row.assistant) -ScopeId $Construction.scope_id -TrustedEnvelope
     if($post.source_sha256 -cne $hash -or $post.output_changed -or @($post.findings|Where-Object state -ceq 'CONTRADICTED').Count -gt 0){throw 'P122_POST_BINDING_FAILED'}
     $id=Get-LfoG2ConstructionHash ('p122|'+$store+'|'+$SourceFile+'|'+$Row.epoch+'|'+$Row.turn_id)
-    $record=[pscustomobject][ordered]@{schema='g2-processing-live-v1';id=$id;scope_id=$Construction.scope_id;purpose='PROCESSING';status='UNVERIFIED';production_enabled=$false;active_prompt=$false;mode='INTERVENE';handoff=$null;user=$user.locator;proposal=$null;final=$final.locator;construction_source=$constructed.locator;authorization=$Construction.authorization;contract=$check.contract;construction=$Construction.decision;planned_route='D1';delivered_route='LOCAL';semantic_trust='UNVERIFIED';post=$post;observation_ids=@();npu=@{state='NOT_CONFIGURED';calls=0}}
+    $record=[pscustomobject][ordered]@{schema='g2-processing-live-v1';id=$id;scope_id=$Construction.scope_id;purpose='PROCESSING';status='UNVERIFIED';production_enabled=$false;active_prompt=$false;mode='INTERVENE';handoff=$null;user=$user.locator;proposal=$null;final=$final.locator;construction_source=$constructed.locator;authorization=$Construction.authorization;contract=$check.contract;construction=$Construction.decision;planned_route='D1';effective_g2_route='D1';delivered_route='LOCAL';semantic_trust='UNVERIFIED';post=$post;observation_ids=@();npu=@{state='NOT_CONFIGURED';calls=0}}
     $db=Open-LfoG2ProcessingStore (Join-Path $StateDir 'g2-processing.db')
     try{
         $h=Save-LfoG2P121Record $db $record @()

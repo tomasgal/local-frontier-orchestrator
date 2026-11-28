@@ -1340,6 +1340,9 @@ function Invoke-Qwen([string]$Prompt) {
         if($script:LfoG2P120Enabled -and ($script:LfoG2Controller.Mode -ceq 'OBSERVE' -or ($script:LfoG2P121Enabled -and $script:LfoG2Controller.Mode -ceq 'INTERVENE')) -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and !$explicitMemoryIntent){
             try{
                 $e=Get-LfoG2P120Input $Prompt
+                if(!$e -and $script:LfoG2P123Enabled -and !$localLookupBlocked){
+                    $e=Get-LfoG2P123Input $Prompt $script:LfoG2Controller.Mode
+                }
                 if($e){
                     $scope='p120:'+ $script:RuntimeState.epoch+':'+$script:RuntimeState.next_turn_id
                     $script:LfoG2P120Pre=Invoke-LfoG2P120Pre $e $scope {
@@ -1824,6 +1827,7 @@ try {
     }
     Write-Host ('[G2 '+$script:LfoG2Controller.Mode+'; policy='+$script:LfoG2Controller.InterventionPolicy+'; /epistemic status]')
 } catch {Write-Host '[G2 unavailable; chat continues.]' -ForegroundColor Yellow}
+$script:LfoG2P123Enabled=$false
 $script:LfoG2P122BEnabled=$false
 $script:LfoG2P122Enabled=$false
 $script:LfoG2P122Record=$null
@@ -1848,6 +1852,11 @@ if($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script
                     . (Join-Path $PSScriptRoot 'LfoG2P122BRuntime.ps1')
                     $script:LfoG2P122BEnabled=$true
                     Write-Host '[P122B DEV conditional D2b adapter enabled.]'
+                    if($env:LFO_G2_RUNTIME_P123 -ceq '1' -and (Test-Path -LiteralPath (Join-Path $script:DataRoot 'p123-dev.marker') -PathType Leaf)){
+                        . (Join-Path $PSScriptRoot 'LfoG2P123Runtime.ps1')
+                        $script:LfoG2P123Enabled=$true
+                        Write-Host '[P123 DEV current-user list segmentation: OBSERVE only.]'
+                    }
                 }
             }
         }

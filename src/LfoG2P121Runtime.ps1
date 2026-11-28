@@ -72,7 +72,12 @@ function Complete-LfoG2P121Turn {
         $src=Get-LfoG2P120Source $Row $SourceFile $store $Logs $hs[0].stage_id (Get-LfoG2ConstructionHash $expected.content)
         $handoff=[ordered]@{source=$src.locator;context_sha256=$expected.context_sha256;request_body_sha256=$Pre.request_body_sha256}
     }elseif($hs.Count -ne 0){throw 'UNEXPECTED_HANDOFF'}
-    $post=Invoke-LfoG2PostReview -Text ([string]$Row.assistant) -ScopeId $Pre.scope_id -TrustedEnvelope -ProtectedScope:($Pre.input.protected_scope -or $final.stage.producer -cne 'LOCAL')
+    # A wrapper-produced D2b final is eligible only after its full, source-bound
+    # release has been revalidated. Other wrapper paths stay protected.
+    $hybridRecord=$null
+    if($Pre.PSObject.Properties['hybrid']){$hybridRecord=Get-LfoG2P122BRecord $Pre $Row $SourceFile $store $Logs}
+    $authorizedHybrid=($null -ne $hybridRecord -and $hybridRecord.state -ceq 'D2B_RELEASED' -and $final.stage.producer -ceq 'WRAPPER' -and $final.stage.phase -ceq 'g2_p122b_d2b')
+    $post=Invoke-LfoG2PostReview -Text ([string]$Row.assistant) -ScopeId $Pre.scope_id -TrustedEnvelope -ProtectedScope:($Pre.input.protected_scope -or ($final.stage.producer -cne 'LOCAL' -and !$authorizedHybrid))
     if($post.source_sha256 -cne $finalHash -or $post.output_changed){throw 'POST_BINDING_FAILED'}
     $id=Get-LfoG2ConstructionHash ('p121|'+$store+'|'+$SourceFile+'|'+$Row.epoch+'|'+$Row.turn_id)
     $risk=New-Object 'System.Collections.Generic.List[object]'
@@ -91,8 +96,11 @@ function Complete-LfoG2P121Turn {
         $o
     })
     $record=[pscustomobject][ordered]@{schema='g2-processing-live-v1';id=$id;scope_id=$Pre.scope_id;purpose='PROCESSING';status='UNVERIFIED';production_enabled=$false;active_prompt=[bool]$Pre.active_prompt;mode=$Pre.runtime_mode;handoff=$handoff;user=$user.locator;proposal=if($pr){$pr.locator}else{$null};final=$final.locator;request_sha256=$Pre.plan.request_sha256;evidence=@(for($i=0;$i -lt $Pre.input.evidence.Count;$i++){[ordered]@{id=('e'+$i);sha256=Get-LfoG2ConstructionHash $Pre.input.evidence[$i];origin='USER_ENVELOPE_DECODED';layer='L0_USER';index=$i}});candidate=$Pre.plan.candidate;planned_route=$Pre.plan.route;delivered_route=[string]$Row.route;reason=$Pre.reason;policy=$Pre.policy;proposal_attempts=$Pre.attempted;proposal_complete=$Pre.complete;proposal_transport_error=$Pre.transport_error;protected_scope=$Pre.input.protected_scope;pre_findings=$Pre.plan.findings;projection=$Pre.projection;post=$post;risk=$risk.ToArray();observation_ids=@($items|ForEach-Object observation_id);npu=$Pre.npu;pre_ms=$Pre.pre_ms}
-    if($Pre.PSObject.Properties['hybrid']){
-        $record|Add-Member -NotePropertyName hybrid -NotePropertyValue (Get-LfoG2P122BRecord $Pre $Row $SourceFile $store $Logs)
+    if($hybridRecord){$record|Add-Member -NotePropertyName hybrid -NotePropertyValue $hybridRecord}
+    $record|Add-Member -NotePropertyName effective_g2_route -NotePropertyValue $(if($authorizedHybrid){'D2B'}else{'D3'})
+    if($Pre.input.PSObject.Properties['segmentation']){
+        $record|Add-Member -NotePropertyName segmentation -NotePropertyValue (Confirm-LfoG2P123Segmentation $Pre.input ([string]$Row.user) $Pre.runtime_mode)
+        foreach($ev in $record.evidence){$ev.origin='USER_LIST_SPAN'}
     }
     $db=Open-LfoG2ProcessingStore (Join-Path $StateDir 'g2-processing.db')
     try{
