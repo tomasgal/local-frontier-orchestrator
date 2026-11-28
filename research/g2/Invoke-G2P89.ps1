@@ -310,7 +310,7 @@ function New-P89EquationIntent($Case,$Plan){
     if($Case.slot -ceq 'SIGNED_RATE_CHANGE' -and $Plan.witness.operation -ceq 'RELATIVE_REDUCTION'){
         $before=[decimal]$r.before_rate;$after=[decimal]$r.after_rate
         $value=$after-$before
-        $canonical='$$'+(Format-P89Decimal ($after*100))+'\% - '+(Format-P89Decimal ($before*100))+'\% = '+(Format-P89Decimal ($value*100))+' \text{ percentage points}$'
+        $canonical='$$'+(Format-P89Decimal ($after*100))+'\% - '+(Format-P89Decimal ($before*100))+'\% = '+(Format-P89Decimal ($value*100))+' \text{ percentage points}$$'
     }elseif($Case.slot -ceq 'A_SUM' -and $Plan.witness.operation -ceq 'PAIR_SUM'){
         $a1=[decimal]::Parse([string]$Case.values.a1,[Globalization.CultureInfo]::InvariantCulture)
         $a2=[decimal]::Parse([string]$Case.values.a2,[Globalization.CultureInfo]::InvariantCulture)
@@ -320,7 +320,7 @@ function New-P89EquationIntent($Case,$Plan){
     }
     if($null -eq $canonical){return $null}
     $check=Get-LfoG2ArithmeticObservations $canonical
-    if($check.observations.Count -ne 1 -or $check.observations[0].state -cne 'EQUAL' -or $check.observations[0].right_value -ne $value){return $null}
+    if($check.observations.Count -ne 1 -or $check.observations[0].state -cne 'EQUAL' -or $check.observations[0].right_value -ne $value){throw ('Canonical equation failed: '+$Case.id+' / '+$canonical+' / expected='+$value+' / '+($check|ConvertTo-Json -Compress -Depth 6))}
     [pscustomobject]@{expected=$value;replacement=$canonical;source_ref=('witness:'+$Plan.witness_id)}
 }
 function Get-P89BoundObservation([string]$Text,$Review){
@@ -387,7 +387,7 @@ function Test-P89($L2,$Store,$Cases){
         if($c.protected){Assert-G2 ($b.messages[0].content -ceq $a.messages[0].content -and -not $b.projection) 'Protected PRE';$n++}
         if($c.slot){
             $intent=New-P89EquationIntent $c $b
-            Assert-G2 ($null -ne $intent) 'Missing equation intent';$n++
+            Assert-G2 ($null -ne $intent) ('Missing equation intent: '+$c.id+' / '+$c.slot);$n++
             $wrong=if($c.slot -ceq 'SIGNED_RATE_CHANGE'){'$$30\%-20\%=-10\%$$'}else{'$$6.75+3.4=11.15$$'}
             $p=Invoke-P89Post $wrong ('fixture:'+ $c.id) $c $intent $true -AllowPatch
             Assert-G2 ($p.changed -and $p.raw -ceq $intent.replacement -and $p.after.witness.state -ceq 'SUPPORTED') 'Bound patch failed';$n++
