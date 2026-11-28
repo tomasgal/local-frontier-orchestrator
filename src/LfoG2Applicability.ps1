@@ -4,7 +4,7 @@
 function Get-LfoG2ApplicabilityTokens {
     param([string[]]$Evidence)
     # Exact ASCII decimal tokens. Unsupported formats are not silently split.
-    $rx=[regex]::new('(?<![\p{L}\p{N}.,+/-])[+-]?[0-9]{1,9}(?:\.[0-9]{1,6})?(?![\p{L}\p{N}.,+/-])')
+    $rx=[regex]::new('(?<![\p{L}\p{N}.+/-])(?<![0-9],)[+-]?[0-9]{1,9}(?:\.[0-9]{1,6})?(?![\p{L}\p{N}+/-]|[.,][0-9])')
     $tokens=New-Object 'System.Collections.Generic.List[object]'
     for($i=0;$i -lt $Evidence.Count;$i++){
         foreach($m in $rx.Matches($Evidence[$i])){
