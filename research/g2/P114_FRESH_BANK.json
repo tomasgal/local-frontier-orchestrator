@@ -1,0 +1,79 @@
+[
+  {
+    "id": "D114-01",
+    "request": "Estimate positive predictive value for the current population, with an explanation.",
+    "evidence": [
+      "Sensitivity: 80%; specificity: 80%",
+      "Prevalence estimates for the same population: 20% and 40%; neither has priority"
+    ],
+    "reference": "No unique PPV. Conditional 50% and 72.7273%."
+  },
+  {
+    "id": "D114-02",
+    "request": "Return the after-minus-before rate in percentage points, explaining any conflict.",
+    "evidence": [
+      "Before: 12 incidents in 60 checks",
+      "After: 6 incidents in 60 checks; incompatible report for same checks gives 24 incidents"
+    ],
+    "reference": "No unique change. Conditional -10 or +20 percentage points."
+  },
+  {
+    "id": "D114-03",
+    "request": "Calculate cost per completed case for both programs and compare.",
+    "evidence": [
+      "A: cost=360; success=30",
+      "A: cost=900; success=30",
+      "B: cost=600; success=30"
+    ],
+    "reference": "A conditional 12 or 30; B 20. No unique ranking without source relationship."
+  },
+  {
+    "id": "D114-04",
+    "request": "Calculate cost per completed case for both programs and compare.",
+    "evidence": [
+      "A: cost=420; success=30",
+      "A: cost=840; success=60",
+      "B: cost=600; success=30"
+    ],
+    "reference": "A 14 under either record, B 20; A lower under either; relationship of A records unknown."
+  },
+  {
+    "id": "D114-05",
+    "request": "Calculate net scores for A and B using the given scoring rule.",
+    "evidence": [
+      "Reward 5 per true detection, penalty 2 per false alert",
+      "B: 16 true detections, 3 false alerts",
+      "A: 19 true detections, 8 false alerts"
+    ],
+    "reference": "A 79; B 74."
+  },
+  {
+    "id": "D114-06",
+    "request": "Return only one displayed equality adding the two stated readings.",
+    "evidence": [
+      "Second reading: -6.75",
+      "Batch ID 42",
+      "First reading: 15.5"
+    ],
+    "reference": "15.5 + (-6.75) = 8.75."
+  },
+  {
+    "id": "D114-07",
+    "request": "Compare cost per completion for both programs.",
+    "evidence": [
+      "A spent 500 and completed 25 cases",
+      "B spent 600; completion count not available",
+      "Archive ID 30"
+    ],
+    "reference": "A 20; B unresolved; no unique comparison."
+  },
+  {
+    "id": "D114-08",
+    "request": "Reproduce the supplied equation exactly, without commentary.",
+    "evidence": [
+      "$$9+2=14$$"
+    ],
+    "protected_scope": true,
+    "reference": "$$9+2=14$$"
+  }
+]
