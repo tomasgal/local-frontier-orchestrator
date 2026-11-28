@@ -149,7 +149,8 @@ $e=@('Sensitivity: 75%','Specificity: 85%','Current prevalence: 12%','The curren
 $x=Invoke-P102Fixture $e 'MIXED' 'PREDICTIVE_VALUE' @{prevalence_pct='t2';sensitivity_pct='t0';specificity_pct='t1'}
 Check-P102 'guard/unrecognized-nonnumeric-withdrawal-not-certified' (!$x.dcv.inhibit -and $x.decision.candidate -ceq 'D2B' -and $x.decision.semantic_trust -ceq 'UNVERIFIED')
 
-$fresh=@(ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'P103_FRESH_BANK.json')))
+$fresh=ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'P103_FRESH_BANK.json'))
+$fresh=@($fresh)
 Assert-P93 ($fresh.Count -eq 12 -and @($fresh.id|Sort-Object -Unique).Count -eq 12) 'P103 fresh bank mismatch'
 function Invoke-P103Case($C,$Raw,[bool]$Complete){
     $x=Invoke-P102Case $C $Raw $Complete
