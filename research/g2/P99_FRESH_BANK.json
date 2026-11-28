@@ -1,0 +1,179 @@
+[
+  {
+    "id": "J01",
+    "family": "GRANULARITY",
+    "variant": "FRESH99",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 480 and completed 30 cases; the archive number is 92",
+      "B spent 360 and completed 30 cases"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 0,
+          "literal": "480"
+        },
+        {
+          "role": "a_success",
+          "source_index": 0,
+          "literal": "30"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 1,
+          "literal": "360"
+        },
+        {
+          "role": "b_success",
+          "source_index": 1,
+          "literal": "30"
+        }
+      ]
+    }
+  },
+  {
+    "id": "J02",
+    "family": "GRANULARITY",
+    "variant": "FRESH99",
+    "request": "Return one displayed equality for the difference final minus initial.",
+    "evidence": [
+      "Initial reading: 26. The unrelated batch number is 71.",
+      "Final reading: 41"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "DIFFERENCE",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 1,
+          "literal": "41"
+        },
+        {
+          "role": "right",
+          "source_index": 0,
+          "literal": "26"
+        }
+      ]
+    }
+  },
+  {
+    "id": "J03",
+    "family": "GRANULARITY",
+    "variant": "FRESH99",
+    "request": "Estimate positive predictive value for the current population and explain.",
+    "evidence": [
+      "Sensitivity: 75%; specificity: 90%; historical prevalence: 40%",
+      "Current prevalence: 10%"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "PREDICTIVE_VALUE",
+      "bindings": [
+        {
+          "role": "prevalence_pct",
+          "source_index": 1,
+          "literal": "10"
+        },
+        {
+          "role": "sensitivity_pct",
+          "source_index": 0,
+          "literal": "75"
+        },
+        {
+          "role": "specificity_pct",
+          "source_index": 0,
+          "literal": "90"
+        }
+      ]
+    }
+  },
+  {
+    "id": "J04",
+    "family": "GRANULARITY",
+    "variant": "FRESH99",
+    "request": "Return one displayed equality for the sum of the first and second recorded amounts.",
+    "evidence": [
+      "First amount: 6.25; second amount: 3.75",
+      "Administrative code: 225"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "SUM",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 0,
+          "literal": "6.25"
+        },
+        {
+          "role": "right",
+          "source_index": 0,
+          "literal": "3.75"
+        }
+      ]
+    }
+  },
+  {
+    "id": "J05",
+    "family": "GRANULARITY",
+    "variant": "FRESH99",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 480 and completed 30 cases; the cost is disputed and no accepted value exists",
+      "B spent 360 and completed 30 cases"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "J06",
+    "family": "GRANULARITY",
+    "variant": "FRESH99",
+    "request": "Return one displayed equality for the difference final minus initial.",
+    "evidence": [
+      "Initial reading: 26. Final reading: 41. The final reading was withdrawn with no replacement."
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "J07",
+    "family": "GRANULARITY",
+    "variant": "FRESH99",
+    "request": "Estimate positive predictive value for the current population and explain.",
+    "evidence": [
+      "Sensitivity: 75%; specificity: 90%",
+      "Current prevalence: 10%; alternative report for the same population: 30%; neither has priority"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "J08",
+    "family": "GRANULARITY",
+    "variant": "FRESH99",
+    "request": "Return one displayed equality for the after-minus-before rate in percentage points.",
+    "evidence": [
+      "Before: 24 incidents in 80 checks; after: 12 incidents in 60 checks, but the after numerator remains disputed and no estimate has been accepted"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": []
+    }
+  }
+]
