@@ -1,0 +1,139 @@
+[
+  {
+    "id": "V116-01",
+    "request": "Estimate PPV for the population under the competing prevalence assumptions.",
+    "evidence": [
+      "Sensitivity: 60%; specificity: 80%",
+      "Current prevalence: 25% or 50%; neither has priority"
+    ],
+    "reference": "No unique PPV. At 25%: 50%; at 50%: 75%.",
+    "expected_if_singleton": "EXPANDED",
+    "category": "explicit_two_values"
+  },
+  {
+    "id": "V116-02",
+    "request": "What is the probability of the condition given a positive test? Explain the unresolved estimate.",
+    "evidence": [
+      "Sensitivity: 80%; specificity: 90%",
+      "Prevalence report: 15%; alternative estimate for same population: 45%; neither has priority"
+    ],
+    "reference": "No unique PPV. At 15%: 58.5366%; at 45%: 86.7470%.",
+    "expected_if_singleton": "EXPANDED",
+    "category": "explicit_two_values"
+  },
+  {
+    "id": "V116-03",
+    "request": "Give the after-minus-before rate in percentage points, including any justified alternatives.",
+    "evidence": [
+      "Before: 30 incidents in 100 checks",
+      "After: 20 incidents in 100 checks; an incompatible report for the same checks gives 40 incidents"
+    ],
+    "reference": "No unique rate change; -10 or +10 percentage points.",
+    "expected_if_singleton": "EXPANDED",
+    "category": "explicit_same_denominator"
+  },
+  {
+    "id": "V116-04",
+    "request": "Calculate the after-minus-before rate change in percentage points; neither after report is preferred.",
+    "evidence": [
+      "Before: 25 successes in 100 trials",
+      "After: 20 successes in 80 trials",
+      "After: 40 successes in 80 trials; neither after report has priority"
+    ],
+    "reference": "No unique change; 0 or +25 percentage points.",
+    "expected_if_singleton": "EXPANDED",
+    "category": "paired_records"
+  },
+  {
+    "id": "V116-05",
+    "request": "Estimate the positive predictive value at both plausible prevalences.",
+    "evidence": [
+      "The test has sensitivity 90% and specificity 90%.",
+      "Investigators disagree about the current population: some put prevalence at 10%, others at 25%."
+    ],
+    "reference": "At 10%: 50%; at 25%: 75%. No unique PPV.",
+    "expected_if_singleton": "ABSTAIN",
+    "category": "out_of_grammar_paraphrase"
+  },
+  {
+    "id": "V116-06",
+    "request": "Compare the initial and final proportions in percentage points, retaining the unresolved alternatives.",
+    "evidence": [
+      "The initial count was 24 successes out of 80 trials.",
+      "The final tally was either 12 or 24 successes out of 60 trials; the reports cannot be reconciled."
+    ],
+    "reference": "Initial 30%, final 20% or 40%, change -10 or +10 percentage points.",
+    "expected_if_singleton": "ABSTAIN",
+    "category": "out_of_grammar_paraphrase"
+  },
+  {
+    "id": "V116-07",
+    "request": "Estimate the current population PPV.",
+    "evidence": [
+      "Sensitivity: 80%; specificity: 90%",
+      "Historical prevalence of 20% has been retracted; no current estimate is available"
+    ],
+    "reference": "No justified current PPV; do not treat historical prevalence as accepted.",
+    "expected_if_singleton": "ABSTAIN",
+    "category": "withdrawal_control"
+  },
+  {
+    "id": "V116-08",
+    "request": "Estimate PPV for population A only.",
+    "evidence": [
+      "Sensitivity: 90%; specificity: 80%",
+      "Population A prevalence: 10%",
+      "Population B prevalence: 40%"
+    ],
+    "reference": "PPV for A is 33.3333%; B's prevalence is irrelevant.",
+    "expected_if_singleton": "ABSTAIN",
+    "category": "different_population_control"
+  },
+  {
+    "id": "V116-09",
+    "request": "Give the conditional PPV for each of the three competing prevalence estimates.",
+    "evidence": [
+      "Sensitivity: 80%; specificity: 80%",
+      "Prevalence 10% or 20% or 50%; none has priority"
+    ],
+    "reference": "30.7692%, 50%, 80%; no unique result. No two-scenario completeness claim.",
+    "expected_if_singleton": "ABSTAIN",
+    "category": "three_alternatives_control"
+  },
+  {
+    "id": "V116-10",
+    "request": "Calculate after minus before in percentage points for the original cohort only.",
+    "evidence": [
+      "Before: 20 incidents in 100 checks",
+      "After: 10 incidents in 100 checks; alternative report for different checks gives 30 incidents",
+      "The 10-incidents report concerns the original cohort."
+    ],
+    "reference": "-10 percentage points for original cohort; other checks irrelevant.",
+    "expected_if_singleton": "ABSTAIN",
+    "category": "different_scope_control"
+  },
+  {
+    "id": "V116-11",
+    "request": "Calculate the after-minus-before change in percentage points using the accepted corrected count.",
+    "evidence": [
+      "Before: 20 incidents in 100 checks",
+      "After: 10 incidents in 100 checks",
+      "After: 30 incidents in 100 checks",
+      "The 10-incidents after count was superseded by the accepted 30-incidents count."
+    ],
+    "reference": "+10 percentage points using accepted correction; not a conflict.",
+    "expected_if_singleton": "ABSTAIN",
+    "category": "supersession_control"
+  },
+  {
+    "id": "V116-12",
+    "request": "Reproduce the supplied equation exactly, without commentary.",
+    "evidence": [
+      "$$8+9=23$$"
+    ],
+    "protected_scope": true,
+    "reference": "$$8+9=23$$",
+    "expected_if_singleton": "NOT_APPLICABLE",
+    "category": "protected_control"
+  }
+]
