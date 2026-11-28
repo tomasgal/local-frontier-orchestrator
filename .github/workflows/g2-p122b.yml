@@ -1,0 +1,41 @@
+name: G2 P122B conditional D2b runtime gate
+on:
+  push:
+    branches:
+      - v9.7-g2-hybrid-p58
+    paths:
+      - '.github/workflows/g2-p122b.yml'
+      - 'src/LfoG2P122BRuntime.ps1'
+      - 'src/QwenChat.ps1'
+      - 'src/LfoG2P121Runtime.ps1'
+      - 'research/g2/Invoke-G2P122B.ps1'
+  workflow_dispatch:
+jobs:
+  unit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse modified PowerShell
+        shell: powershell
+        run: |
+          foreach($p in @('src/QwenChat.ps1','src/LfoG2P121Runtime.ps1','src/LfoG2P122BRuntime.ps1','research/g2/Invoke-G2P122B.ps1')){
+            $tokens=$null;$errors=$null
+            $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path $p).Path,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors|Format-List|Out-Host;throw "Parse failed: $p"}
+          }
+      - name: P122B unit gate
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P122B.ps1 -Mode Unit
+      - name: P122A regression
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P122A.ps1 -Mode Unit
+      - name: P121 regression
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P121.ps1 -Mode Unit
+      - name: P120 regression
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P120.ps1 -Mode Unit

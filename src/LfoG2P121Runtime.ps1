@@ -91,6 +91,9 @@ function Complete-LfoG2P121Turn {
         $o
     })
     $record=[pscustomobject][ordered]@{schema='g2-processing-live-v1';id=$id;scope_id=$Pre.scope_id;purpose='PROCESSING';status='UNVERIFIED';production_enabled=$false;active_prompt=[bool]$Pre.active_prompt;mode=$Pre.runtime_mode;handoff=$handoff;user=$user.locator;proposal=if($pr){$pr.locator}else{$null};final=$final.locator;request_sha256=$Pre.plan.request_sha256;evidence=@(for($i=0;$i -lt $Pre.input.evidence.Count;$i++){[ordered]@{id=('e'+$i);sha256=Get-LfoG2ConstructionHash $Pre.input.evidence[$i];origin='USER_ENVELOPE_DECODED';layer='L0_USER';index=$i}});candidate=$Pre.plan.candidate;planned_route=$Pre.plan.route;delivered_route=[string]$Row.route;reason=$Pre.reason;policy=$Pre.policy;proposal_attempts=$Pre.attempted;proposal_complete=$Pre.complete;proposal_transport_error=$Pre.transport_error;protected_scope=$Pre.input.protected_scope;pre_findings=$Pre.plan.findings;projection=$Pre.projection;post=$post;risk=$risk.ToArray();observation_ids=@($items|ForEach-Object observation_id);npu=$Pre.npu;pre_ms=$Pre.pre_ms}
+    if($Pre.PSObject.Properties['hybrid']){
+        $record|Add-Member -NotePropertyName hybrid -NotePropertyValue (Get-LfoG2P122BRecord $Pre $Row $SourceFile $store $Logs)
+    }
     $db=Open-LfoG2ProcessingStore (Join-Path $StateDir 'g2-processing.db')
     try{
         $h=Save-LfoG2P121Record $db $record $items

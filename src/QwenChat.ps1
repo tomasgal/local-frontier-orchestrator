@@ -1353,6 +1353,25 @@ function Invoke-Qwen([string]$Prompt) {
                 }
             }catch{$script:LfoG2P120Pre=$null;Write-Host '[P120 PRE failed; ordinary answer continues.]' -ForegroundColor Yellow}
         }
+        $hybrid=$null
+        if($script:LfoG2P122BEnabled -and $script:LfoG2P120Pre -and !$localLookupBlocked){
+            try{
+                $packet=New-LfoG2P122BPacket $script:LfoG2P120Pre $script:LfoG2Controller.Mode
+                if($packet){
+                    $raw='';$complete=$false
+                    $body=@{model=$Model;messages=@(@{role='system';content=(Get-LfoG2P122BSystem)},@{role='user';content=$packet.payload_json});think=$false;stream=$false;format='json';keep_alive='5m';options=@{num_predict=1536;temperature=0;seed=105}}|ConvertTo-Json -Depth 20 -Compress
+                    try{$v=Invoke-LfoChatApi -Phase 'g2_p122b_review' -Body $body;$raw=[string]$v.message.content;$complete=($v.done -eq $true -and $v.done_reason -ceq 'stop')}catch{}
+                    $hybrid=Complete-LfoG2P122BReview $packet $raw $complete
+                    $script:LfoG2P120Pre|Add-Member -NotePropertyName hybrid -NotePropertyValue $hybrid
+                    if($raw.Length -gt 0){Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p122b_review' 'LOCAL' $raw $(if($complete){'returned'}else{'failed'})}
+                    if($hybrid.release){Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p122b_data' 'WRAPPER' $hybrid.data 'returned'}
+                }
+            }catch{$hybrid=$null;Write-Host '[P122B review failed; ordinary answer continues.]' -ForegroundColor Yellow}
+        }
+        if($hybrid -and $hybrid.release){
+            $route='LOCAL';$finalContent=$hybrid.output;$finalProducer='WRAPPER';$finalPhase='g2_p122b_d2b'
+            Write-Host '[G2 D2b: conditional CPU block and normalized interpretation.]' -ForegroundColor DarkCyan
+        }else{
         $r = Invoke-QwenLocalApi
         if($script:LfoG2P121Enabled -and $script:LfoG2P120Pre -and $script:LfoG2P120Pre.active_prompt){
             Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p121_handoff' 'WRAPPER' $script:LfoG2P120Pre.sent_handoff 'returned'
@@ -1458,6 +1477,7 @@ function Invoke-Qwen([string]$Prompt) {
         $localPostSw.Stop()
         Add-LfoTurnPhase -Phase 'local_response_processing' -Kind 'prepare' `
             -WallSeconds $localPostSw.Elapsed.TotalSeconds
+        }
     }
 
     if ($route -eq 'FRONTIER') {
@@ -1647,6 +1667,9 @@ $recentContext
     if($script:LfoG2P121Enabled -and $script:LfoG2P120Pre -and $script:LfoG2P120Pre.active_prompt){
         $inlineMemoryNote=$null;$inlineMemoryOps=[pscustomobject]@{Valid=@();Rejected=@()};$memoryNoteSource='g2-p121-suppressed'
     }
+    if($script:LfoG2P122BEnabled -and $script:LfoG2P120Pre -and $script:LfoG2P120Pre.hybrid){
+        $inlineMemoryNote=$null;$inlineMemoryOps=[pscustomobject]@{Valid=@();Rejected=@()};$memoryNoteSource='g2-p122b-suppressed'
+    }
     # Keep a deterministic evidence boundary in the delivered/exported answer
     # even if the model fails to follow its epistemic instruction.
     $runtimeAnnotation=''
@@ -1801,6 +1824,7 @@ try {
     }
     Write-Host ('[G2 '+$script:LfoG2Controller.Mode+'; policy='+$script:LfoG2Controller.InterventionPolicy+'; /epistemic status]')
 } catch {Write-Host '[G2 unavailable; chat continues.]' -ForegroundColor Yellow}
+$script:LfoG2P122BEnabled=$false
 $script:LfoG2P122Enabled=$false
 $script:LfoG2P122Record=$null
 $script:LfoG2P121Enabled=$false
@@ -1820,6 +1844,11 @@ if($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script
                 . (Join-Path $PSScriptRoot 'LfoG2P122Runtime.ps1')
                 $script:LfoG2P122Enabled=$true
                 Write-Host '[P122A DEV typed D1 adapter enabled.]'
+                if($env:LFO_G2_RUNTIME_P122B -ceq '1'){
+                    . (Join-Path $PSScriptRoot 'LfoG2P122BRuntime.ps1')
+                    $script:LfoG2P122BEnabled=$true
+                    Write-Host '[P122B DEV conditional D2b adapter enabled.]'
+                }
             }
         }
         Write-Host '[P120 DEV OBSERVE adapter enabled; explicit G2-RECORDS/1 envelopes only.]'
