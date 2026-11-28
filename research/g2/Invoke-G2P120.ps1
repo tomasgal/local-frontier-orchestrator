@@ -40,7 +40,7 @@ try{
         @{stage_id='s2';actor='LOCAL';stage='LOCAL_RESPONSE';phase='g2_p120_proposal';producer='LOCAL';status='returned';model='fixture';content=$fixture},
         @{stage_id='s3';actor='FINAL';stage='FINAL_RESPONSE';phase='initial';producer='LOCAL';status='delivered';model='fixture';source_field='assistant'}
     )}
-    $file='conversation-2026-11.jsonl';[IO.File]::WriteAllText((Join-Path $logs $file),($row|ConvertTo-Json -Depth 12 -Compress)+"\n",$utf8)
+    $file='conversation-2026-11.jsonl';[IO.File]::WriteAllText((Join-Path $logs $file),($row|ConvertTo-Json -Depth 12 -Compress)+[Environment]::NewLine,$utf8)
     $v=Complete-LfoG2P120Turn $pre $row $file $logs $state $null
     Check-P120 'sqlite/store' ($v.status -ceq 'STORED' -and $v.observations -eq 1 -and $v.receipts[0].outcome -ceq 'PENDING')
     $db=Open-LfoG2ProcessingStore (Join-Path $state 'g2-processing.db')
