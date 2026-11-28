@@ -24,7 +24,8 @@ function New-P116MainInput($Case,$Projection,[string]$Plain,[string]$Compact){
 }
 $checks=New-Object 'System.Collections.Generic.List[object]'
 function Check-P116([string]$Name,[bool]$Pass){$checks.Add([pscustomobject]@{name=$Name;pass=$Pass})}
-$fresh=@(ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'P116_FRESH_BANK.json')))
+$decoded=ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'P116_FRESH_BANK.json'))
+$fresh=@($decoded)
 Check-P116 'bank/count' ($fresh.Count -eq 12 -and @($fresh.id|Sort-Object -Unique).Count -eq 12)
 Check-P116 'bank/positive' (@($fresh|Where-Object expected_if_singleton -ceq 'EXPANDED').Count -eq 4)
 Check-P116 'bank/abstention' (@($fresh|Where-Object expected_if_singleton -ceq 'ABSTAIN').Count -eq 7)
