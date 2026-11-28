@@ -18,8 +18,8 @@ function New-P122Fixture([string]$Prompt,[string]$Operation,$Roles){
     $p=New-LfoG2RecordEvidence $e.evidence
     $cover=[ordered]@{};foreach($r in $p.records){$cover[$r.record]='A'}
     $bind=[ordered]@{};foreach($role in $Roles.Keys){$bind[$role]=(@($p.refs|Where-Object token_id -ceq $Roles[$role]))[0].ref}
-    $raw=[ordered]@{cover=$cover;intent='MIXED';op=$Operation;bind=$bind}|ConvertTo-Json -Depth 8 -Compress
-    Invoke-LfoG2P120Pre $e 'p120:1:1' {param($system,$data);[pscustomobject]@{raw=$raw;complete=$true}}
+    $fixtureRaw=[ordered]@{cover=$cover;intent='MIXED';op=$Operation;bind=$bind}|ConvertTo-Json -Depth 8 -Compress
+    Invoke-LfoG2P120Pre $e 'p120:1:1' {param($system,$data);[pscustomobject]@{raw=$fixtureRaw;complete=$true}}
 }
 $pre=New-P122Fixture $clean 'COST_PER_SUCCESS' ([ordered]@{a_cost='t0';a_success='t1';b_cost='t2';b_success='t3'})
 $packet=New-LfoG2P122BPacket $pre 'INTERVENE'
@@ -110,7 +110,7 @@ function Read-Host {
 & (Join-Path $Repo 'src/QwenChat.ps1') -ConfigPath $Config -Model $Model -ContextLengthHint 16384
 '@
 $wrapper=Join-Path $root 'child.ps1';[IO.File]::WriteAllText($wrapper,$child,$utf8)
-$gates=[ordered]@{controls=$false;provenance=$false;release=$false;fallback=$false;storage=$false}
+$gates=[ordered]@{controls=$false;provenance=$false;release=$false;fallback_contract=$false;storage=$false}
 $turns=@();$traces=@();$rows=@();$db=$null;$errorText=$null;$childCode=$null
 try{
     & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $wrapper -Repo $repo -Root $root -Config $cfgPath -Model $Model 2>&1|Tee-Object -FilePath (Join-Path $root 'runtime-console.txt')|Out-Host
@@ -138,11 +138,11 @@ try{
             foreach($x in $expected){Assert-P122 ($h.review.data -cmatch ('(?m)^'+[regex]::Escape($x)+'$')) ('Wrong CPU block: '+$x)}
         }else{Assert-P122 (!$h.data_source -and @($trace.dev4_phases|Where-Object phase -ceq 'local_generation').Count -eq 1) 'Invalid fallback'}
     }
-    $gates.storage=$true;$gates.provenance=$true;$gates.fallback=$true
+    $gates.storage=$true;$gates.provenance=$true;$gates.fallback_contract=$true
     Assert-P122 ($active.Count -ge 1 -and $active.Count -eq @($hybrid|Where-Object {$_.payload.hybrid.state -ceq 'D2B_RELEASED'}).Count) 'No live D2b release or row mismatch'
     $gates.release=$true
 }catch{$errorText=$_.Exception.Message}finally{if($db){Close-LfoSqliteDatabase $db}}
-$summary=@{assessment=if(!$errorText){'DEV_RUNTIME_P122B_PASS'}else{'DEV_RUNTIME_P122B_INCOMPLETE'};error=$errorText;gates=$gates;unit_passed=$passed;unit_total=$tests.Count;live_turns=$turns.Count;d2b_turns=@($turns|Where-Object {@($_.stage_sources|Where-Object phase -ceq 'g2_p122b_d2b').Count -gt 0}).Count;child_exit=$childCode;production_writes=0;npu_calls=0;l4_mode='DISABLED_ISOLATED';semantic_quality='MANUAL_REVIEW_REQUIRED'}
+$summary=@{assessment=if(!$errorText){'DEV_RUNTIME_P122B_PASS'}else{'DEV_RUNTIME_P122B_INCOMPLETE'};error=$errorText;gates=$gates;unit_passed=$passed;unit_total=$tests.Count;live_turns=$turns.Count;d2b_turns=@($turns|Where-Object {@($_.stage_sources|Where-Object phase -ceq 'g2_p122b_d2b').Count -gt 0}).Count;live_fallbacks=@($rows|Where-Object {$_.payload.hybrid.state -ceq 'D3_FALLBACK'}).Count;child_exit=$childCode;production_writes=0;npu_calls=0;l4_mode='DISABLED_ISOLATED';semantic_quality='MANUAL_REVIEW_REQUIRED'}
 Save-P122 (Join-Path $root 'results.json') @{manifest=@{schema='p122b-v1';commit=(& git -C $repo rev-parse HEAD);model=$Model;priorities=$priorities};summary=$summary;tests=$tests.ToArray();bank=$bank;turns=$turns;traces=$traces;rows=$rows}
 Write-Host ($summary|ConvertTo-Json -Depth 10)
 Write-Host ('RESULTS '+$root)
