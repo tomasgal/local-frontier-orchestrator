@@ -1,0 +1,27 @@
+name: G2 P120 runtime observe gate
+on:
+  push:
+    branches: [v9.7-g2-hybrid-p58]
+    paths:
+      - '.github/workflows/g2-p120.yml'
+      - 'src/LfoG2P120Runtime.ps1'
+      - 'src/QwenChat.ps1'
+      - 'research/g2/Invoke-G2P120.ps1'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: P120 unit gate
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P120.ps1 -Mode Unit
+      - name: P118 regression
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P118P119.ps1 -Mode Unit

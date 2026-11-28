@@ -1235,6 +1235,7 @@ function Invoke-Qwen([string]$Prompt) {
     Refresh-SystemPrompt
     $script:LfoG2ComputeRecord=$null;$script:LfoG2InterventionPlan=$null
     $script:LfoG2InterventionRecord=$null;$script:LfoG2BufferAnswer=$false
+    $script:LfoG2P120Pre=$null
     $activePolicy=$null
     if($script:LfoG2Controller -and $script:LfoG2Controller.Mode -eq 'INTERVENE' -and $env:LFO_RUNTIME_BATCH -ne '1' -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
         $activePolicy=$script:LfoG2Controller.InterventionPolicy
@@ -1309,6 +1310,22 @@ function Invoke-Qwen([string]$Prompt) {
     } else {
         # Qwen routes and answers in one schema-constrained generation. On
         # LOCAL the same generation also carries the bounded memory micro-note.
+        # P120 only: explicit DEV/OBSERVE gate, no main prompt mutation.
+        if($script:LfoG2P120Enabled -and $script:LfoG2Controller.Mode -ceq 'OBSERVE' -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and !$explicitMemoryIntent){
+            try{
+                $e=Get-LfoG2P120Input $Prompt
+                if($e){
+                    $scope='p120:'+ $script:RuntimeState.epoch+':'+$script:RuntimeState.next_turn_id
+                    $script:LfoG2P120Pre=Invoke-LfoG2P120Pre $e $scope {
+                        param($System,$Data)
+                        $body=@{model=$Model;messages=@(@{role='system';content=$System},@{role='user';content=$Data});think=$false;stream=$false;format='json';keep_alive='5m';options=@{num_predict=512;temperature=0;seed=93}}|ConvertTo-Json -Depth 12 -Compress
+                        $v=Invoke-LfoChatApi -Phase 'g2_p120_proposal' -Body $body
+                        [pscustomobject]@{raw=[string]$v.message.content;complete=($v.done -eq $true -and $v.done_reason -ceq 'stop')}
+                    }
+                    if($script:LfoG2P120Pre.raw.Length -gt 0){Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p120_proposal' 'LOCAL' $script:LfoG2P120Pre.raw $(if($script:LfoG2P120Pre.complete){'returned'}else{'failed'})}
+                }
+            }catch{$script:LfoG2P120Pre=$null;Write-Host '[P120 PRE failed; ordinary answer continues.]' -ForegroundColor Yellow}
+        }
         $r = Invoke-QwenLocalApi
         $localPostSw = [Diagnostics.Stopwatch]::StartNew()
         Show-QwenThinking $r
@@ -1719,6 +1736,11 @@ try {
         param($Row,$SourceFile)
         if($null -ne $script:LfoG2LegacyHook){try{$null=& $script:LfoG2LegacyHook $Row $SourceFile}catch{Write-Host '[Legacy L4 failed; chat continues.]'}}
         try{Write-LfoG2Turn $script:LfoG2Controller $Row $SourceFile $script:LogDir}catch{Write-Host '[G2 ledger failed; chat continues.]' -ForegroundColor Yellow}
+        if($script:LfoG2P120Enabled -and $script:LfoG2P120Pre){
+            try{$v=Complete-LfoG2P120Turn $script:LfoG2P120Pre $Row $SourceFile $script:LogDir $script:StateDir $script:LfoL4Recording;Write-Host ('[P120 '+$v.status+'; observations='+$v.observations+']')}
+            catch{Write-Host ('[P120 persistence failed; chat continues: '+$_.Exception.Message+']') -ForegroundColor Yellow}
+            finally{$script:LfoG2P120Pre=$null}
+        }
         if($script:LfoG2InterventionRecord){
             try{
                 $ir=$script:LfoG2InterventionRecord
@@ -1741,6 +1763,16 @@ try {
     }
     Write-Host ('[G2 '+$script:LfoG2Controller.Mode+'; policy='+$script:LfoG2Controller.InterventionPolicy+'; /epistemic status]')
 } catch {Write-Host '[G2 unavailable; chat continues.]' -ForegroundColor Yellow}
+$script:LfoG2P120Enabled=$false
+$script:LfoG2P120Pre=$null
+if($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script:LfoG2Controller -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
+    try{
+        . (Join-Path $PSScriptRoot 'LfoG2P120Runtime.ps1')
+        if(!(Test-LfoG2P120DevRoot $script:DataRoot $env:LFO_G2_DEV_ROOT)){throw 'Explicit isolated DEV root and marker required.'}
+        $script:LfoG2P120Enabled=$true
+        Write-Host '[P120 DEV OBSERVE adapter enabled; explicit G2-RECORDS/1 envelopes only.]'
+    }catch{Write-Host '[P120 unavailable; ordinary chat continues.]' -ForegroundColor Yellow}
+}
 $script:PolicyFingerprint = Get-PolicyFingerprint
 
 Test-Ollama
