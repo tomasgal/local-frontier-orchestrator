@@ -58,8 +58,13 @@ function New-LfoG2ObserveDecision {
             if($p.operation -ceq 'RATE_CHANGE'){
                 $v=@{};foreach($b in $bound){$v[$b.role]=[decimal]::Parse($b.literal,[Globalization.CultureInfo]::InvariantCulture)}
                 foreach($x in $v.Values){if($x -lt 0 -or $x -ne [decimal]::Truncate($x)){throw 'INVALID_COUNT'}}
-                $null=Get-LfoG2ExactRatePercent $v.after_hits $v.after_total
-                $null=Get-LfoG2ExactRatePercent $v.before_hits $v.before_total
+                try {
+                    $null=Get-LfoG2ExactRatePercent $v.after_hits $v.after_total
+                    $null=Get-LfoG2ExactRatePercent $v.before_hits $v.before_total
+                } catch {
+                    if($_.Exception.Message -cnotin @('ROUNDING_UNSPECIFIED','INVALID_RATE')){throw}
+                    $r.state='PROPOSED';$r.reason=$_.Exception.Message;return [pscustomobject]$r
+                }
             }
             $r.candidate='D1';$r.reason='EXACT_LEXICAL_CANDIDATE'
         }elseif($p.coverage -ceq 'MIXED' -and !$d1){
