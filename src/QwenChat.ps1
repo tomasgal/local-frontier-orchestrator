@@ -1740,7 +1740,7 @@ $recentContext
             }
         }catch{Write-Host ('[P128 POST unavailable: '+$_.Exception.Message+']') -ForegroundColor Yellow}
     }
-    if($script:LfoG2P128Sem -and ($script:LfoG2P128Sem.pre_applied -or $script:LfoG2P128Sem.pre_advice_applied -or $script:LfoG2P128Sem.post_applied -or @(Get-LfoG2P128Advice $script:LfoG2P128Sem.pre).Count -gt 0 -or @(Get-LfoG2P128Advice $script:LfoG2P128Sem.post).Count -gt 0)){
+    if($script:LfoG2P128Sem -and ($script:LfoG2P128Sem.pre_applied -or $script:LfoG2P128Sem.pre_advice_applied -or $script:LfoG2P128Sem.post_applied)){
         $inlineMemoryNote=$null;$inlineMemoryOps=[pscustomobject]@{Valid=@();Rejected=@()};$memoryNoteSource='g2-p128-suppressed'
     }
     # Keep a deterministic evidence boundary in the delivered/exported answer

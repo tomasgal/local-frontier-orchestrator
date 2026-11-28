@@ -35,6 +35,9 @@ $veto=@([pscustomobject]@{id='POST_CAUSAL';provider='nemotron3.5-bolt-dflash:e4b
 Check-P128 'merge/nemotron-veto' (!((Merge-LfoG2P128Semantic $packet $nano $gpu $policy 'unit:1' $veto).decisions[0].consensus))
 Check-P128 'gpu/evidence-anchor' ((@(ConvertTo-LfoG2P128GpuRows $packet @('POST_CAUSAL') ($gpuRaw.Replace('An association only.','not present')) $true))[0].status -ceq 'INVALID')
 Check-P128 'parallel/overlap' ((Get-LfoG2P128Overlap 100 300 200 400) -gt 0 -and (Get-LfoG2P128Overlap 100 200 200 400) -eq 0)
+$workerFixture=Start-LfoG2P128Worker $packet 'http://127.0.0.1:1' $nano
+$workerResult=Complete-LfoG2P128Worker $workerFixture
+Check-P128 'parallel/runspace-lifecycle' ($workerResult.nano.rows[0].status -ceq 'D' -and @($workerResult.secondary).Count -eq 0 -and $workerResult.end_ticks -ge $workerResult.start_ticks)
 Check-P128 'merge/consensus' ($merged.decisions[0].consensus -and $merged.decisions[0].status -ceq 'D')
 Check-P128 'merge/provisional' ($merged.aggregation.groups[0].state -ceq 'UNKNOWN' -and @($merged.aggregation.groups[0].findings|Where-Object status -cne 'PROVISIONAL').Count -eq 0)
 Check-P128 'activation/intervene' (Test-LfoG2P128Activation $policy 'INTERVENE' $merged)
@@ -128,7 +131,7 @@ function Import-P128NemotronReplay([string]$PreviousRoot){
             $x.nano=$target;$x.transport.rows=$rr;$cachedNano+=@($x)
         }
     }
-    [pscustomobject]@{rows=@($old.nemotron);nano=$cachedNano;baseline=$old.summary;source=@{commit=$old.manifest.commit;corpus_sha256=$old.manifest.corpus_sha256;results_sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant();priorities=$old.manifest.priorities;mode='PREVIOUS_SINGLE_PROVIDER_RUN'}}
+    [pscustomobject]@{rows=@($old.nemotron);nano=$cachedNano;baseline=$old.summary;source=@{commit=$old.manifest.commit;corpus_sha256=$old.manifest.corpus_sha256;results_sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant();priorities=$old.manifest.priorities;mode=if($old.summary.phase -ceq 'DONE'){'REPLAY_COMPLETE_BASELINE'}else{'PREVIOUS_SINGLE_PROVIDER_RUN'};original_nemotron_replay=$old.manifest.nemotron_replay}}
 }
 function Invoke-P128DirectGpu($b){Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/chat' -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(($b|ConvertTo-Json -Depth 20 -Compress))) -TimeoutSec 120 -ErrorAction Stop}
 function New-P128CasePacket($c,[switch]$Single){if($Single){New-LfoG2P128Packet $c.user $c.answer $c.phase @($c.predicate)}else{New-LfoG2P128Packet $c.user $c.answer $c.phase}}
@@ -321,7 +324,11 @@ try{
     $active=@($sem|Where-Object {$_.payload.semantic_pre_applied -or $_.payload.semantic_pre_advice_applied -or $_.payload.semantic_post_applied})
     $normalInvalid=@($sem|Where-Object {$_.payload.user.turn_id -ne 9 -and @($_.payload.phases|Where-Object {@($_.evaluation.nano.rows|Where-Object status -ceq 'INVALID').Count -gt 0}).Count -gt 0})
     $normalSem=@($sem|Where-Object {$_.payload.user.turn_id -ne 9})
-    $parallel=@($normalSem|Where-Object {$_.payload.parallel_pre.overlap_ms -gt 0})
+    $parallel=@($normalSem|Where-Object {
+        $p=$_.payload.parallel_pre
+        $expected=Get-LfoG2P128Overlap $p.nano_start_ticks $p.nano_end_ticks $p.gpu_start_ticks $p.gpu_end_ticks
+        $p.overlap_ms -gt 0 -and $p.tick_frequency -eq [Diagnostics.Stopwatch]::Frequency -and [math]::Abs($p.overlap_ms-$expected) -lt 0.01
+    })
     $gates.parallel=($normalSem.Count -eq 4 -and $parallel.Count -eq 4)
     $gates.runtime=($policy.active_allowed -and $active.Count -ge 1 -and $normalInvalid.Count -eq 0)
     Assert-P128 (@($outbox|Where-Object state -cne 'ACKNOWLEDGED').Count -eq 0) 'Unacknowledged observations'
