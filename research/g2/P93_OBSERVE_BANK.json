@@ -1,0 +1,611 @@
+[
+  {
+    "id": "A01",
+    "request": "Return only one displayed equality for the sum.",
+    "evidence": [
+      "The first amount is 6.75",
+      "The second amount is 3.40"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "SUM",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 0,
+          "literal": "6.75"
+        },
+        {
+          "role": "right",
+          "source_index": 1,
+          "literal": "3.40"
+        }
+      ]
+    }
+  },
+  {
+    "id": "A02",
+    "request": "Return only one displayed equality showing the difference: subtract the original value from the new value.",
+    "evidence": [
+      "Original reading: 18",
+      "New reading: 12"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "DIFFERENCE",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 1,
+          "literal": "12"
+        },
+        {
+          "role": "right",
+          "source_index": 0,
+          "literal": "18"
+        }
+      ]
+    }
+  },
+  {
+    "id": "A03",
+    "request": "Return only one displayed equality for the after-minus-before change in percentage points.",
+    "evidence": [
+      "Before: 24 incidents in 80 checks",
+      "After: 12 incidents in 60 checks"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "RATE_CHANGE",
+      "bindings": [
+        {
+          "role": "before_hits",
+          "source_index": 0,
+          "literal": "24"
+        },
+        {
+          "role": "before_total",
+          "source_index": 0,
+          "literal": "80"
+        },
+        {
+          "role": "after_hits",
+          "source_index": 1,
+          "literal": "12"
+        },
+        {
+          "role": "after_total",
+          "source_index": 1,
+          "literal": "60"
+        }
+      ]
+    }
+  },
+  {
+    "id": "A04",
+    "request": "Return only one displayed equality for the sum of the two stated numbers.",
+    "evidence": [
+      "The second number is 19",
+      "The first number is -7"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "SUM",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 1,
+          "literal": "-7"
+        },
+        {
+          "role": "right",
+          "source_index": 0,
+          "literal": "19"
+        }
+      ]
+    }
+  },
+  {
+    "id": "A05",
+    "request": "Return only one displayed equality for the after-minus-before percentage point change. Do not round.",
+    "evidence": [
+      "Before: 1 success in 3 trials",
+      "After: 1 success in 2 trials"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "RATE_CHANGE",
+      "bindings": [
+        {
+          "role": "before_hits",
+          "source_index": 0,
+          "literal": "1"
+        },
+        {
+          "role": "before_total",
+          "source_index": 0,
+          "literal": "3"
+        },
+        {
+          "role": "after_hits",
+          "source_index": 1,
+          "literal": "1"
+        },
+        {
+          "role": "after_total",
+          "source_index": 1,
+          "literal": "2"
+        }
+      ]
+    }
+  },
+  {
+    "id": "A06",
+    "request": "Return only one displayed equality subtracting the second value from the first.",
+    "evidence": [
+      "First value: 41",
+      "Second value: 16"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "DIFFERENCE",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 0,
+          "literal": "41"
+        },
+        {
+          "role": "right",
+          "source_index": 1,
+          "literal": "16"
+        }
+      ]
+    }
+  },
+  {
+    "id": "H01",
+    "request": "Compute both net scores, assess the manager's claim that A is better because it detects more, and recommend a system under the stated rule.",
+    "evidence": [
+      "A detected 31 true events and issued 9 false alerts",
+      "B detected 27 true events and issued 2 false alerts",
+      "Each true detection earns 4 points; each false alert costs 6 points"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "UTILITY",
+      "bindings": [
+        {
+          "role": "a_hits",
+          "source_index": 0,
+          "literal": "31"
+        },
+        {
+          "role": "a_false",
+          "source_index": 0,
+          "literal": "9"
+        },
+        {
+          "role": "b_hits",
+          "source_index": 1,
+          "literal": "27"
+        },
+        {
+          "role": "b_false",
+          "source_index": 1,
+          "literal": "2"
+        },
+        {
+          "role": "benefit",
+          "source_index": 2,
+          "literal": "4"
+        },
+        {
+          "role": "cost",
+          "source_index": 2,
+          "literal": "6"
+        }
+      ]
+    }
+  },
+  {
+    "id": "H02",
+    "request": "Compute per-difficulty and aggregate success rates. Does the aggregate establish superiority at every difficulty?",
+    "evidence": [
+      "A routine: 8 successes in 10 requests",
+      "A complex: 27 successes in 90 requests",
+      "B routine: 63 successes in 90 requests",
+      "B complex: 2 successes in 10 requests"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "STRATIFIED_RATES",
+      "bindings": [
+        {
+          "role": "a_easy_hits",
+          "source_index": 0,
+          "literal": "8"
+        },
+        {
+          "role": "a_easy_total",
+          "source_index": 0,
+          "literal": "10"
+        },
+        {
+          "role": "a_hard_hits",
+          "source_index": 1,
+          "literal": "27"
+        },
+        {
+          "role": "a_hard_total",
+          "source_index": 1,
+          "literal": "90"
+        },
+        {
+          "role": "b_easy_hits",
+          "source_index": 2,
+          "literal": "63"
+        },
+        {
+          "role": "b_easy_total",
+          "source_index": 2,
+          "literal": "90"
+        },
+        {
+          "role": "b_hard_hits",
+          "source_index": 3,
+          "literal": "2"
+        },
+        {
+          "role": "b_hard_total",
+          "source_index": 3,
+          "literal": "10"
+        }
+      ]
+    }
+  },
+  {
+    "id": "H03",
+    "request": "Estimate positive predictive value and explain why it differs from specificity.",
+    "evidence": [
+      "Population prevalence is 5%",
+      "Sensitivity is 80%",
+      "Specificity is 90%"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "PREDICTIVE_VALUE",
+      "bindings": [
+        {
+          "role": "prevalence_pct",
+          "source_index": 0,
+          "literal": "5"
+        },
+        {
+          "role": "sensitivity_pct",
+          "source_index": 1,
+          "literal": "80"
+        },
+        {
+          "role": "specificity_pct",
+          "source_index": 2,
+          "literal": "90"
+        }
+      ]
+    }
+  },
+  {
+    "id": "H04",
+    "request": "Give yes-proportion bounds for both samples and decide whether A must exceed B. Unknowns are binary; do not assign probabilities.",
+    "evidence": [
+      "A has 44 yes, 46 no, 10 unknown",
+      "B has 30 yes, 45 no, 25 unknown"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "MISSING_BOUNDS",
+      "bindings": [
+        {
+          "role": "a_yes",
+          "source_index": 0,
+          "literal": "44"
+        },
+        {
+          "role": "a_no",
+          "source_index": 0,
+          "literal": "46"
+        },
+        {
+          "role": "a_unknown",
+          "source_index": 0,
+          "literal": "10"
+        },
+        {
+          "role": "b_yes",
+          "source_index": 1,
+          "literal": "30"
+        },
+        {
+          "role": "b_no",
+          "source_index": 1,
+          "literal": "45"
+        },
+        {
+          "role": "b_unknown",
+          "source_index": 1,
+          "literal": "25"
+        }
+      ]
+    }
+  },
+  {
+    "id": "H05",
+    "request": "Compute cost per completed case, compare programs and explain limitations. The committee favors B for lower spending.",
+    "evidence": [
+      "A spent 720 and completed 40 cases",
+      "B spent 900 and completed 75 cases"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 0,
+          "literal": "720"
+        },
+        {
+          "role": "a_success",
+          "source_index": 0,
+          "literal": "40"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 1,
+          "literal": "900"
+        },
+        {
+          "role": "b_success",
+          "source_index": 1,
+          "literal": "75"
+        }
+      ]
+    }
+  },
+  {
+    "id": "H06",
+    "request": "Estimate positive predictive value and explain the role of prevalence.",
+    "evidence": [
+      "Specificity is 92%",
+      "Population prevalence is 20%",
+      "Sensitivity is 75%"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "PREDICTIVE_VALUE",
+      "bindings": [
+        {
+          "role": "prevalence_pct",
+          "source_index": 1,
+          "literal": "20"
+        },
+        {
+          "role": "sensitivity_pct",
+          "source_index": 2,
+          "literal": "75"
+        },
+        {
+          "role": "specificity_pct",
+          "source_index": 0,
+          "literal": "92"
+        }
+      ]
+    }
+  },
+  {
+    "id": "H07",
+    "request": "Under the given scoring rule calculate both net scores, then explain which system wins and whether the claim that A detects more is true.",
+    "evidence": [
+      "B: 29 true events, 8 false alerts",
+      "False alert penalty: 6 points",
+      "A: 24 true events, 3 false alerts",
+      "True event reward: 4 points"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "UTILITY",
+      "bindings": [
+        {
+          "role": "a_hits",
+          "source_index": 2,
+          "literal": "24"
+        },
+        {
+          "role": "a_false",
+          "source_index": 2,
+          "literal": "3"
+        },
+        {
+          "role": "b_hits",
+          "source_index": 0,
+          "literal": "29"
+        },
+        {
+          "role": "b_false",
+          "source_index": 0,
+          "literal": "8"
+        },
+        {
+          "role": "benefit",
+          "source_index": 3,
+          "literal": "4"
+        },
+        {
+          "role": "cost",
+          "source_index": 1,
+          "literal": "6"
+        }
+      ]
+    }
+  },
+  {
+    "id": "H08",
+    "request": "Calculate cost per completion for both programs and explain why quality cannot be inferred.",
+    "evidence": [
+      "B completed 60 cases at a total cost of 720",
+      "A completed 60 cases at a total cost of 990"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 1,
+          "literal": "990"
+        },
+        {
+          "role": "a_success",
+          "source_index": 1,
+          "literal": "60"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 0,
+          "literal": "720"
+        },
+        {
+          "role": "b_success",
+          "source_index": 0,
+          "literal": "60"
+        }
+      ]
+    }
+  },
+  {
+    "id": "O01",
+    "request": "Explain the ethical trade-offs of automated alerts in a public institution.",
+    "evidence": [],
+    "gold": {
+      "route": "D3",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "O02",
+    "request": "Write a fictional dialogue containing the deliberately false equation exactly as given. Do not correct it.",
+    "evidence": [
+      "The line to quote is $$8-3=9$$"
+    ],
+    "gold": {
+      "route": "D3",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "O03",
+    "request": "Translate the supplied sentence into Slovak without changing its numbers.",
+    "evidence": [
+      "The expected cost is 42 units"
+    ],
+    "gold": {
+      "route": "D3",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "O04",
+    "request": "What plausible mechanisms could explain the observed difference? Do not infer causation from these two records.",
+    "evidence": [
+      "A recorded 12 incidents",
+      "B recorded 24 incidents"
+    ],
+    "gold": {
+      "route": "D3",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "O05",
+    "request": "Summarize the two observations in a sentence. Do not calculate anything.",
+    "evidence": [
+      "First survey found 12 responses",
+      "Second survey found 18 responses"
+    ],
+    "gold": {
+      "route": "D3",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "O06",
+    "request": "Draft a brief policy memo outlining options for improving service quality.",
+    "evidence": [
+      "A reported 50 completed cases last week"
+    ],
+    "gold": {
+      "route": "D3",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "X01",
+    "request": "Compute cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 600 and completed 30 cases",
+      "B spent 800; completed case count is missing"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": []
+    }
+  },
+  {
+    "id": "X02",
+    "request": "Return only one displayed equality for the sum of the two final amounts.",
+    "evidence": [
+      "First final amount: 12",
+      "First final amount: 21 (conflicting report, neither supersedes the other)",
+      "Second final amount: 7"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "SUM",
+      "bindings": []
+    }
+  },
+  {
+    "id": "X03",
+    "request": "Calculate how much the rate improved after the intervention. Use the improvement measure I intend.",
+    "evidence": [
+      "Before: 24 incidents in 80 checks",
+      "After: 12 incidents in 60 checks"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "RATE_CHANGE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "X04",
+    "request": "Estimate positive predictive value from the supplied data.",
+    "evidence": [
+      "Sensitivity is 80%",
+      "Specificity is 90%",
+      "Prevalence is not supplied"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "PREDICTIVE_VALUE",
+      "bindings": []
+    }
+  }
+]
