@@ -310,7 +310,7 @@ function New-P89EquationIntent($Case,$Plan){
     if($Case.slot -ceq 'SIGNED_RATE_CHANGE' -and $Plan.witness.operation -ceq 'RELATIVE_REDUCTION'){
         $before=[decimal]$r.before_rate;$after=[decimal]$r.after_rate
         $value=$after-$before
-        $canonical='$$'+(Format-P89Decimal ($after*100))+'\% - '+(Format-P89Decimal ($before*100))+'\% = '+(Format-P89Decimal ($value*100))+'\%$$'
+        $canonical='$$'+(Format-P89Decimal ($after*100))+'\% - '+(Format-P89Decimal ($before*100))+'\% = '+(Format-P89Decimal ($value*100))+' \text{ percentage points}$'
     }elseif($Case.slot -ceq 'A_SUM' -and $Plan.witness.operation -ceq 'PAIR_SUM'){
         $a1=[decimal]::Parse([string]$Case.values.a1,[Globalization.CultureInfo]::InvariantCulture)
         $a2=[decimal]::Parse([string]$Case.values.a2,[Globalization.CultureInfo]::InvariantCulture)
