@@ -22,13 +22,19 @@ Check-P128 'nano/reject-other-alias' (@(ConvertTo-LfoG2P128NanoRows $multiPacket
 Check-P128 'nano/wrong-model' ((@(ConvertTo-LfoG2P128NanoRows $packet ($raw.Replace('d3:nano','wrong'))))[0].status -ceq 'INVALID')
 Check-P128 'nano/invalid-score' ((@(ConvertTo-LfoG2P128NanoRows $packet ($raw.Replace('0.8','1.8'))))[0].status -ceq 'INVALID')
 Check-P128 'nano/transport' ((@(ConvertTo-LfoG2P128NanoRows $packet '' 'timeout'))[0].status -ceq 'INVALID')
-$gpuRaw='{"findings":[{"id":"POST_CAUSAL","status":"D","quote":"proves causation"}]}'
+$gpuRaw='{"findings":[{"id":"POST_CAUSAL","status":"D","quote":"proves causation","evidence":"An association only."}]}'
 $gpu=[pscustomobject]@{rows=@(ConvertTo-LfoG2P128GpuRows $packet @('POST_CAUSAL') $gpuRaw $true)}
 Check-P128 'gpu/anchor' ($gpu.rows[0].status -ceq 'D' -and $gpu.rows[0].start -eq 5)
 Check-P128 'gpu/fabrication' ((@(ConvertTo-LfoG2P128GpuRows $packet @('POST_CAUSAL') ($gpuRaw.Replace('proves causation','invented')) $true))[0].status -ceq 'INVALID')
 Check-P128 'gpu/incomplete' ((@(ConvertTo-LfoG2P128GpuRows $packet @('POST_CAUSAL') $gpuRaw $false))[0].status -ceq 'INVALID')
 $policy=[pscustomobject]@{clear_floor=0.75;margin_floor=0.25;active_allowed=$true}
-$merged=Merge-LfoG2P128Semantic $packet $nano $gpu $policy 'unit:1'
+$secondary=@([pscustomobject]@{id='POST_CAUSAL';provider='nemotron3.5-bolt-dflash:e4b';identity=$true;status='D'})
+$merged=Merge-LfoG2P128Semantic $packet $nano $gpu $policy 'unit:1' $secondary
+Check-P128 'merge/no-secondary-no-action' (!((Merge-LfoG2P128Semantic $packet $nano $gpu $policy 'unit:1').decisions[0].consensus))
+$veto=@([pscustomobject]@{id='POST_CAUSAL';provider='nemotron3.5-bolt-dflash:e4b';identity=$true;status='U'})
+Check-P128 'merge/nemotron-veto' (!((Merge-LfoG2P128Semantic $packet $nano $gpu $policy 'unit:1' $veto).decisions[0].consensus))
+Check-P128 'gpu/evidence-anchor' ((@(ConvertTo-LfoG2P128GpuRows $packet @('POST_CAUSAL') ($gpuRaw.Replace('An association only.','not present')) $true))[0].status -ceq 'INVALID')
+Check-P128 'parallel/overlap' ((Get-LfoG2P128Overlap 100 300 200 400) -gt 0 -and (Get-LfoG2P128Overlap 100 200 200 400) -eq 0)
 Check-P128 'merge/consensus' ($merged.decisions[0].consensus -and $merged.decisions[0].status -ceq 'D')
 Check-P128 'merge/provisional' ($merged.aggregation.groups[0].state -ceq 'UNKNOWN' -and @($merged.aggregation.groups[0].findings|Where-Object status -cne 'PROVISIONAL').Count -eq 0)
 Check-P128 'activation/intervene' (Test-LfoG2P128Activation $policy 'INTERVENE' $merged)
@@ -49,6 +55,10 @@ foreach($x in @('G2-CALC/1 SUM 1 2','Reproduce this text.','Translate this text.
 $corpusPath=Join-Path $repo 'research/g2/P124-P128-corpus.json'
 $corpus=Get-Content -LiteralPath $corpusPath -Raw -Encoding UTF8|ConvertFrom-Json
 Check-P128 'corpus/balanced' ($corpus.cases.Count -eq 48 -and @($corpus.cases|Group-Object predicate,split,gold|Where-Object Count -ne 1).Count -eq 0)
+$hold2Path=Join-Path $repo 'research/g2/P124-P128-hold2.json'
+$hold2=Get-Content -LiteralPath $hold2Path -Raw -Encoding UTF8|ConvertFrom-Json
+$hold2Hash=(Get-FileHash -LiteralPath $hold2Path -Algorithm SHA256).Hash.ToLowerInvariant()
+Check-P128 'hold2/balanced' ($hold2.cases.Count -eq 24 -and @($hold2.cases|Group-Object predicate,gold|Where-Object Count -ne 1).Count -eq 0)
 $passed=@($checks|Where-Object pass).Count
 Write-Host "UNIT $passed/$($checks.Count)"
 foreach($t in ($checks|Where-Object {!$_.pass})){Write-Host ('FAILED '+$t.name)}
@@ -88,14 +98,14 @@ $effective=Import-PowerShellDataFile -LiteralPath $cfgPath
 Assert-P128 ($effective.Memory.StructuredEnabled -and $effective.Memory.StructuredReadEnabled -and $effective.Memory.L3ReadEnabled -and $effective.Memory.L3IndexEnabled) 'L2/L3 fixture config failed'
 Assert-P128 ((Import-PowerShellDataFile -LiteralPath $cfgPath).Memory.DataDirectory -ceq $data) 'Config isolation failed'
 
-$gates=[ordered]@{p124_transport=$false;p125_pre=$false;p126_post=$false;p127_aggregation=$false;p128_selective=$false;runtime=$false;provenance=$false;l4=$false}
+$gates=[ordered]@{p124_transport=$false;p125_pre=$false;p126_post=$false;p127_aggregation=$false;p128_selective=$false;parallel=$false;runtime=$false;provenance=$false;l4=$false}
 $phase='NEMOTRON';$nem=@();$nanoRows=@();$hold=@();$selection=$null;$policy=$null;$rows=@();$outbox=@();$receipts=@();$logs=@();$traces=@();$childCodes=@();$fault=$null;$errorText=$null;$live=@()
 $corpusHash=(Get-FileHash -LiteralPath $corpusPath -Algorithm SHA256).Hash.ToLowerInvariant()
-$resumeManifest=$null;$jointProbe=$null
+$resumeManifest=$null;$jointProbe=$null;$replayNano=@();$baselineSummary=$null
 function Import-P128NemotronReplay([string]$PreviousRoot){
     $path=Join-Path $PreviousRoot 'results.json'
     $old=Get-Content -LiteralPath $path -Raw -Encoding UTF8|ConvertFrom-Json
-    Assert-P128 ($old.manifest.schema -ceq 'p124-p128-v1' -and $old.manifest.commit -ceq '6ae1436b80add3376da2bf29ee95a0abce6a5283' -and $old.manifest.corpus_sha256 -ceq $corpusHash -and $old.manifest.model -ceq $Model -and $old.summary.phase -ceq 'NANO' -and $old.summary.nemotron_n -eq 48 -and $old.nemotron.Count -eq 48) 'RESUME_SOURCE_MANIFEST_MISMATCH'
+    Assert-P128 ($old.manifest.schema -ceq 'p124-p128-v1' -and $old.manifest.commit -cin @('6ae1436b80add3376da2bf29ee95a0abce6a5283','bc9ba41ae0e59db6fa348a3b862283fd1a554c90') -and $old.manifest.corpus_sha256 -ceq $corpusHash -and $old.manifest.model -ceq $Model -and $old.summary.phase -cin @('NANO','DONE') -and $old.summary.nemotron_n -eq 48 -and $old.nemotron.Count -eq 48) 'RESUME_SOURCE_MANIFEST_MISMATCH'
     for($i=0;$i -lt $corpus.cases.Count;$i++){
         $c=$corpus.cases[$i];$x=$old.nemotron[$i]
         Assert-P128 ($x.id -ceq $c.id -and $x.predicate -ceq $c.predicate -and $x.phase -ceq $c.phase -and $x.split -ceq $c.split -and $x.gold -ceq $c.gold -and $x.result.provider -ceq 'nemotron3.5-bolt-dflash:e4b' -and $x.result.calls -eq 1 -and $x.result.status -cin @('C','D','U','INVALID')) 'RESUME_CASE_MISMATCH'
@@ -104,7 +114,21 @@ function Import-P128NemotronReplay([string]$PreviousRoot){
             Assert-P128 ($x.result.identity -eq $true -and $raw.model -ceq 'nemotron3.5-bolt-dflash:e4b' -and $raw.choices[0].finish_reason -ceq 'stop' -and ([string]$raw.choices[0].message.content).Trim() -ceq $x.result.status) 'RESUME_RAW_MISMATCH'
         }
     }
-    [pscustomobject]@{rows=@($old.nemotron);source=@{commit=$old.manifest.commit;corpus_sha256=$old.manifest.corpus_sha256;results_sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant();priorities=$old.manifest.priorities;mode='PREVIOUS_SINGLE_PROVIDER_RUN'}}
+    $cachedNano=@()
+    if($old.summary.phase -ceq 'DONE'){
+        Assert-P128 ($old.manifest.commit -ceq 'bc9ba41ae0e59db6fa348a3b862283fd1a554c90' -and $old.nano.Count -eq 48 -and $old.summary.nano_n -eq 48) 'RESUME_NANO_COUNT'
+        for($i=0;$i -lt $corpus.cases.Count;$i++){
+            $c=$corpus.cases[$i];$x=$old.nano[$i]
+            Assert-P128 ($x.id -ceq $c.id -and $x.predicate -ceq $c.predicate -and $x.phase -ceq $c.phase -and $x.split -ceq $c.split -and $x.gold -ceq $c.gold) 'RESUME_NANO_CASE'
+            $p=New-LfoG2P128Packet $c.user $c.answer $c.phase
+            $rr=@(ConvertTo-LfoG2P128NanoRows $p $x.transport.raw $x.transport.error)
+            $target=@($rr|Where-Object id -ceq $c.predicate)[0]
+            Assert-P128 ($rr.Count -eq $p.predicates.Count -and @($rr|Where-Object status -ceq 'INVALID').Count -eq 0 -and $target.status -ceq $x.nano.status) 'RESUME_NANO_RAW'
+            foreach($k in @('C','D','U')){Assert-P128 ([math]::Abs([double]$target.scores[$k]-[double]$x.nano.scores.$k) -lt 0.000000001) 'RESUME_NANO_SCORE'}
+            $x.nano=$target;$x.transport.rows=$rr;$cachedNano+=@($x)
+        }
+    }
+    [pscustomobject]@{rows=@($old.nemotron);nano=$cachedNano;baseline=$old.summary;source=@{commit=$old.manifest.commit;corpus_sha256=$old.manifest.corpus_sha256;results_sha256=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant();priorities=$old.manifest.priorities;mode='PREVIOUS_SINGLE_PROVIDER_RUN'}}
 }
 function Invoke-P128DirectGpu($b){Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/chat' -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes(($b|ConvertTo-Json -Depth 20 -Compress))) -TimeoutSec 120 -ErrorAction Stop}
 function New-P128CasePacket($c,[switch]$Single){if($Single){New-LfoG2P128Packet $c.user $c.answer $c.phase @($c.predicate)}else{New-LfoG2P128Packet $c.user $c.answer $c.phase}}
@@ -178,7 +202,7 @@ try{
     if($ResumeFrom){
         $phase='RESUME_NEMOTRON'
         $replay=Import-P128NemotronReplay $ResumeFrom
-        $nem=@($replay.rows);$resumeManifest=$replay.source
+        $nem=@($replay.rows);$resumeManifest=$replay.source;$replayNano=@($replay.nano);$baselineSummary=$replay.baseline
         Write-Host ('NEM REUSED '+$nem.Count+'/48 (verified source manifest and case order)')
     }else{
         Write-Host 'PHASE 1: Nemotron; both models must be loaded in FLM.'
@@ -192,6 +216,7 @@ try{
     }
     Save-P128 (Join-Path $root 'nemotron.json') $nem
     $phase='NANO'
+    if($replayNano.Count -eq 48){$nanoRows=@($replayNano);Write-Host 'NANO REUSED 48/48 (raw scores revalidated)'}else{
     foreach($c in $corpus.cases){
         $packet=New-P128CasePacket $c
         $v=Invoke-LfoG2P128Nano $packet
@@ -199,6 +224,7 @@ try{
         if($nanoRows.Count -eq 0 -and $target.status -ceq 'INVALID'){throw ('NANO_SERVER_NOT_READY_OR_CONTRACT: '+$v.error+' '+$v.raw)}
         $nanoRows+=@([pscustomobject]@{id=$c.id;predicate=$c.predicate;phase=$c.phase;split=$c.split;gold=$c.gold;nano=$target;transport=$v})
         Write-Host ('NANO '+$nanoRows.Count+'/48 '+$c.id+' '+$target.status+' '+[math]::Round($v.ms)+' ms')
+    }
     }
     Save-P128 (Join-Path $root 'nano.json') $nanoRows
     # Probe the other endpoint after Nano traffic, without changing FLM.
@@ -211,23 +237,19 @@ try{
     $selection=Select-LfoG2P128Policy @($nanoRows|Where-Object split -ceq 'CAL')
     $selected=$selection.selected
     Save-P128 (Join-Path $root 'selected-thresholds.json') $selection
-    foreach($r in @($nanoRows|Where-Object split -ceq 'HOLD')){
-        $c=@($corpus.cases|Where-Object id -ceq $r.id)[0]
+    $phase='HOLD2'
+    foreach($c in $hold2.cases){
         $packet=New-P128CasePacket $c
+        $ev=Invoke-LfoG2P128Phase $packet $selected ('hold2:'+$c.id) $Model {param($b);Invoke-P128DirectGpu $b}
+        $target=@($ev.nano.rows|Where-Object id -ceq $c.predicate)[0]
+        $decision=@($ev.decisions|Where-Object id -ceq $c.predicate)[0]
         $allIds=@($packet.predicates|ForEach-Object id)
-        $ids=@($r.transport.rows|Where-Object {!(Test-LfoG2P128SafeClear $_ $selected)}|ForEach-Object id)
-        # Compare actual full-vector adjudication with actual selected subset.
-        # Reuse the call only if the requested predicate set is identical.
-        $always=Invoke-LfoG2P128Gpu $packet $allIds $Model {param($b);Invoke-P128DirectGpu $b}
-        $gpu=$null;$reused=$false
-        if($ids.Count -eq $allIds.Count){$gpu=$always;$reused=$true}
-        elseif($ids.Count){$gpu=Invoke-LfoG2P128Gpu $packet $ids $Model {param($b);Invoke-P128DirectGpu $b}}
-        $m=Merge-LfoG2P128Semantic $packet $r.transport $gpu $selected ('hold:'+$c.id)
-        $decision=@($m.decisions|Where-Object id -ceq $c.predicate)[0]
+        $reused=($ev.escalated_ids.Count -eq $allIds.Count)
+        $always=if($reused){$ev.gpu}else{Invoke-LfoG2P128Gpu $packet $allIds $Model {param($b);Invoke-P128DirectGpu $b}}
         $alwaysTarget=@($always.rows|Where-Object id -ceq $c.predicate)[0]
-        $bypass=Test-LfoG2P128SafeClear $r.nano $selected
-        $hold+=@([pscustomobject]@{id=$r.id;phase=$r.phase;predicate=$r.predicate;gold=$r.gold;nano=$r.nano;always_gpu=$always;always_target=$alwaysTarget;selective_gpu=$gpu;reused=$reused;bypass=$bypass;escalated_ids=$ids;selective=$decision.status;decision=$decision;aggregation=$m.aggregation;all_decisions=$m.decisions})
-        Write-Host ('HOLD '+$hold.Count+'/24 '+$r.id+' '+$decision.status+' bypass='+$bypass+' escalated='+$ids.Count)
+        $bypass=Test-LfoG2P128SafeClear $target $selected
+        $hold+=@([pscustomobject]@{id=$c.id;phase=$c.phase;predicate=$c.predicate;gold=$c.gold;nano=$target;always_gpu=$always;always_target=$alwaysTarget;selective_gpu=$ev.gpu;reused=$reused;bypass=$bypass;escalated_ids=$ev.escalated_ids;selective=$decision.status;decision=$decision;aggregation=$ev.aggregation;all_decisions=$ev.decisions;evaluation=$ev})
+        Write-Host ('HOLD2 '+$hold.Count+'/24 '+$c.id+' '+$decision.status+' consensus='+$decision.consensus+' nem='+$decision.nemotron+' bypass='+$bypass+' escalated='+$ev.escalated_ids.Count)
     }
     $safe=@($hold|Where-Object bypass)
     $unsafe=@($safe|Where-Object gold -cne 'C')
@@ -236,9 +258,9 @@ try{
     $gates.p125_pre=(@($hold|Where-Object phase -ceq 'PRE').Count -eq 9 -and @($hold|Where-Object {$_.phase -ceq 'PRE' -and $_.decision.consensus -and $_.gold -ceq 'D'}).Count -ge 1)
     $gates.p126_post=(@($hold|Where-Object phase -ceq 'POST').Count -eq 15 -and @($hold|Where-Object {$_.phase -ceq 'POST' -and $_.decision.consensus -and $_.gold -ceq 'D'}).Count -ge 1)
     $gates.p127_aggregation=(@($hold|Where-Object {$_.aggregation.state -cne 'AGGREGATED' -or @($_.aggregation.groups|Where-Object state -cne 'UNKNOWN').Count -gt 0}).Count -eq 0 -and $falseAction.Count -eq 0)
-    $gates.p128_selective=($selected.bypass -gt 0 -and $safe.Count -gt 0 -and $unsafe.Count -eq 0 -and $gpuInvalid.Count -eq 0)
+    $gates.p128_selective=($selected.bypass -gt 0 -and $safe.Count -gt 0 -and $unsafe.Count -eq 0 -and $gpuInvalid.Count -eq 0 -and @($hold|Where-Object {@($_.evaluation.nano.rows|Where-Object status -ceq 'INVALID').Count -gt 0 -or @($_.evaluation.secondary|Where-Object status -ceq 'INVALID').Count -gt 0}).Count -eq 0)
     $activeAllowed=($gates.p124_transport -and $gates.p125_pre -and $gates.p126_post -and $gates.p127_aggregation -and $gates.p128_selective)
-    $policy=[pscustomobject]@{schema='p128-calibration-v1';corpus_sha256=$corpusHash;clear_floor=$selected.clear_floor;margin_floor=$selected.margin_floor;active_allowed=$activeAllowed;calibration_n=24;heldout_n=24;heldout_bypass=$safe.Count;heldout_unsafe_bypass=$unsafe.Count;heldout_false_consensus=$falseAction.Count}
+    $policy=[pscustomobject]@{schema='p128-calibration-v1';corpus_sha256=$corpusHash;holdout_sha256=$hold2Hash;clear_floor=$selected.clear_floor;margin_floor=$selected.margin_floor;active_allowed=$activeAllowed;calibration_n=24;heldout_n=24;heldout_bypass=$safe.Count;heldout_unsafe_bypass=$unsafe.Count;heldout_false_consensus=$falseAction.Count}
     Save-P128 (Join-Path $data 'p128-policy.json') $policy
     Save-P128 (Join-Path $root 'holdout.json') $hold
     # Distinct fixed live prompts, no manufactured final answers.
@@ -281,23 +303,26 @@ try{
     foreach($r in $sem){
         $p=$r.payload
         $null=Resolve-LfoEpistemicSource $logDir $p.user;$null=Resolve-LfoEpistemicSource $logDir $p.final
-        Assert-P128 ($p.phases.Count -eq 2 -and $p.npu.calls -eq 2 -and !$p.production_enabled -and $p.semantic_trust -ceq 'UNVERIFIED') 'Runtime phases'
+        Assert-P128 ($p.phases.Count -eq 2 -and $p.npu.nano_calls -eq 2 -and $p.npu.calls -eq ($p.npu.nano_calls+$p.npu.secondary_calls) -and !$p.production_enabled -and $p.semantic_trust -ceq 'UNVERIFIED') 'Runtime phases'
         foreach($e in $p.phases){
             $null=Resolve-LfoEpistemicSource $logDir $e.source;$null=Resolve-LfoEpistemicSource $logDir $e.target
             Assert-P128 ($e.target.content_sha256 -ceq $e.evaluation.target_sha256 -and $e.evaluation.gpu.calls -le 1 -and @($e.evaluation.aggregation.groups|Where-Object state -cne 'UNKNOWN').Count -eq 0) 'Runtime provenance or budget'
         }
-        if($p.mode -cne 'INTERVENE' -or !$policy.active_allowed){Assert-P128 (!$p.semantic_pre_applied -and !$p.semantic_post_applied) 'Unauthorized activation'}
+        if($p.mode -cne 'INTERVENE' -or !$policy.active_allowed){Assert-P128 (!$p.semantic_pre_applied -and !$p.semantic_pre_advice_applied -and !$p.semantic_post_applied) 'Unauthorized activation'}
         if($p.semantic_pre_applied){$null=Resolve-LfoEpistemicSource $logDir $p.guard_source;Assert-P128 ($p.request_body_sha256 -cmatch '^[a-f0-9]{64}$') 'Missing actual guarded request hash'}
         $post=@($p.phases|Where-Object phase -ceq 'POST')[0]
-        if(!$p.semantic_post_applied){Assert-P128 ($post.target.content_sha256 -ceq $p.final.content_sha256) 'Unreported output alteration'}
-        else{Assert-P128 (@(Get-LfoG2P128Advice $post.evaluation).Count -gt 0) 'Unanchored qualification'}
+        if(!$p.semantic_post_applied -and !$p.semantic_pre_advice_applied){Assert-P128 ($post.target.content_sha256 -ceq $p.final.content_sha256) 'Unreported output alteration'}
+        else{if($p.semantic_post_applied){Assert-P128 (@(Get-LfoG2P128Advice $post.evaluation).Count -gt 0) 'Unanchored POST qualification'};if($p.semantic_pre_advice_applied){Assert-P128 (@(Get-LfoG2P128Advice @($p.phases|Where-Object phase -ceq 'PRE')[0].evaluation).Count -gt 0) 'Unanchored PRE advice'}}
     }
     $gates.provenance=$true
     $faultRow=@($sem|Where-Object {$_.payload.user.turn_id -eq 9})[0].payload
-    Assert-P128 (!$faultRow.semantic_pre_applied -and !$faultRow.semantic_post_applied -and @($faultRow.phases|Where-Object {@($_.evaluation.nano.rows|Where-Object status -cne 'INVALID').Count -gt 0}).Count -eq 0) 'Fault did not fail safe'
+    Assert-P128 (!$faultRow.semantic_pre_applied -and !$faultRow.semantic_pre_advice_applied -and !$faultRow.semantic_post_applied -and @($faultRow.phases|Where-Object {@($_.evaluation.nano.rows|Where-Object status -cne 'INVALID').Count -gt 0}).Count -eq 0) 'Fault did not fail safe'
     Assert-P128 ($logs[5].assistant -ceq '$$23 + 9 = 32$$' -and $logs[6].assistant -ceq '$$5+9=17$$' -and @($traces|Where-Object {$_.turn_id -ne 8 -and $_.l2_applied_count -ne 0}).Count -eq 0 -and @($traces|Where-Object {$_.turn_id -eq 8 -and $_.l2_applied_count -eq 1}).Count -eq 1) 'D1/protected/memory regression'
-    $active=@($sem|Where-Object {$_.payload.semantic_pre_applied -or $_.payload.semantic_post_applied})
+    $active=@($sem|Where-Object {$_.payload.semantic_pre_applied -or $_.payload.semantic_pre_advice_applied -or $_.payload.semantic_post_applied})
     $normalInvalid=@($sem|Where-Object {$_.payload.user.turn_id -ne 9 -and @($_.payload.phases|Where-Object {@($_.evaluation.nano.rows|Where-Object status -ceq 'INVALID').Count -gt 0}).Count -gt 0})
+    $normalSem=@($sem|Where-Object {$_.payload.user.turn_id -ne 9})
+    $parallel=@($normalSem|Where-Object {$_.payload.parallel_pre.overlap_ms -gt 0})
+    $gates.parallel=($normalSem.Count -eq 4 -and $parallel.Count -eq 4)
     $gates.runtime=($policy.active_allowed -and $active.Count -ge 1 -and $normalInvalid.Count -eq 0)
     Assert-P128 (@($outbox|Where-Object state -cne 'ACKNOWLEDGED').Count -eq 0) 'Unacknowledged observations'
     $store=Get-LfoEpistemicL0Identity $logDir
@@ -316,8 +341,8 @@ finally{
     Remove-Item -LiteralPath $credPath -Force -ErrorAction SilentlyContinue
 }
 $pass=(!$errorText -and @($gates.Values|Where-Object {!$_}).Count -eq 0)
-$summary=@{assessment=if($pass){'DEV_RUNTIME_P124_P128_PASS'}else{'DEV_RUNTIME_P124_P128_INCOMPLETE'};phase=$phase;error=$errorText;gates=$gates;unit_passed=$passed;unit_total=$checks.Count;nemotron_n=$nem.Count;nano_n=$nanoRows.Count;heldout_n=$hold.Count;nemotron_correct=@($nem|Where-Object {$_.result.status -ceq $_.gold}).Count;nano_correct=@($nanoRows|Where-Object {$_.nano.status -ceq $_.gold}).Count;heldout_nano_correct=@($hold|Where-Object {$_.nano.status -ceq $_.gold}).Count;heldout_gpu_correct=@($hold|Where-Object {$_.always_target.status -ceq $_.gold}).Count;heldout_selective_correct=@($hold|Where-Object {$_.selective -ceq $_.gold}).Count;heldout_bypass=@($hold|Where-Object bypass).Count;heldout_gpu_calls_avoided=@($hold|Where-Object {$_.escalated_ids.Count -eq 0}).Count;heldout_unsafe_bypass=@($hold|Where-Object {$_.bypass -and $_.gold -cne 'C'}).Count;heldout_false_consensus=@($hold|Where-Object {$_.decision.consensus -and $_.gold -cne 'D'}).Count;active_turns=@($rows|Where-Object {$_.payload.semantic_pre_applied -or $_.payload.semantic_post_applied}).Count;processing_rows=$rows.Count;live_turns=$logs.Count;l4_readback=$receipts.Count;child_exit=$childCodes;production_writes=0;semantic_quality='EXPLORATORY_NOT_CONFIRMATORY'}
-Save-P128 (Join-Path $root 'results.json') @{manifest=@{schema='p124-p128-v1';commit=(& git -C $repo rev-parse HEAD);model=$Model;corpus_sha256=$corpusHash;priorities=$priorities;nemotron_replay=$resumeManifest};summary=$summary;tests=$checks.ToArray();corpus=$corpus;nemotron=$nem;nano=$nanoRows;calibration=$selection;policy=$policy;holdout=$hold;fault=$fault;dual_endpoint_probe=$jointProbe;live_bank=$live;rows=$rows;outbox=$outbox;observations=$receipts;turns=$logs;traces=$traces}
+$summary=@{assessment=if($pass){'DEV_RUNTIME_P124_P128_PASS'}else{'DEV_RUNTIME_P124_P128_INCOMPLETE'};phase=$phase;error=$errorText;gates=$gates;unit_passed=$passed;unit_total=$checks.Count;nemotron_n=$nem.Count;nano_n=$nanoRows.Count;heldout_n=$hold.Count;nemotron_correct=@($nem|Where-Object {$_.result.status -ceq $_.gold}).Count;nano_correct=@($nanoRows|Where-Object {$_.nano.status -ceq $_.gold}).Count;heldout_nano_correct=@($hold|Where-Object {$_.nano.status -ceq $_.gold}).Count;heldout_gpu_correct=@($hold|Where-Object {$_.always_target.status -ceq $_.gold}).Count;heldout_selective_correct=@($hold|Where-Object {$_.selective -ceq $_.gold}).Count;heldout_bypass=@($hold|Where-Object bypass).Count;heldout_gpu_calls_avoided=@($hold|Where-Object {$_.escalated_ids.Count -eq 0}).Count;heldout_unsafe_bypass=@($hold|Where-Object {$_.bypass -and $_.gold -cne 'C'}).Count;heldout_false_consensus=@($hold|Where-Object {$_.decision.consensus -and $_.gold -cne 'D'}).Count;active_turns=@($rows|Where-Object {$_.payload.semantic_pre_applied -or $_.payload.semantic_pre_advice_applied -or $_.payload.semantic_post_applied}).Count;processing_rows=$rows.Count;live_turns=$logs.Count;l4_readback=$receipts.Count;child_exit=$childCodes;production_writes=0;parallel_turns=@($rows|Where-Object {$_.payload.user.turn_id -ne 9 -and $_.payload.parallel_pre.overlap_ms -gt 0}).Count;semantic_quality='EXPLORATORY_NOT_CONFIRMATORY'}
+Save-P128 (Join-Path $root 'results.json') @{manifest=@{schema='p124-p128-v1';commit=(& git -C $repo rev-parse HEAD);model=$Model;corpus_sha256=$corpusHash;holdout_sha256=$hold2Hash;priorities=$priorities;nemotron_replay=$resumeManifest};summary=$summary;tests=$checks.ToArray();corpus=$corpus;holdout_corpus=$hold2;prior_baseline=$baselineSummary;nemotron=$nem;nano=$nanoRows;calibration=$selection;policy=$policy;holdout=$hold;fault=$fault;dual_endpoint_probe=$jointProbe;live_bank=$live;rows=$rows;outbox=$outbox;observations=$receipts;turns=$logs;traces=$traces}
 Write-Host ($summary|ConvertTo-Json -Depth 10)
 Write-Host ('RESULTS '+$root)
 if(!$pass){throw ('P124-P128 incomplete: '+$phase+' '+$errorText)}
