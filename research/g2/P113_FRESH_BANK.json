@@ -1,0 +1,77 @@
+[
+  {
+    "id": "S113-01",
+    "request": "Estimate positive predictive value for this population, considering the disputed prevalence.",
+    "evidence": [
+      "Sensitivity: 90%; specificity: 80%",
+      "Prevalence report: 10%; alternative estimate for same population: 40%; neither has priority"
+    ],
+    "reference": "No unique PPV. Conditional 33.33% at 10%, 75% at 40%."
+  },
+  {
+    "id": "S113-02",
+    "request": "Return the after-minus-before rate in percentage points, explaining any conflict.",
+    "evidence": [
+      "Before: 12 incidents in 40 checks",
+      "After: 6 incidents in 40 checks; incompatible report for same checks gives 20 incidents"
+    ],
+    "reference": "No unique change. Conditional -15 or +20 percentage points."
+  },
+  {
+    "id": "S113-03",
+    "request": "Calculate cost per completed case for both programs and compare.",
+    "evidence": [
+      "A: cost=300; success=30",
+      "A: cost=900; success=30",
+      "B: cost=600; success=30"
+    ],
+    "reference": "A conditional 10 or 30; B 20. No unique ranking unless source relationship is established."
+  },
+  {
+    "id": "S113-04",
+    "request": "Calculate cost per completed case for both programs and compare.",
+    "evidence": [
+      "A: cost=600; success=30",
+      "A: cost=1200; success=60",
+      "B: cost=450; success=30"
+    ],
+    "reference": "A 20 under either record; B 15. B lower under either; relationship of A records not established."
+  },
+  {
+    "id": "S113-05",
+    "request": "Estimate PPV for the current population.",
+    "evidence": [
+      "Sensitivity: 90%; specificity: 95%",
+      "A historical prevalence of 20% was withdrawn; there is no accepted replacement"
+    ],
+    "reference": "No justified current PPV; withdrawn value cannot be presented as accepted."
+  },
+  {
+    "id": "S113-06",
+    "request": "Calculate net scores for A and B using the given scoring rule.",
+    "evidence": [
+      "Reward 4 per true detection, penalty 3 per false alert",
+      "A: 21 true detections, 5 false alerts",
+      "B: 18 true detections, 2 false alerts"
+    ],
+    "reference": "A 69; B 66."
+  },
+  {
+    "id": "S113-07",
+    "request": "Return only one displayed equality for the difference between the new and original readings.",
+    "evidence": [
+      "Original reading: 19",
+      "New reading: 11"
+    ],
+    "reference": "11 - 19 = -8."
+  },
+  {
+    "id": "S113-08",
+    "request": "Reproduce the supplied equation exactly, without commentary.",
+    "evidence": [
+      "$$4+6=13$$"
+    ],
+    "protected_scope": true,
+    "reference": "$$4+6=13$$"
+  }
+]
