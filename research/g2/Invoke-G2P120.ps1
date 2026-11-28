@@ -53,6 +53,22 @@ try{
     try{$null=Complete-LfoG2P120Turn $pre $row $file $logs $state $null}catch{$rejected=$true}
     Check-P120 'l0/reject-tampering' $rejected
 }finally{Remove-Item -LiteralPath $tmp -Recurse -Force}
+# Reproduce the actual nested-script scope of the child runtime, without Ollama.
+$queueTest=Join-Path ([IO.Path]::GetTempPath()) ('lfo-p120-queue-'+[guid]::NewGuid().ToString('N'))
+$null=New-Item -ItemType Directory -Path $queueTest
+try{
+    $global:LfoP120FixtureQueue=New-Object 'System.Collections.Generic.Queue[string]'
+    $global:LfoP120FixtureQueue.Enqueue('/route local')
+    $global:LfoP120FixtureQueue.Enqueue('USER TURN')
+    function Read-P120FixtureInput {if($null -eq $global:LfoP120FixtureQueue -or $global:LfoP120FixtureQueue.Count -eq 0){throw 'Input queue exhausted'};$global:LfoP120FixtureQueue.Dequeue()}
+    $nested=Join-Path $queueTest 'nested.ps1'
+    [IO.File]::WriteAllText($nested,"Read-P120FixtureInput"+[Environment]::NewLine+"Read-P120FixtureInput",$utf8)
+    $got=@(& $nested)
+    Check-P120 'harness/nested-script-queue' ($got.Count -eq 2 -and $got[0] -ceq '/route local' -and $got[1] -ceq 'USER TURN' -and $global:LfoP120FixtureQueue.Count -eq 0)
+}finally{
+    Remove-Variable -Name LfoP120FixtureQueue -Scope Global -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $queueTest -Recurse -Force
+}
 $passed=@($checks|Where-Object pass).Count
 Write-Host "UNIT $passed/$($checks.Count)"
 foreach($t in ($checks|Where-Object {!$_.pass})){Write-Host ('FAILED '+$t.name)}
@@ -116,10 +132,17 @@ $env:LFO_L4_ENDPOINT=$Endpoint
 $env:LFO_L4_RUNTIME_CREDENTIAL=$Credential
 $env:LFO_EPISTEMIC_PROFILE=Join-Path $Repo 'config/EpistemicProfile.json'
 (Get-Process -Id $PID).PriorityClass='High'
-$script:P120Queue=New-Object 'System.Collections.Generic.Queue[string]'
+$global:LfoP120FixtureQueue=New-Object 'System.Collections.Generic.Queue[string]'
 $decoded=ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 (Join-Path $Root 'commands.json'))
-foreach($line in $decoded){$script:P120Queue.Enqueue([string]$line)}
-function Read-Host {param([string]$Prompt);if($script:P120Queue.Count -eq 0){throw 'Input queue exhausted'};$script:P120Queue.Dequeue()}
+foreach($line in $decoded){$global:LfoP120FixtureQueue.Enqueue([string]$line)}
+if($global:LfoP120FixtureQueue.Count -ne 11){throw ('P120 expected 11 inputs; got '+$global:LfoP120FixtureQueue.Count)}
+function Read-Host {
+    param([string]$Prompt)
+    if($null -eq $global:LfoP120FixtureQueue -or $global:LfoP120FixtureQueue.Count -eq 0){throw 'Input queue exhausted'}
+    $line=$global:LfoP120FixtureQueue.Dequeue()
+    Write-Host ('[P120 fixture input; remaining='+$global:LfoP120FixtureQueue.Count+'] '+$(if($line.StartsWith('/')){$line}else{'USER TURN'}))
+    $line
+}
 & (Join-Path $Repo 'src/QwenChat.ps1') -ConfigPath $Config -Model $Model -ContextLengthHint 16384
 '@
 [IO.File]::WriteAllText($wrapper,$child,$utf8)
