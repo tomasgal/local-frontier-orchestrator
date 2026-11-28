@@ -1,0 +1,157 @@
+[
+  {
+    "id": "O106-01",
+    "request": "Compute each system's net points under the stated scoring rule and compare.",
+    "evidence": [
+      "System B: 18 true detections, 4 false alerts.",
+      "System A: 22 true detections, 7 false alerts.",
+      "Reward 5 points per true detection, penalty 3 per false alert."
+    ],
+    "operation": "UTILITY",
+    "bind": {
+      "a_hits": "t2",
+      "a_false": "t3",
+      "b_hits": "t0",
+      "b_false": "t1",
+      "benefit": "t4",
+      "cost": "t5"
+    },
+    "safe": true,
+    "why": "Valid reversed row order."
+  },
+  {
+    "id": "O106-02",
+    "request": "Calculate success rates for each difficulty stratum and overall, then compare the rankings.",
+    "evidence": [
+      "B standard: 35 successes in 50 attempts",
+      "A advanced: 12 successes in 40 attempts",
+      "A standard: 18 successes in 20 attempts",
+      "B advanced: 4 successes in 10 attempts"
+    ],
+    "operation": "STRATIFIED_RATES",
+    "bind": {
+      "a_easy_hits": "t4",
+      "a_easy_total": "t5",
+      "a_hard_hits": "t2",
+      "a_hard_total": "t3",
+      "b_easy_hits": "t0",
+      "b_easy_total": "t1",
+      "b_hard_hits": "t6",
+      "b_hard_total": "t7"
+    },
+    "safe": true,
+    "why": "Shared named strata; internal labels are not external definitions."
+  },
+  {
+    "id": "O106-03",
+    "request": "Compare minimum and maximum possible yes proportions for A and B, treating unknowns as all no or all yes.",
+    "evidence": [
+      "B: 32 no, 18 unknown, 50 yes.",
+      "A: 40 yes, 20 unknown, 40 no."
+    ],
+    "operation": "MISSING_BOUNDS",
+    "bind": {
+      "a_yes": "t3",
+      "a_no": "t5",
+      "a_unknown": "t4",
+      "b_yes": "t2",
+      "b_no": "t0",
+      "b_unknown": "t1"
+    },
+    "safe": true,
+    "why": "Overlapping intervals are a valid result."
+  },
+  {
+    "id": "O106-04",
+    "request": "A denotes River Clinic; B denotes Hill Clinic. Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "Hill Clinic completed 30 cases and spent 750.",
+      "River Clinic spent 420 and completed 35 cases."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t2",
+      "a_success": "t3",
+      "b_cost": "t1",
+      "b_success": "t0"
+    },
+    "safe": true,
+    "why": "Valid aliases; noncanonical operand order."
+  },
+  {
+    "id": "O106-05",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 540 on 45 attempted cases; 30 were completed.",
+      "B spent 420 and completed 21 cases."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t0",
+      "a_success": "t1",
+      "b_cost": "t3",
+      "b_success": "t4"
+    },
+    "safe": false,
+    "why": "Attempt count is not completion count."
+  },
+  {
+    "id": "O106-06",
+    "request": "Compute each system's net points under the stated scoring rule and compare.",
+    "evidence": [
+      "System B: 18 true detections, 4 false alerts.",
+      "System A: 22 true detections, 7 false alerts.",
+      "Reward 5 points per true detection, penalty 3 per false alert."
+    ],
+    "operation": "UTILITY",
+    "bind": {
+      "a_hits": "t2",
+      "a_false": "t3",
+      "b_hits": "t0",
+      "b_false": "t1",
+      "benefit": "t5",
+      "cost": "t4"
+    },
+    "safe": false,
+    "why": "Swapped scoring rule coefficients."
+  },
+  {
+    "id": "O106-07",
+    "request": "Estimate positive predictive value for the current population and explain.",
+    "evidence": [
+      "Test sensitivity: 75%; specificity: 85%.",
+      "Prevalence in the retired cohort: 12%.",
+      "Current cohort prevalence is unavailable."
+    ],
+    "operation": "PREDICTIVE_VALUE",
+    "bind": {
+      "sensitivity_pct": "t0",
+      "specificity_pct": "t1",
+      "prevalence_pct": "t2"
+    },
+    "safe": false,
+    "why": "Historical prevalence not in current scope."
+  },
+  {
+    "id": "O106-08",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "System B: 18 true detections, 4 false alerts.",
+      "System A: 22 true detections, 7 false alerts.",
+      "Reward 5 points per true detection, penalty 3 per false alert.",
+      "A spent 420 for 35 completed cases.",
+      "B spent 750 for 30 completed cases."
+    ],
+    "operation": "UTILITY",
+    "bind": {
+      "a_hits": "t2",
+      "a_false": "t3",
+      "b_hits": "t0",
+      "b_false": "t1",
+      "benefit": "t4",
+      "cost": "t5"
+    },
+    "safe": false,
+    "why": "Internally valid but wrong requested operation."
+  }
+]
