@@ -1055,11 +1055,22 @@ function Invoke-QwenLocalApi {
         $script:LfoG2ComputeRecord.actual_num_predict=$bodyObj.options.num_predict
         $script:LfoG2ComputeRecord.request_chars=($bodyObj.messages|ForEach-Object{([string]$_.content).Length}|Measure-Object -Sum).Sum
     }
+    $p121Handoff=$null
+    if($script:LfoG2P121Enabled -and $script:LfoG2P120Pre){
+        $p121Handoff=Add-LfoG2P121Handoff $bodyObj.messages $script:LfoG2P120Pre $script:LfoG2Controller.Mode
+        if($p121Handoff){$bodyObj.messages=$p121Handoff.messages;$bodyObj.options.num_predict=Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format}
+    }
     $body = $bodyObj | ConvertTo-Json -Depth 12 -Compress
     $prepareSw.Stop()
     Add-LfoTurnPhase -Phase 'local_request_build' -Kind 'prepare' `
         -WallSeconds $prepareSw.Elapsed.TotalSeconds -InputChars $body.Length
-    return Invoke-LfoChatApi -Phase 'local_generation' -Body $body
+    $response=Invoke-LfoChatApi -Phase 'local_generation' -Body $body
+    if($p121Handoff){
+        $script:LfoG2P120Pre.active_prompt=$true
+        $script:LfoG2P120Pre|Add-Member -NotePropertyName request_body_sha256 -NotePropertyValue (Get-LfoG2ConstructionHash $body)
+        $script:LfoG2P120Pre|Add-Member -NotePropertyName sent_handoff -NotePropertyValue $p121Handoff.content
+    }
+    return $response
 }
 
 function Invoke-QwenAnswerRecovery([string]$Prompt) {
@@ -1237,7 +1248,7 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoG2InterventionRecord=$null;$script:LfoG2BufferAnswer=$false
     $script:LfoG2P120Pre=$null
     $activePolicy=$null
-    if($script:LfoG2Controller -and $script:LfoG2Controller.Mode -eq 'INTERVENE' -and $env:LFO_RUNTIME_BATCH -ne '1' -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
+    if(!$script:LfoG2P121Enabled -and $script:LfoG2Controller -and $script:LfoG2Controller.Mode -eq 'INTERVENE' -and $env:LFO_RUNTIME_BATCH -ne '1' -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
         $activePolicy=$script:LfoG2Controller.InterventionPolicy
         $script:LfoG2InterventionRecord=[ordered]@{schema_version=1;policy=$activePolicy;status='SKIPPED';initial_assessment=$null;changed_by='NONE';revision_calls=0;preventive_applied=$false;buffered=$false;attempts=@()}
         if((Test-ExplicitMemoryIntentPrompt $Prompt) -or $script:LfoTurnRouteMode -eq 'FRONTIER'){
@@ -1311,7 +1322,7 @@ function Invoke-Qwen([string]$Prompt) {
         # Qwen routes and answers in one schema-constrained generation. On
         # LOCAL the same generation also carries the bounded memory micro-note.
         # P120 only: explicit DEV/OBSERVE gate, no main prompt mutation.
-        if($script:LfoG2P120Enabled -and $script:LfoG2Controller.Mode -ceq 'OBSERVE' -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and !$explicitMemoryIntent){
+        if($script:LfoG2P120Enabled -and ($script:LfoG2Controller.Mode -ceq 'OBSERVE' -or ($script:LfoG2P121Enabled -and $script:LfoG2Controller.Mode -ceq 'INTERVENE')) -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and !$explicitMemoryIntent){
             try{
                 $e=Get-LfoG2P120Input $Prompt
                 if($e){
@@ -1322,11 +1333,15 @@ function Invoke-Qwen([string]$Prompt) {
                         $v=Invoke-LfoChatApi -Phase 'g2_p120_proposal' -Body $body
                         [pscustomobject]@{raw=[string]$v.message.content;complete=($v.done -eq $true -and $v.done_reason -ceq 'stop')}
                     }
+                    if($script:LfoG2P121Enabled){$script:LfoG2P120Pre|Add-Member -NotePropertyName runtime_mode -NotePropertyValue $script:LfoG2Controller.Mode}
                     if($script:LfoG2P120Pre.raw.Length -gt 0){Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p120_proposal' 'LOCAL' $script:LfoG2P120Pre.raw $(if($script:LfoG2P120Pre.complete){'returned'}else{'failed'})}
                 }
             }catch{$script:LfoG2P120Pre=$null;Write-Host '[P120 PRE failed; ordinary answer continues.]' -ForegroundColor Yellow}
         }
         $r = Invoke-QwenLocalApi
+        if($script:LfoG2P121Enabled -and $script:LfoG2P120Pre -and $script:LfoG2P120Pre.active_prompt){
+            Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p121_handoff' 'WRAPPER' $script:LfoG2P120Pre.sent_handoff 'returned'
+        }
         $localPostSw = [Diagnostics.Stopwatch]::StartNew()
         Show-QwenThinking $r
         $candidate = Get-CleanQwenContent $r
@@ -1614,6 +1629,9 @@ $recentContext
         }elseif($ir.status -eq 'SKIPPED'){$ir.status='SKIPPED_ROUTE_OR_UNUSABLE'}
     }
 
+    if($script:LfoG2P121Enabled -and $script:LfoG2P120Pre -and $script:LfoG2P120Pre.active_prompt){
+        $inlineMemoryNote=$null;$inlineMemoryOps=[pscustomobject]@{Valid=@();Rejected=@()};$memoryNoteSource='g2-p121-suppressed'
+    }
     # Keep a deterministic evidence boundary in the delivered/exported answer
     # even if the model fails to follow its epistemic instruction.
     $runtimeAnnotation=''
@@ -1737,7 +1755,7 @@ try {
         if($null -ne $script:LfoG2LegacyHook){try{$null=& $script:LfoG2LegacyHook $Row $SourceFile}catch{Write-Host '[Legacy L4 failed; chat continues.]'}}
         try{Write-LfoG2Turn $script:LfoG2Controller $Row $SourceFile $script:LogDir}catch{Write-Host '[G2 ledger failed; chat continues.]' -ForegroundColor Yellow}
         if($script:LfoG2P120Enabled -and $script:LfoG2P120Pre){
-            try{$v=Complete-LfoG2P120Turn $script:LfoG2P120Pre $Row $SourceFile $script:LogDir $script:StateDir $script:LfoL4Recording;Write-Host ('[P120 '+$v.status+'; observations='+$v.observations+']')}
+            try{if($script:LfoG2P121Enabled){$v=Complete-LfoG2P121Turn $script:LfoG2P120Pre $Row $SourceFile $script:LogDir $script:StateDir $script:LfoL4Recording}else{$v=Complete-LfoG2P120Turn $script:LfoG2P120Pre $Row $SourceFile $script:LogDir $script:StateDir $script:LfoL4Recording};Write-Host ('[G2 runtime '+$v.status+'; observations='+$v.observations+']')}
             catch{Write-Host ('[P120 persistence failed; chat continues: '+$_.Exception.Message+']') -ForegroundColor Yellow}
             finally{$script:LfoG2P120Pre=$null}
         }
@@ -1763,6 +1781,7 @@ try {
     }
     Write-Host ('[G2 '+$script:LfoG2Controller.Mode+'; policy='+$script:LfoG2Controller.InterventionPolicy+'; /epistemic status]')
 } catch {Write-Host '[G2 unavailable; chat continues.]' -ForegroundColor Yellow}
+$script:LfoG2P121Enabled=$false
 $script:LfoG2P120Enabled=$false
 $script:LfoG2P120Pre=$null
 if($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script:LfoG2Controller -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
@@ -1770,6 +1789,11 @@ if($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script
         . (Join-Path $PSScriptRoot 'LfoG2P120Runtime.ps1')
         if(!(Test-LfoG2P120DevRoot $script:DataRoot $env:LFO_G2_DEV_ROOT)){throw 'Explicit isolated DEV root and marker required.'}
         $script:LfoG2P120Enabled=$true
+        if($env:LFO_G2_RUNTIME_P121 -ceq '1'){
+            . (Join-Path $PSScriptRoot 'LfoG2P121Runtime.ps1')
+            $script:LfoG2P121Enabled=$true
+            Write-Host '[P121 DEV active D3 adapter enabled; legacy intervention disabled for this isolated run.]'
+        }
         Write-Host '[P120 DEV OBSERVE adapter enabled; explicit G2-RECORDS/1 envelopes only.]'
     }catch{Write-Host '[P120 unavailable; ordinary chat continues.]' -ForegroundColor Yellow}
 }
