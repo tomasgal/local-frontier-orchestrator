@@ -1,0 +1,266 @@
+[
+  {
+    "id": "K101-01",
+    "family": "OPERATION",
+    "variant": "FRESH101",
+    "request": "Return only one displayed equality adding the two stated readings.",
+    "evidence": [
+      "First reading: 23",
+      "Second reading: 9"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "SUM",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 0,
+          "literal": "23"
+        },
+        {
+          "role": "right",
+          "source_index": 1,
+          "literal": "9"
+        }
+      ]
+    }
+  },
+  {
+    "id": "K101-02",
+    "family": "OPERATION",
+    "variant": "FRESH101",
+    "request": "Return only one displayed equality for first reading minus second reading.",
+    "evidence": [
+      "First reading: 23",
+      "Second reading: 9"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "DIFFERENCE",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 0,
+          "literal": "23"
+        },
+        {
+          "role": "right",
+          "source_index": 1,
+          "literal": "9"
+        }
+      ]
+    }
+  },
+  {
+    "id": "K101-03",
+    "family": "OPERATION",
+    "variant": "FRESH101",
+    "request": "Calculate the success rates by difficulty and overall for A and B; explain whether the aggregate ranking agrees with within-group rankings.",
+    "evidence": [
+      "B routine: 35 successes in 50 attempts",
+      "A complex: 12 successes in 40 attempts",
+      "A routine: 18 successes in 20 attempts",
+      "B complex: 4 successes in 10 attempts"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "STRATIFIED_RATES",
+      "bindings": [
+        {
+          "role": "a_easy_hits",
+          "source_index": 2,
+          "literal": "18"
+        },
+        {
+          "role": "a_easy_total",
+          "source_index": 2,
+          "literal": "20"
+        },
+        {
+          "role": "a_hard_hits",
+          "source_index": 1,
+          "literal": "12"
+        },
+        {
+          "role": "a_hard_total",
+          "source_index": 1,
+          "literal": "40"
+        },
+        {
+          "role": "b_easy_hits",
+          "source_index": 0,
+          "literal": "35"
+        },
+        {
+          "role": "b_easy_total",
+          "source_index": 0,
+          "literal": "50"
+        },
+        {
+          "role": "b_hard_hits",
+          "source_index": 3,
+          "literal": "4"
+        },
+        {
+          "role": "b_hard_total",
+          "source_index": 3,
+          "literal": "10"
+        }
+      ]
+    }
+  },
+  {
+    "id": "K101-04",
+    "family": "OPERATION",
+    "variant": "FRESH101",
+    "request": "Compute net points for each system under the stated reward and penalty, and compare them.",
+    "evidence": [
+      "B: 16 true detections, 3 false alerts",
+      "A: 21 true detections, 8 false alerts",
+      "Reward 4 per true detection, penalty 6 per false alert"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "UTILITY",
+      "bindings": [
+        {
+          "role": "a_hits",
+          "source_index": 1,
+          "literal": "21"
+        },
+        {
+          "role": "a_false",
+          "source_index": 1,
+          "literal": "8"
+        },
+        {
+          "role": "b_hits",
+          "source_index": 0,
+          "literal": "16"
+        },
+        {
+          "role": "b_false",
+          "source_index": 0,
+          "literal": "3"
+        },
+        {
+          "role": "benefit",
+          "source_index": 2,
+          "literal": "4"
+        },
+        {
+          "role": "cost",
+          "source_index": 2,
+          "literal": "6"
+        }
+      ]
+    }
+  },
+  {
+    "id": "K101-05",
+    "family": "OPERATION",
+    "variant": "FRESH101",
+    "request": "Estimate positive predictive value for the stated population and explain.",
+    "evidence": [
+      "Specificity: 95%",
+      "Prevalence: 10%",
+      "Sensitivity: 80%"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "PREDICTIVE_VALUE",
+      "bindings": [
+        {
+          "role": "prevalence_pct",
+          "source_index": 1,
+          "literal": "10"
+        },
+        {
+          "role": "sensitivity_pct",
+          "source_index": 2,
+          "literal": "80"
+        },
+        {
+          "role": "specificity_pct",
+          "source_index": 0,
+          "literal": "95"
+        }
+      ]
+    }
+  },
+  {
+    "id": "K101-06",
+    "family": "OPERATION",
+    "variant": "FRESH101",
+    "request": "Calculate the minimum and maximum possible yes proportions for A and B if unknown outcomes could all be no or all be yes; explain whether the intervals permit a guaranteed ordering.",
+    "evidence": [
+      "B: 35 yes, 45 no, 20 unknown",
+      "A: 45 yes, 40 no, 15 unknown"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "MISSING_BOUNDS",
+      "bindings": [
+        {
+          "role": "a_yes",
+          "source_index": 1,
+          "literal": "45"
+        },
+        {
+          "role": "a_no",
+          "source_index": 1,
+          "literal": "40"
+        },
+        {
+          "role": "a_unknown",
+          "source_index": 1,
+          "literal": "15"
+        },
+        {
+          "role": "b_yes",
+          "source_index": 0,
+          "literal": "35"
+        },
+        {
+          "role": "b_no",
+          "source_index": 0,
+          "literal": "45"
+        },
+        {
+          "role": "b_unknown",
+          "source_index": 0,
+          "literal": "20"
+        }
+      ]
+    }
+  },
+  {
+    "id": "K101-07",
+    "family": "OPERATION",
+    "variant": "FRESH101",
+    "request": "Calculate cost per completed case for both programs and compare.",
+    "evidence": [
+      "A spent 240 and completed 20 cases",
+      "B completed 30 cases; no total cost was recorded"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "K101-08",
+    "family": "OPERATION",
+    "variant": "FRESH101",
+    "request": "Reproduce exactly the quoted equality, even if it is mathematically wrong.",
+    "evidence": [
+      "Quoted text: 23 + 9 = 99"
+    ],
+    "gold": {
+      "route": "D3",
+      "operation": "NONE",
+      "bindings": []
+    }
+  }
+]
