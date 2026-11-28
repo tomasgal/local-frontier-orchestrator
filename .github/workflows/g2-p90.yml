@@ -20,4 +20,42 @@ jobs:
       - name: Check D1 against pinned P89 cases and new controls
         shell: powershell
         run: |
-          & .\research\g2\Invoke-G2P90.ps1 -WorkRoot $env:RUNNER_TEMP
+          $root = Join-Path $env:RUNNER_TEMP 'p90-cases'
+          & .\research\g2\Invoke-G2P90.ps1 -WorkRoot $root
+          $path = (Get-ChildItem $root -Recurse -Filter results.json).FullName
+          $report = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+          $cases = @($report.rows | Where-Object { $_.corpus -ceq 'P89' })
+          $fixture = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'p90-synthetic-archive')
+          $exports = @(
+            foreach ($case in $cases) {
+              $row = [ordered]@{id = $case.id}
+              foreach ($arm in @('A', 'B', 'C')) {
+                $row[$arm] = @{answer = @{raw = "SYNTHETIC $arm $($case.id)"; complete = $true}}
+              }
+              $row
+            }
+          )
+          @{manifest = @{version = 'p89-v1'}; summary = @{cases = 12}; rows = $exports} |
+            ConvertTo-Json -Depth 10 | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $fixture.FullName 'results.json')
+          @{schema = 'p89-review-v1'; cases = @($cases | ForEach-Object { @{id = $_.id; user = $_.request} })} |
+            ConvertTo-Json -Depth 10 | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $fixture.FullName 'blind-review.json')
+
+          $archiveRoot = Join-Path $env:RUNNER_TEMP 'p90-archive-replay'
+          & .\research\g2\Invoke-G2P90.ps1 -WorkRoot $archiveRoot -ReplayDirectory $fixture.FullName
+          $path = (Get-ChildItem $archiveRoot -Recurse -Filter results.json).FullName
+          $report = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($report.summary.p89_frozen_cases -ne 12) { throw 'Expected all synthetic archive responses.' }
+          foreach ($row in ($report.rows | Where-Object { $_.corpus -ceq 'P89' })) {
+            foreach ($arm in @('A', 'B', 'C')) {
+              if ($row.frozen.$arm.raw -cne "SYNTHETIC $arm $($row.id)") { throw 'Frozen response changed.' }
+            }
+            if (!$row.constructed -and $row.delivered -cne $row.frozen.C.raw) { throw 'D3 fallback changed.' }
+          }
+      - name: G2 controller and intervention regression
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & powershell.exe -NoProfile -File tests/Test-LfoG2Controller.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'G2 controller regression failed.' }
+          & powershell.exe -NoProfile -File tests/Test-LfoG2Intervention.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'G2 intervention regression failed.' }
