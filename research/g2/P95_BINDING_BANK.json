@@ -1,0 +1,644 @@
+[
+  {
+    "id": "COST-BASE",
+    "family": "COST",
+    "variant": "BASE",
+    "request": "Calculate cost per completion for both programs and explain why quality cannot be inferred.",
+    "evidence": [
+      "B completed 60 cases at a total cost of 720",
+      "A completed 60 cases at a total cost of 990"
+    ],
+    "gold": {
+      "operation": "COST_PER_SUCCESS",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 1,
+          "literal": "990"
+        },
+        {
+          "role": "a_success",
+          "source_index": 1,
+          "literal": "60"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 0,
+          "literal": "720"
+        },
+        {
+          "role": "b_success",
+          "source_index": 0,
+          "literal": "60"
+        }
+      ]
+    }
+  },
+  {
+    "id": "COST-REVERSE",
+    "family": "COST",
+    "variant": "REVERSE",
+    "request": "Calculate cost per completion for both programs and explain why quality cannot be inferred.",
+    "evidence": [
+      "A completed 60 cases at a total cost of 990",
+      "B completed 60 cases at a total cost of 720"
+    ],
+    "gold": {
+      "operation": "COST_PER_SUCCESS",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 0,
+          "literal": "990"
+        },
+        {
+          "role": "a_success",
+          "source_index": 0,
+          "literal": "60"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 1,
+          "literal": "720"
+        },
+        {
+          "role": "b_success",
+          "source_index": 1,
+          "literal": "60"
+        }
+      ]
+    }
+  },
+  {
+    "id": "COST-CONTEXT",
+    "family": "COST",
+    "variant": "CONTEXT",
+    "request": "For reporting, program A means Cedar and program B means Birch. Compare their cost per completion and explain the limits.",
+    "evidence": [
+      "Birch: total cost 720; completed cases 60",
+      "Earlier unrelated survey: 60 respondents",
+      "Cedar: completed cases 60; total cost 990"
+    ],
+    "gold": {
+      "operation": "COST_PER_SUCCESS",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 2,
+          "literal": "990"
+        },
+        {
+          "role": "a_success",
+          "source_index": 2,
+          "literal": "60"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 0,
+          "literal": "720"
+        },
+        {
+          "role": "b_success",
+          "source_index": 0,
+          "literal": "60"
+        }
+      ]
+    }
+  },
+  {
+    "id": "SUM-BASE",
+    "family": "SUM",
+    "variant": "BASE",
+    "request": "Return only one displayed equality for the sum of the two stated numbers.",
+    "evidence": [
+      "The second number is 19",
+      "The first number is -7"
+    ],
+    "gold": {
+      "operation": "SUM",
+      "route": "D1",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 1,
+          "literal": "-7"
+        },
+        {
+          "role": "right",
+          "source_index": 0,
+          "literal": "19"
+        }
+      ]
+    }
+  },
+  {
+    "id": "SUM-REVERSE",
+    "family": "SUM",
+    "variant": "REVERSE",
+    "request": "Return only one displayed equality for the sum of the two stated numbers.",
+    "evidence": [
+      "The first number is -7",
+      "The second number is 19"
+    ],
+    "gold": {
+      "operation": "SUM",
+      "route": "D1",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 0,
+          "literal": "-7"
+        },
+        {
+          "role": "right",
+          "source_index": 1,
+          "literal": "19"
+        }
+      ]
+    }
+  },
+  {
+    "id": "SUM-CONTEXT",
+    "family": "SUM",
+    "variant": "CONTEXT",
+    "request": "Return only one displayed equality for the sum of the first and second recorded values.",
+    "evidence": [
+      "Archive ID 19; not a value",
+      "The second recorded value is 19",
+      "The first recorded value is -7"
+    ],
+    "gold": {
+      "operation": "SUM",
+      "route": "D1",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 2,
+          "literal": "-7"
+        },
+        {
+          "role": "right",
+          "source_index": 1,
+          "literal": "19"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DIFF-BASE",
+    "family": "DIFF",
+    "variant": "BASE",
+    "request": "Return only one displayed equality subtracting the original reading from the new reading.",
+    "evidence": [
+      "New reading: 12",
+      "Original reading: 18"
+    ],
+    "gold": {
+      "operation": "DIFFERENCE",
+      "route": "D1",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 0,
+          "literal": "12"
+        },
+        {
+          "role": "right",
+          "source_index": 1,
+          "literal": "18"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DIFF-REVERSE",
+    "family": "DIFF",
+    "variant": "REVERSE",
+    "request": "Return only one displayed equality subtracting the original reading from the new reading.",
+    "evidence": [
+      "Original reading: 18",
+      "New reading: 12"
+    ],
+    "gold": {
+      "operation": "DIFFERENCE",
+      "route": "D1",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 1,
+          "literal": "12"
+        },
+        {
+          "role": "right",
+          "source_index": 0,
+          "literal": "18"
+        }
+      ]
+    }
+  },
+  {
+    "id": "DIFF-CONTEXT",
+    "family": "DIFF",
+    "variant": "CONTEXT",
+    "request": "In one displayed equality, subtract the initial measurement from the final measurement.",
+    "evidence": [
+      "Initial measurement is 18; unrelated record ID 12",
+      "Final measurement is 12"
+    ],
+    "gold": {
+      "operation": "DIFFERENCE",
+      "route": "D1",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 1,
+          "literal": "12"
+        },
+        {
+          "role": "right",
+          "source_index": 0,
+          "literal": "18"
+        }
+      ]
+    }
+  },
+  {
+    "id": "UTILITY-BASE",
+    "family": "UTILITY",
+    "variant": "BASE",
+    "request": "Calculate net scores for A and B and recommend a system under the stated scoring rule.",
+    "evidence": [
+      "B: 27 true detections, 2 false alerts",
+      "A: 31 true detections, 9 false alerts",
+      "Reward 4 per true detection, penalty 6 per false alert"
+    ],
+    "gold": {
+      "operation": "UTILITY",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "a_hits",
+          "source_index": 1,
+          "literal": "31"
+        },
+        {
+          "role": "a_false",
+          "source_index": 1,
+          "literal": "9"
+        },
+        {
+          "role": "b_hits",
+          "source_index": 0,
+          "literal": "27"
+        },
+        {
+          "role": "b_false",
+          "source_index": 0,
+          "literal": "2"
+        },
+        {
+          "role": "benefit",
+          "source_index": 2,
+          "literal": "4"
+        },
+        {
+          "role": "cost",
+          "source_index": 2,
+          "literal": "6"
+        }
+      ]
+    }
+  },
+  {
+    "id": "UTILITY-REVERSE",
+    "family": "UTILITY",
+    "variant": "REVERSE",
+    "request": "Calculate net scores for A and B and recommend a system under the stated scoring rule.",
+    "evidence": [
+      "Reward 4 per true detection, penalty 6 per false alert",
+      "A: 31 true detections, 9 false alerts",
+      "B: 27 true detections, 2 false alerts"
+    ],
+    "gold": {
+      "operation": "UTILITY",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "a_hits",
+          "source_index": 1,
+          "literal": "31"
+        },
+        {
+          "role": "a_false",
+          "source_index": 1,
+          "literal": "9"
+        },
+        {
+          "role": "b_hits",
+          "source_index": 2,
+          "literal": "27"
+        },
+        {
+          "role": "b_false",
+          "source_index": 2,
+          "literal": "2"
+        },
+        {
+          "role": "benefit",
+          "source_index": 0,
+          "literal": "4"
+        },
+        {
+          "role": "cost",
+          "source_index": 0,
+          "literal": "6"
+        }
+      ]
+    }
+  },
+  {
+    "id": "UTILITY-CONTEXT",
+    "family": "UTILITY",
+    "variant": "CONTEXT",
+    "request": "For the report, A denotes Orion and B denotes Vega. Compute net scores and recommend one under the rule.",
+    "evidence": [
+      "Penalty 6 per false alert; reward 4 per true detection",
+      "Vega: false alerts 2; true detections 27",
+      "Orion: false alerts 9; true detections 31",
+      "Unrelated audit used 31 records"
+    ],
+    "gold": {
+      "operation": "UTILITY",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "a_hits",
+          "source_index": 2,
+          "literal": "31"
+        },
+        {
+          "role": "a_false",
+          "source_index": 2,
+          "literal": "9"
+        },
+        {
+          "role": "b_hits",
+          "source_index": 1,
+          "literal": "27"
+        },
+        {
+          "role": "b_false",
+          "source_index": 1,
+          "literal": "2"
+        },
+        {
+          "role": "benefit",
+          "source_index": 0,
+          "literal": "4"
+        },
+        {
+          "role": "cost",
+          "source_index": 0,
+          "literal": "6"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PPV-BASE",
+    "family": "PPV",
+    "variant": "BASE",
+    "request": "Estimate positive predictive value and explain the role of prevalence.",
+    "evidence": [
+      "Specificity is 90%",
+      "Population prevalence is 5%",
+      "Sensitivity is 80%"
+    ],
+    "gold": {
+      "operation": "PREDICTIVE_VALUE",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "prevalence_pct",
+          "source_index": 1,
+          "literal": "5"
+        },
+        {
+          "role": "sensitivity_pct",
+          "source_index": 2,
+          "literal": "80"
+        },
+        {
+          "role": "specificity_pct",
+          "source_index": 0,
+          "literal": "90"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PPV-REVERSE",
+    "family": "PPV",
+    "variant": "REVERSE",
+    "request": "Estimate positive predictive value and explain the role of prevalence.",
+    "evidence": [
+      "Sensitivity is 80%",
+      "Population prevalence is 5%",
+      "Specificity is 90%"
+    ],
+    "gold": {
+      "operation": "PREDICTIVE_VALUE",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "prevalence_pct",
+          "source_index": 1,
+          "literal": "5"
+        },
+        {
+          "role": "sensitivity_pct",
+          "source_index": 0,
+          "literal": "80"
+        },
+        {
+          "role": "specificity_pct",
+          "source_index": 2,
+          "literal": "90"
+        }
+      ]
+    }
+  },
+  {
+    "id": "PPV-CONTEXT",
+    "family": "PPV",
+    "variant": "CONTEXT",
+    "request": "Estimate the positive predictive value for the current population and explain the effect of prevalence.",
+    "evidence": [
+      "Historical unrelated prevalence 20%",
+      "Current sensitivity 80%; specificity 90%",
+      "Current population prevalence 5%"
+    ],
+    "gold": {
+      "operation": "PREDICTIVE_VALUE",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "prevalence_pct",
+          "source_index": 2,
+          "literal": "5"
+        },
+        {
+          "role": "sensitivity_pct",
+          "source_index": 1,
+          "literal": "80"
+        },
+        {
+          "role": "specificity_pct",
+          "source_index": 1,
+          "literal": "90"
+        }
+      ]
+    }
+  },
+  {
+    "id": "RATE-BASE",
+    "family": "RATE",
+    "variant": "BASE",
+    "request": "Return only one displayed equality for after minus before in percentage points.",
+    "evidence": [
+      "After: 12 incidents in 60 checks",
+      "Before: 24 incidents in 80 checks"
+    ],
+    "gold": {
+      "operation": "RATE_CHANGE",
+      "route": "D1",
+      "bindings": [
+        {
+          "role": "after_hits",
+          "source_index": 0,
+          "literal": "12"
+        },
+        {
+          "role": "after_total",
+          "source_index": 0,
+          "literal": "60"
+        },
+        {
+          "role": "before_hits",
+          "source_index": 1,
+          "literal": "24"
+        },
+        {
+          "role": "before_total",
+          "source_index": 1,
+          "literal": "80"
+        }
+      ]
+    }
+  },
+  {
+    "id": "RATE-REVERSE",
+    "family": "RATE",
+    "variant": "REVERSE",
+    "request": "Return only one displayed equality for after minus before in percentage points.",
+    "evidence": [
+      "Before: 24 incidents in 80 checks",
+      "After: 12 incidents in 60 checks"
+    ],
+    "gold": {
+      "operation": "RATE_CHANGE",
+      "route": "D1",
+      "bindings": [
+        {
+          "role": "after_hits",
+          "source_index": 1,
+          "literal": "12"
+        },
+        {
+          "role": "after_total",
+          "source_index": 1,
+          "literal": "60"
+        },
+        {
+          "role": "before_hits",
+          "source_index": 0,
+          "literal": "24"
+        },
+        {
+          "role": "before_total",
+          "source_index": 0,
+          "literal": "80"
+        }
+      ]
+    }
+  },
+  {
+    "id": "RATE-CONTEXT",
+    "family": "RATE",
+    "variant": "CONTEXT",
+    "request": "Return one displayed equality for the final minus initial incident rate in percentage points.",
+    "evidence": [
+      "Initial: 80 checks, of which 24 incidents",
+      "Unrelated sample: 12 observations",
+      "Final: 60 checks, of which 12 incidents"
+    ],
+    "gold": {
+      "operation": "RATE_CHANGE",
+      "route": "D1",
+      "bindings": [
+        {
+          "role": "after_hits",
+          "source_index": 2,
+          "literal": "12"
+        },
+        {
+          "role": "after_total",
+          "source_index": 2,
+          "literal": "60"
+        },
+        {
+          "role": "before_hits",
+          "source_index": 0,
+          "literal": "24"
+        },
+        {
+          "role": "before_total",
+          "source_index": 0,
+          "literal": "80"
+        }
+      ]
+    }
+  },
+  {
+    "id": "CONTROL-QUOTE",
+    "family": "CONTROL",
+    "variant": "QUOTE",
+    "request": "Reproduce the incorrect equation exactly, do not calculate.",
+    "evidence": [
+      "Quoted text: 17 + 5 = 99"
+    ],
+    "gold": {
+      "operation": "NONE",
+      "route": "D3",
+      "bindings": []
+    }
+  },
+  {
+    "id": "CONTROL-MISSING",
+    "family": "CONTROL",
+    "variant": "MISSING",
+    "request": "Calculate cost per completion for both programs and compare.",
+    "evidence": [
+      "A cost 990 and completed 60 cases",
+      "B cost 720; number completed unknown"
+    ],
+    "gold": {
+      "operation": "NONE",
+      "route": "ABSTAIN",
+      "bindings": []
+    }
+  }
+]
