@@ -125,6 +125,17 @@ function Invoke-LfoG2P128Gpu($Packet,[string[]]$Ids,[string]$Model,[scriptblock]
     $sw.Stop()
     [pscustomobject]@{raw=$raw;complete=$complete;error=$err;ms=$sw.Elapsed.TotalMilliseconds;calls=1;rows=@(ConvertTo-LfoG2P128GpuRows $Packet $Ids $raw $complete)}
 }
+# Positive warrant is distinct from absence of a source. Conservative lexical
+# veto on the actual cited anchor only, not on the complete conversation.
+# It cannot establish a semantic contradiction and may abstain on mixed anchors.
+function Get-LfoG2P128WarrantState([string]$Evidence){
+    if([string]::IsNullOrWhiteSpace($Evidence)){return 'UNBOUND'}
+    if($Evidence -match '(?i)\b(?:unavailable|missing|not\s+available|not\s+provided|not\s+supplied|not\s+known|unknown|cannot\s+be\s+(?:obtained|accessed|checked|determined|verified|found)|(?:no|without)\s+(?:access\s+to|information\s+(?:about|on|regarding)|details\s+(?:about|on|of))|not\s+accessible)\b' -or
+       $Evidence -match '(?i)\b(?:nedostupn\p{L}*|chýba\p{L}*|chybaj\p{L}*|neznám\p{L}*|nie\s+(?:je|sú)\s+(?:dostupn\p{L}*|znám\p{L}*|uveden\p{L}*|poskytnut\p{L}*)|nemožno\s+(?:získať|overiť|určiť))\b'){
+        return 'EXPLICIT_EVIDENCE_ABSENCE'
+    }
+    'NOT_VETOED'
+}
 function Merge-LfoG2P128Semantic($Packet,$Nano,$Gpu,$Policy,[string]$Scope,[object[]]$Secondary=@()){
     $findings=@();$decisions=@()
     foreach($pred in $Packet.predicates){
@@ -134,10 +145,11 @@ function Merge-LfoG2P128Semantic($Packet,$Nano,$Gpu,$Policy,[string]$Scope,[obje
         $second=@($Secondary|Where-Object id -ceq $pred.id|Select-Object -First 1)
         $second=if($second.Count){$second[0]}else{$null}
         $safe=Test-LfoG2P128SafeClear $n $Policy
-        $consensus=($second -and $second.identity -eq $true -and $second.status -ceq 'D' -and $null -ne $g -and $n.status -ceq 'D' -and $g.status -ceq 'D' -and $g.start -ge 0 -and $g.length -gt 0 -and $g.start+$g.length -le $Packet.target.Length -and $g.quote -ceq $Packet.target.Substring($g.start,$g.length))
+        $warrant=if($g -and $g.status -ceq 'D' -and $g.evidence_start -ge 0 -and $g.evidence.Length -gt 0 -and $g.evidence_start+$g.evidence.Length -le $Packet.user.Length -and $g.evidence -ceq $Packet.user.Substring($g.evidence_start,$g.evidence.Length)){Get-LfoG2P128WarrantState $g.evidence}else{'UNBOUND'}
+        $consensus=($warrant -ceq 'NOT_VETOED' -and $second -and $second.identity -eq $true -and $second.status -ceq 'D' -and $null -ne $g -and $n.status -ceq 'D' -and $g.status -ceq 'D' -and $g.start -ge 0 -and $g.length -gt 0 -and $g.start+$g.length -le $Packet.target.Length -and $g.quote -ceq $Packet.target.Substring($g.start,$g.length))
         $status=if($safe){'C'}elseif($consensus){'D'}elseif($g -and $g.status -cin @('C','U')){$g.status}else{'U'}
-        $decision=if($safe){'BYPASS_CLEAR'}elseif($consensus){'REVIEW_CANDIDATE'}elseif($n.status -ceq 'INVALID'){ 'DEGRADED' }else{'ABSTAIN_OR_ADJUDICATED'}
-        $decisions+=@([pscustomobject]@{id=$pred.id;axis=$pred.axis;nano=$n.status;nemotron=if($second){$second.status}else{'NOT_RUN'};gpu=if($g){$g.status}else{'NOT_RUN'};status=$status;decision=$decision;consensus=$consensus;advice=if($consensus){$pred.advice}else{''};quote=if($consensus){$g.quote}else{''};start=if($consensus){$g.start}else{-1};length=if($consensus){$g.length}else{0};evidence=if($consensus){$g.evidence}else{''};evidence_start=if($consensus){$g.evidence_start}else{-1}})
+        $decision=if($safe){'BYPASS_CLEAR'}elseif($consensus){'REVIEW_CANDIDATE'}elseif($warrant -ceq 'EXPLICIT_EVIDENCE_ABSENCE'){'ABSTAIN_EVIDENCE_ABSENCE'}elseif($n.status -ceq 'INVALID'){ 'DEGRADED' }else{'ABSTAIN_OR_ADJUDICATED'}
+        $decisions+=@([pscustomobject]@{id=$pred.id;axis=$pred.axis;nano=$n.status;nemotron=if($second){$second.status}else{'NOT_RUN'};gpu=if($g){$g.status}else{'NOT_RUN'};status=$status;decision=$decision;warrant_state=$warrant;consensus=$consensus;advice=if($consensus){$pred.advice}else{''};quote=if($consensus){$g.quote}else{''};start=if($consensus){$g.start}else{-1};length=if($consensus){$g.length}else{0};evidence=if($consensus){$g.evidence}else{''};evidence_start=if($consensus){$g.evidence_start}else{-1};rejected_warrant=if($warrant -ceq 'EXPLICIT_EVIDENCE_ABSENCE'){$g.evidence}else{''};rejected_warrant_start=if($warrant -ceq 'EXPLICIT_EVIDENCE_ABSENCE'){$g.evidence_start}else{-1}})
         foreach($r in @($n,$second,$g)){
             if(!$r){continue}
             $state=switch -CaseSensitive ($r.status){'D'{'CONTRADICTED'};'C'{'SUPPORTED'};default{'UNKNOWN'}}
