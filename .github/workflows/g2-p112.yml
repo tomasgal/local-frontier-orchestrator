@@ -1,0 +1,27 @@
+name: G2 P112 compact D3 retry
+on:
+  push:
+    branches: [v9.7-g2-hybrid-p58]
+    paths:
+      - '.github/workflows/g2-p112.yml'
+      - 'src/LfoG2CompactD3Handoff.ps1'
+      - 'research/g2/Invoke-G2P112.ps1'
+      - 'research/g2/P112_FRESH_BANK.json'
+permissions:
+  contents: read
+jobs:
+  p112:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: P112 unit gate
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P112.ps1 -Mode Unit
+      - name: P111 regression
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P111.ps1 -Mode Unit

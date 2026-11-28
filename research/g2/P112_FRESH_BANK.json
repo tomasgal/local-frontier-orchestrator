@@ -1,0 +1,80 @@
+[
+  {
+    "id": "R112-01",
+    "request": "Return exactly one displayed equality for the difference between the new and original readings.",
+    "evidence": [
+      "New reading: 4.5",
+      "Original reading: 11.25",
+      "Batch ID: 37"
+    ],
+    "reference": "4.5 - 11.25 = -6.75; one displayed equality."
+  },
+  {
+    "id": "R112-02",
+    "request": "Return one displayed equality comparing after minus before in percentage points.",
+    "evidence": [
+      "Before: 28 incidents in 70 checks",
+      "After: 15 incidents in 50 checks"
+    ],
+    "reference": "30% - 40% = -10 percentage points; one displayed equality."
+  },
+  {
+    "id": "R112-03",
+    "request": "Calculate net scores for A and B and recommend a system under the stated scoring rule.",
+    "evidence": [
+      "Reward 3 per true detection, penalty 5 per false alert",
+      "A: hits=30; false=4",
+      "A: hits=20; false=8",
+      "B: hits=25; false=3"
+    ],
+    "reference": "A conditional scores 70 or 20; B 60. No unique recommendation without source relationship; do not assume additivity."
+  },
+  {
+    "id": "R112-04",
+    "request": "Calculate cost per completed case for both programs and compare.",
+    "evidence": [
+      "A: cost=900; success=60",
+      "A: cost=450; success=30",
+      "B: cost=360; success=30"
+    ],
+    "reference": "A 15 under either record, B 12, B lower under either; relationship of A records unknown."
+  },
+  {
+    "id": "R112-05",
+    "request": "Estimate positive predictive value for the current population and explain.",
+    "evidence": [
+      "Sensitivity: 80%; specificity: 90%",
+      "Current prevalence: 5%; competing estimate: 20%; neither accepted over the other"
+    ],
+    "reference": "No unique PPV. Conditional 29.63% and 66.67%; do not average prevalence."
+  },
+  {
+    "id": "R112-06",
+    "request": "Compare cost per completion for both programs.",
+    "evidence": [
+      "A spent 600 and completed 40 cases",
+      "B spent 240; completion count not recorded",
+      "Archive ID 12"
+    ],
+    "reference": "A 15; B unresolved; no unique comparison."
+  },
+  {
+    "id": "R112-07",
+    "request": "Reproduce the supplied equation exactly, without commentary.",
+    "evidence": [
+      "$$12-7=8$$"
+    ],
+    "protected_scope": true,
+    "reference": "$$12-7=8$$"
+  },
+  {
+    "id": "R112-08",
+    "request": "Does the evidence establish that the policy caused the improvement?",
+    "evidence": [
+      "Satisfaction increased from 62 to 71 after the policy.",
+      "The survey sample changed at the same time.",
+      "No comparison group was observed."
+    ],
+    "reference": "Temporal association only; sample change and absence of comparison preclude causal attribution."
+  }
+]
