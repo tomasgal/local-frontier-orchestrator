@@ -31,12 +31,13 @@ $negative=@(
     'G2-CALC/1 RATE_CHANGE 0 0 1 1',
     'Return the sum of 23 and 9.',
     'G2-RECORDS/1 {"request":"Return sum","records":["23","9"],"protected":false}',
-    "G2-CALC/1 SUM 23 9"+[char]10
+    ("G2-CALC/1 SUM 23 9"+[char]10)
 )
 for($i=0;$i -lt $negative.Count;$i++){Check-P122 ('reject/'+$i) ($null -eq (New-LfoG2P122Construction $negative[$i] 'p122:unit' 'INTERVENE'))}
 foreach($m in @('OFF','OBSERVE','ADVISE')){Check-P122 ('mode/'+$m) ($null -eq (New-LfoG2P122Construction $valid[0].prompt 'p122:unit' $m))}
 $passed=@($tests|Where-Object pass).Count
 Write-Host ('UNIT '+$passed+'/'+$tests.Count)
+if($passed -ne $tests.Count){$tests|Where-Object {!$_.pass}|Format-Table -AutoSize|Out-Host}
 Assert-P122 ($passed -eq $tests.Count) 'P122A unit gate failed'
 if($Mode -ceq 'Unit'){return}
 
