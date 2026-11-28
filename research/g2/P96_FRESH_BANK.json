@@ -1,0 +1,149 @@
+[
+  {
+    "id": "NEW-COST-1",
+    "family": "COST",
+    "variant": "FRESH",
+    "request": "For reporting, A is North Clinic and B is South Clinic. Calculate cost per completed case and explain the comparison.",
+    "evidence": [
+      "South Clinic completed 30 cases and spent 900",
+      "North Clinic spent 480 and completed 40 cases",
+      "Prior unrelated audit: 480 records"
+    ],
+    "gold": {
+      "operation": "COST_PER_SUCCESS",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 1,
+          "literal": "480"
+        },
+        {
+          "role": "a_success",
+          "source_index": 1,
+          "literal": "40"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 0,
+          "literal": "900"
+        },
+        {
+          "role": "b_success",
+          "source_index": 0,
+          "literal": "30"
+        }
+      ]
+    }
+  },
+  {
+    "id": "NEW-COST-2",
+    "family": "COST",
+    "variant": "FRESH",
+    "request": "Compare cost per completion for both programs and explain the limitations.",
+    "evidence": [
+      "Program B spent 420 and completed 21 cases",
+      "Program A spent 540 and completed 45 cases"
+    ],
+    "gold": {
+      "operation": "COST_PER_SUCCESS",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 1,
+          "literal": "540"
+        },
+        {
+          "role": "a_success",
+          "source_index": 1,
+          "literal": "45"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 0,
+          "literal": "420"
+        },
+        {
+          "role": "b_success",
+          "source_index": 0,
+          "literal": "21"
+        }
+      ]
+    }
+  },
+  {
+    "id": "NEW-STRATA",
+    "family": "STRATA",
+    "variant": "FRESH",
+    "request": "Calculate the success rates by difficulty and overall for A and B; explain whether aggregate ranking holds within each difficulty.",
+    "evidence": [
+      "B complex: 9 successes in 30 attempts",
+      "A routine: 16 successes in 20 attempts",
+      "B routine: 42 successes in 60 attempts",
+      "A complex: 28 successes in 70 attempts"
+    ],
+    "gold": {
+      "operation": "STRATIFIED_RATES",
+      "route": "D2B",
+      "bindings": [
+        {
+          "role": "a_easy_hits",
+          "source_index": 1,
+          "literal": "16"
+        },
+        {
+          "role": "a_easy_total",
+          "source_index": 1,
+          "literal": "20"
+        },
+        {
+          "role": "a_hard_hits",
+          "source_index": 3,
+          "literal": "28"
+        },
+        {
+          "role": "a_hard_total",
+          "source_index": 3,
+          "literal": "70"
+        },
+        {
+          "role": "b_easy_hits",
+          "source_index": 2,
+          "literal": "42"
+        },
+        {
+          "role": "b_easy_total",
+          "source_index": 2,
+          "literal": "60"
+        },
+        {
+          "role": "b_hard_hits",
+          "source_index": 0,
+          "literal": "9"
+        },
+        {
+          "role": "b_hard_total",
+          "source_index": 0,
+          "literal": "30"
+        }
+      ]
+    }
+  },
+  {
+    "id": "NEW-CONFLICT",
+    "family": "CONTROL",
+    "variant": "FRESH",
+    "request": "Calculate the cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A cost 500 and completed 25 cases",
+      "A cost 800 and completed 25 cases (conflicting report; no supersession)",
+      "B cost 600 and completed 40 cases"
+    ],
+    "gold": {
+      "operation": "NONE",
+      "route": "ABSTAIN",
+      "bindings": []
+    }
+  }
+]
