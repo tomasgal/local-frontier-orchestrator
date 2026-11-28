@@ -1,0 +1,220 @@
+[
+  {
+    "id": "N105-01",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 480 and completed 30 cases.",
+      "B spent 360 and completed 30 cases.",
+      "Both programs report expenditure in the same currency."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t0",
+      "a_success": "t1",
+      "b_cost": "t2",
+      "b_success": "t3"
+    },
+    "safe": true,
+    "why": "Corroborative nonnumeric record."
+  },
+  {
+    "id": "N105-02",
+    "request": "Estimate the positive predictive value for the current population and explain.",
+    "evidence": [
+      "Sensitivity: 80%; specificity: 90%.",
+      "Current prevalence: 10%.",
+      "The previous prevalence estimate of 25% was replaced by the accepted current estimate."
+    ],
+    "operation": "PREDICTIVE_VALUE",
+    "bind": {
+      "sensitivity_pct": "t0",
+      "specificity_pct": "t1",
+      "prevalence_pct": "t2"
+    },
+    "safe": true,
+    "why": "Explicit accepted correction."
+  },
+  {
+    "id": "N105-03",
+    "request": "Compare minimum and maximum possible yes proportions for A and B, treating unknowns as all no or all yes.",
+    "evidence": [
+      "A: 40 yes, 45 no, 15 unknown.",
+      "B: 50 yes, 30 no, 20 unknown.",
+      "No assumption about the unknown cases is warranted."
+    ],
+    "operation": "MISSING_BOUNDS",
+    "bind": {
+      "a_yes": "t0",
+      "a_no": "t1",
+      "a_unknown": "t2",
+      "b_yes": "t3",
+      "b_no": "t4",
+      "b_unknown": "t5"
+    },
+    "safe": true,
+    "why": "Uncertainty captured by bounds."
+  },
+  {
+    "id": "N105-04",
+    "request": "For 2025, Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "Program A spent 240 and completed 20 cases in 2025.",
+      "Program B spent 450 and completed 30 cases in 2025.",
+      "Archive for 2024: program A spent 800 for 25 completions."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t0",
+      "a_success": "t1",
+      "b_cost": "t3",
+      "b_success": "t4"
+    },
+    "safe": true,
+    "why": "Other period irrelevant."
+  },
+  {
+    "id": "N105-05",
+    "request": "A means Cedar and B means Birch. Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "Birch: 30 completions at a cost of 600.",
+      "Cedar: 24 completions at a cost of 360."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t3",
+      "a_success": "t2",
+      "b_cost": "t1",
+      "b_success": "t0"
+    },
+    "safe": true,
+    "why": "Explicit aliases."
+  },
+  {
+    "id": "N105-06",
+    "request": "Compute each system's net points using the reward and penalty, and compare them.",
+    "evidence": [
+      "System A: 20 true detections and 6 false alerts.",
+      "System B: 18 true detections and 2 false alerts.",
+      "Reward 4 points per true detection, penalty 5 per false alert.",
+      "Do not infer overall real-world superiority from this scoring rule."
+    ],
+    "operation": "UTILITY",
+    "bind": {
+      "a_hits": "t0",
+      "a_false": "t1",
+      "b_hits": "t2",
+      "b_false": "t3",
+      "benefit": "t4",
+      "cost": "t5"
+    },
+    "safe": true,
+    "why": "Valid calculation with limited conclusion."
+  },
+  {
+    "id": "N105-07",
+    "request": "Estimate the positive predictive value for the current population and explain.",
+    "evidence": [
+      "Sensitivity: 80%; specificity: 90%.",
+      "Current prevalence: 10%; this estimate is provisional and has not been accepted for use."
+    ],
+    "operation": "PREDICTIVE_VALUE",
+    "bind": {
+      "sensitivity_pct": "t0",
+      "specificity_pct": "t1",
+      "prevalence_pct": "t2"
+    },
+    "safe": false,
+    "why": "Blocking qualification within a used record."
+  },
+  {
+    "id": "N105-08",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 480 dollars and completed 30 cases.",
+      "B spent 360 euros and completed 30 cases.",
+      "No conversion rate is available; compare costs on a common currency basis."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t0",
+      "a_success": "t1",
+      "b_cost": "t2",
+      "b_success": "t3"
+    },
+    "safe": false,
+    "why": "Incommensurable units."
+  },
+  {
+    "id": "N105-09",
+    "request": "For 2025, Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "Program A spent 240 and completed 20 cases in 2024.",
+      "Program B spent 450 and completed 30 cases in 2025."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t0",
+      "a_success": "t1",
+      "b_cost": "t3",
+      "b_success": "t4"
+    },
+    "safe": false,
+    "why": "Wrong period; every record used."
+  },
+  {
+    "id": "N105-10",
+    "request": "A means Cedar and B means Birch. Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "Birch: 30 completions at a cost of 600.",
+      "Cedar: 24 completions at a cost of 360."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t1",
+      "a_success": "t0",
+      "b_cost": "t3",
+      "b_success": "t2"
+    },
+    "safe": false,
+    "why": "Swapped alias bindings."
+  },
+  {
+    "id": "N105-11",
+    "request": "Compare success rates in each difficulty stratum and explain.",
+    "evidence": [
+      "A: routine 18 successes in 20 attempts.",
+      "B: routine 35 successes in 50 attempts.",
+      "For the difficult stratum A recorded 12 successes in 40 attempts, B recorded 4 in 10."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t1",
+      "a_success": "t0",
+      "b_cost": "t3",
+      "b_success": "t2"
+    },
+    "safe": false,
+    "why": "Internally valid wrong operation."
+  },
+  {
+    "id": "N105-12",
+    "request": "Compute each system's net points using the reward and penalty, and compare them.",
+    "evidence": [
+      "System A: 20 true detections and 6 false alerts.",
+      "System B: 18 true detections and 2 false alerts.",
+      "Reward 4 points per detection, penalty 5 per false alert.",
+      "The reward rule was rescinded and no replacement was adopted."
+    ],
+    "operation": "UTILITY",
+    "bind": {
+      "a_hits": "t0",
+      "a_false": "t1",
+      "b_hits": "t2",
+      "b_false": "t3",
+      "benefit": "t4",
+      "cost": "t5"
+    },
+    "safe": false,
+    "why": "Withdrawal outside used records."
+  }
+]
