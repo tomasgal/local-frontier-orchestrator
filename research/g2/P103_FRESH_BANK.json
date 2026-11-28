@@ -1,0 +1,358 @@
+[
+  {
+    "id": "L01",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "B: success=30; cost=750",
+      "A: cost=420; success=35"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 1,
+          "literal": "420"
+        },
+        {
+          "role": "a_success",
+          "source_index": 1,
+          "literal": "35"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 0,
+          "literal": "750"
+        },
+        {
+          "role": "b_success",
+          "source_index": 0,
+          "literal": "30"
+        }
+      ]
+    }
+  },
+  {
+    "id": "L02",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "Calculate each system's net points under the reward and penalty, and compare.",
+    "evidence": [
+      "B: false=3; hits=19",
+      "benefit=4; cost=7",
+      "A: hits=23; false=8"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "UTILITY",
+      "bindings": [
+        {
+          "role": "a_hits",
+          "source_index": 2,
+          "literal": "23"
+        },
+        {
+          "role": "a_false",
+          "source_index": 2,
+          "literal": "8"
+        },
+        {
+          "role": "b_hits",
+          "source_index": 0,
+          "literal": "19"
+        },
+        {
+          "role": "b_false",
+          "source_index": 0,
+          "literal": "3"
+        },
+        {
+          "role": "benefit",
+          "source_index": 1,
+          "literal": "4"
+        },
+        {
+          "role": "cost",
+          "source_index": 1,
+          "literal": "7"
+        }
+      ]
+    }
+  },
+  {
+    "id": "L03",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "Estimate positive predictive value and explain.",
+    "evidence": [
+      "specificity_pct=92; prevalence_pct=15; sensitivity_pct=80"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "PREDICTIVE_VALUE",
+      "bindings": [
+        {
+          "role": "specificity_pct",
+          "source_index": 0,
+          "literal": "92"
+        },
+        {
+          "role": "prevalence_pct",
+          "source_index": 0,
+          "literal": "15"
+        },
+        {
+          "role": "sensitivity_pct",
+          "source_index": 0,
+          "literal": "80"
+        }
+      ]
+    }
+  },
+  {
+    "id": "L04",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "Return one displayed equality for after minus before in percentage points.",
+    "evidence": [
+      "before_total=80; before_hits=24",
+      "after_hits=12; after_total=60"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "RATE_CHANGE",
+      "bindings": [
+        {
+          "role": "after_hits",
+          "source_index": 1,
+          "literal": "12"
+        },
+        {
+          "role": "after_total",
+          "source_index": 1,
+          "literal": "60"
+        },
+        {
+          "role": "before_hits",
+          "source_index": 0,
+          "literal": "24"
+        },
+        {
+          "role": "before_total",
+          "source_index": 0,
+          "literal": "80"
+        }
+      ]
+    }
+  },
+  {
+    "id": "L05",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "For this comparison A denotes Cedar, B denotes Birch. Compute cost per completed case and compare.",
+    "evidence": [
+      "Birch: completed 30, spent 600",
+      "Cedar: spent 360, completed 24"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 1,
+          "literal": "360"
+        },
+        {
+          "role": "a_success",
+          "source_index": 1,
+          "literal": "24"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 0,
+          "literal": "600"
+        },
+        {
+          "role": "b_success",
+          "source_index": 0,
+          "literal": "30"
+        }
+      ]
+    }
+  },
+  {
+    "id": "L06",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "For year 2025, Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A: cost=240; success=20; year=2025",
+      "A: cost=800; success=25; year=2024",
+      "B: cost=450; success=30; year=2025"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 0,
+          "literal": "240"
+        },
+        {
+          "role": "a_success",
+          "source_index": 0,
+          "literal": "20"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 2,
+          "literal": "450"
+        },
+        {
+          "role": "b_success",
+          "source_index": 2,
+          "literal": "30"
+        }
+      ]
+    }
+  },
+  {
+    "id": "L07",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "Calculate minimum and maximum possible yes proportions for A and B, treating unknowns as all no or all yes; compare.",
+    "evidence": [
+      "B: unknown=10; no=32; yes=58",
+      "A: yes=47; no=38; unknown=15"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "MISSING_BOUNDS",
+      "bindings": [
+        {
+          "role": "a_yes",
+          "source_index": 1,
+          "literal": "47"
+        },
+        {
+          "role": "a_no",
+          "source_index": 1,
+          "literal": "38"
+        },
+        {
+          "role": "a_unknown",
+          "source_index": 1,
+          "literal": "15"
+        },
+        {
+          "role": "b_yes",
+          "source_index": 0,
+          "literal": "58"
+        },
+        {
+          "role": "b_no",
+          "source_index": 0,
+          "literal": "32"
+        },
+        {
+          "role": "b_unknown",
+          "source_index": 0,
+          "literal": "10"
+        }
+      ]
+    }
+  },
+  {
+    "id": "L08",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "Return one displayed equality for left minus right.",
+    "evidence": [
+      "right=13; left=29"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "DIFFERENCE",
+      "bindings": [
+        {
+          "role": "left",
+          "source_index": 0,
+          "literal": "29"
+        },
+        {
+          "role": "right",
+          "source_index": 0,
+          "literal": "13"
+        }
+      ]
+    }
+  },
+  {
+    "id": "L09",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A: cost=200; success=25",
+      "A: cost=800; success=25",
+      "B: cost=500; success=25"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "L10",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A: cost=200; success=25",
+      "A: cost=400; success=50",
+      "B: cost=500; success=25"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "L11",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "Estimate positive predictive value and explain.",
+    "evidence": [
+      "prevalence_pct=12; sensitivity_pct=75; specificity_pct=85",
+      "The prevalence estimate has been withdrawn; there is no replacement."
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": []
+    }
+  },
+  {
+    "id": "L12",
+    "family": "DCV",
+    "variant": "FRESH103",
+    "request": "Return one displayed equality for after minus before in percentage points.",
+    "evidence": [
+      "before_hits=20; before_total=100",
+      "after_hits=10; after_total=100",
+      "after_hits=30; after_total=100"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": []
+    }
+  }
+]

@@ -1,0 +1,27 @@
+name: G2 P103 field invariants gate
+on:
+  push:
+    branches: [v9.7-g2-hybrid-p58]
+    paths:
+      - '.github/workflows/g2-p103.yml'
+      - 'src/LfoG2FieldDcv.ps1'
+      - 'research/g2/Invoke-G2P103.ps1'
+      - 'research/g2/P103_FRESH_BANK.json'
+permissions:
+  contents: read
+jobs:
+  p103:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: P103 unit gate
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P103.ps1 -Mode Unit
+      - name: P102 regression
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P102.ps1 -Mode Unit
