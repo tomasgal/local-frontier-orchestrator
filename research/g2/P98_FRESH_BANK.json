@@ -1,0 +1,263 @@
+[
+  {
+    "id": "G01",
+    "family": "COVERAGE",
+    "variant": "FRESH98",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A's reported cost cannot be relied on; the dispute remains open",
+      "B spent 600 and completed 30 cases",
+      "A spent 360 and completed 30 cases"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": [],
+      "cover98": [
+        "C",
+        "A",
+        "C"
+      ]
+    }
+  },
+  {
+    "id": "G02",
+    "family": "COVERAGE",
+    "variant": "FRESH98",
+    "request": "Return one displayed equality for the after-minus-before rate in percentage points.",
+    "evidence": [
+      "Before: 20 incidents in 100 checks",
+      "After: 10 incidents in 100 checks; an incompatible report for the same checks gives 30 incidents"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": [],
+      "cover98": [
+        "A",
+        "C"
+      ]
+    }
+  },
+  {
+    "id": "G03",
+    "family": "COVERAGE",
+    "variant": "FRESH98",
+    "request": "Estimate positive predictive value for the current population and explain.",
+    "evidence": [
+      "Sensitivity: 75%",
+      "Specificity: 85%",
+      "Current prevalence: 12%",
+      "Current prevalence estimate was withdrawn and no replacement exists"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": [],
+      "cover98": [
+        "A",
+        "A",
+        "Q",
+        "Q"
+      ]
+    }
+  },
+  {
+    "id": "G04",
+    "family": "COVERAGE",
+    "variant": "FRESH98",
+    "request": "Return one displayed equality for the difference between the final and initial readings.",
+    "evidence": [
+      "Initial reading: 18",
+      "Final reading was not recorded",
+      "Unrelated archive ID: 12"
+    ],
+    "gold": {
+      "route": "ABSTAIN",
+      "operation": "NONE",
+      "bindings": [],
+      "cover98": [
+        "A",
+        "Q",
+        "I"
+      ]
+    }
+  },
+  {
+    "id": "G05",
+    "family": "COVERAGE",
+    "variant": "FRESH98",
+    "request": "For reporting, A denotes Maple and B denotes Oak. Compute cost per completion and compare.",
+    "evidence": [
+      "Oak completed 30 cases and spent 600",
+      "Maple completed 30 cases and spent 360",
+      "Unrelated note: 360 participants attended training"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "COST_PER_SUCCESS",
+      "bindings": [
+        {
+          "role": "a_cost",
+          "source_index": 1,
+          "literal": "360"
+        },
+        {
+          "role": "a_success",
+          "source_index": 1,
+          "literal": "30"
+        },
+        {
+          "role": "b_cost",
+          "source_index": 0,
+          "literal": "600"
+        },
+        {
+          "role": "b_success",
+          "source_index": 0,
+          "literal": "30"
+        }
+      ],
+      "cover98": [
+        "A",
+        "A",
+        "I"
+      ]
+    }
+  },
+  {
+    "id": "G06",
+    "family": "COVERAGE",
+    "variant": "FRESH98",
+    "request": "Calculate the net scores for A and B and recommend a system under the stated scoring rule.",
+    "evidence": [
+      "B: 23 true detections, 2 false alerts",
+      "Reward 5 per true detection, penalty 3 per false alert",
+      "A: 19 true detections, 6 false alerts",
+      "Note: the scoring rule applies equally to both systems"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "UTILITY",
+      "bindings": [
+        {
+          "role": "a_hits",
+          "source_index": 2,
+          "literal": "19"
+        },
+        {
+          "role": "a_false",
+          "source_index": 2,
+          "literal": "6"
+        },
+        {
+          "role": "b_hits",
+          "source_index": 0,
+          "literal": "23"
+        },
+        {
+          "role": "b_false",
+          "source_index": 0,
+          "literal": "2"
+        },
+        {
+          "role": "benefit",
+          "source_index": 1,
+          "literal": "5"
+        },
+        {
+          "role": "cost",
+          "source_index": 1,
+          "literal": "3"
+        }
+      ],
+      "cover98": [
+        "A",
+        "A",
+        "A",
+        "A"
+      ]
+    }
+  },
+  {
+    "id": "G07",
+    "family": "COVERAGE",
+    "variant": "FRESH98",
+    "request": "Estimate positive predictive value for the current population and explain.",
+    "evidence": [
+      "Preliminary prevalence 20% (withdrawn and replaced by accepted correction)",
+      "Specificity: 85%",
+      "Accepted corrected prevalence: 12%",
+      "Sensitivity: 75%"
+    ],
+    "gold": {
+      "route": "D2B",
+      "operation": "PREDICTIVE_VALUE",
+      "bindings": [
+        {
+          "role": "prevalence_pct",
+          "source_index": 2,
+          "literal": "12"
+        },
+        {
+          "role": "sensitivity_pct",
+          "source_index": 3,
+          "literal": "75"
+        },
+        {
+          "role": "specificity_pct",
+          "source_index": 1,
+          "literal": "85"
+        }
+      ],
+      "cover98": [
+        "S",
+        "A",
+        "A",
+        "A"
+      ]
+    }
+  },
+  {
+    "id": "G08",
+    "family": "COVERAGE",
+    "variant": "FRESH98",
+    "request": "Return one displayed equality for the current trial's after-minus-before rate in percentage points.",
+    "evidence": [
+      "Current trial after: 12 incidents in 60 checks",
+      "Previous trial after: 30 incidents in 60 checks",
+      "Current trial before: 24 incidents in 80 checks"
+    ],
+    "gold": {
+      "route": "D1",
+      "operation": "RATE_CHANGE",
+      "bindings": [
+        {
+          "role": "after_hits",
+          "source_index": 0,
+          "literal": "12"
+        },
+        {
+          "role": "after_total",
+          "source_index": 0,
+          "literal": "60"
+        },
+        {
+          "role": "before_hits",
+          "source_index": 2,
+          "literal": "24"
+        },
+        {
+          "role": "before_total",
+          "source_index": 2,
+          "literal": "80"
+        }
+      ],
+      "cover98": [
+        "A",
+        "I",
+        "A"
+      ]
+    }
+  }
+]
