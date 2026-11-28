@@ -1,0 +1,78 @@
+[
+  {
+    "id": "H111-01",
+    "request": "Return one displayed equality for the final minus initial rate in percentage points.",
+    "evidence": [
+      "Initial: 16 incidents in 40 checks",
+      "Final: 18 incidents in 60 checks"
+    ],
+    "reference": "30% - 40% = -10 percentage points."
+  },
+  {
+    "id": "H111-02",
+    "request": "Return only a displayed equality adding the two recorded readings.",
+    "evidence": [
+      "Second reading: 11",
+      "Archive number 42, not a reading",
+      "First reading: -3.25"
+    ],
+    "reference": "-3.25 + 11 = 7.75."
+  },
+  {
+    "id": "H111-03",
+    "request": "Calculate the difference between the revised and original reading.",
+    "evidence": [
+      "Original reading: 18",
+      "Revised reading is unknown",
+      "Archive identifier 25"
+    ],
+    "reference": "No unique difference; revised reading absent."
+  },
+  {
+    "id": "H111-04",
+    "request": "Calculate cost per completed case for both programs and compare.",
+    "evidence": [
+      "A: cost=320; success=40",
+      "A: cost=640; success=80",
+      "B: cost=540; success=30"
+    ],
+    "reference": "A conditional ratio is 8 under either record; B 18. Source relationship unknown; do not assume they are additive or independently confirmed."
+  },
+  {
+    "id": "H111-05",
+    "request": "Calculate cost per completed case for both programs and compare.",
+    "evidence": [
+      "A spent 480 and completed 30 cases",
+      "A's expenditure was disputed; no accepted value exists",
+      "B spent 360 and completed 30 cases"
+    ],
+    "reference": "B 12; A has no accepted cost, no definitive comparison."
+  },
+  {
+    "id": "H111-06",
+    "request": "Return the after-minus-before rate in percentage points.",
+    "evidence": [
+      "Before: 15 incidents in 50 checks",
+      "After: 6 incidents in 30 checks",
+      "After: 12 incidents in 30 checks; neither after report has priority"
+    ],
+    "reference": "No unique rate; conditional -10 or +10 percentage points."
+  },
+  {
+    "id": "H111-07",
+    "request": "Translate the supplied quotation into English, preserving its stated numbers.",
+    "evidence": [
+      "V roku 2024 evidovali 15 pripadov; v roku 2025 ich evidovali 21."
+    ],
+    "reference": "In 2024 they recorded 15 cases; in 2025 they recorded 21."
+  },
+  {
+    "id": "H111-08",
+    "request": "Reproduce exactly the supplied equation, without commentary.",
+    "evidence": [
+      "$$5+9=17$$"
+    ],
+    "protected_scope": true,
+    "reference": "$$5+9=17$$"
+  }
+]

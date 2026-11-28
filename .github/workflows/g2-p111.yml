@@ -1,0 +1,27 @@
+name: G2 P111 D3 handoff gate
+on:
+  push:
+    branches: [v9.7-g2-hybrid-p58]
+    paths:
+      - '.github/workflows/g2-p111.yml'
+      - 'src/LfoG2D3Handoff.ps1'
+      - 'research/g2/Invoke-G2P111.ps1'
+      - 'research/g2/P111_FRESH_BANK.json'
+permissions:
+  contents: read
+jobs:
+  p111:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: P111 unit gate
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P111.ps1 -Mode Unit
+      - name: P110 regression
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P110.ps1 -Mode Unit
