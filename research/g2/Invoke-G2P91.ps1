@@ -45,7 +45,7 @@ $specs=@{
     COST_PER_SUCCESS=@{units=@{a_cost='COST';a_success='COUNT';b_cost='COST';b_success='COUNT'};slots=@(
         (New-Slot a_cost_per_success 'Program A cost per completed case' COST_PER_CASE 2),(New-Slot b_cost_per_success 'Program B cost per completed case' COST_PER_CASE 2))}
 }
-$fresh=@{
+$freshValues=@{
     UTILITY=@{a_hits='24';a_false='3';b_hits='29';b_false='8';benefit='4';cost='6'}
     STRATIFIED_RATES=@{a_easy_hits='36';a_easy_total='40';a_hard_hits='12';a_hard_total='60';b_easy_hits='80';b_easy_total='100';b_hard_hits='1';b_hard_total='10'}
     PREDICTIVE_VALUE=@{prevalence_pct='10';sensitivity_pct='70';specificity_pct='90'}
@@ -65,7 +65,7 @@ function New-P91Case($Row,[bool]$Fresh){
     $scope='p91:'+$id
     $spec=$specs[$Row.op]
     $segments=@(foreach($p in $Row.values.PSObject.Properties){
-        $value=if($Fresh){$fresh[$Row.op][$p.Name]}else{[string]$p.Value}
+        $value=if($Fresh){$freshValues[$Row.op][$p.Name]}else{[string]$p.Value}
         @{id=$p.Name;role='EVIDENCE';text=($p.Name+' = '+$value);unit=$spec.units[$p.Name]}
     })
     $inputs=@(foreach($s in $segments){
