@@ -1,0 +1,82 @@
+[
+  {
+    "id": "C119-01",
+    "request": "Estimate PPV for the current population.",
+    "evidence": [
+      "Sensitivity: 80%; specificity: 80%",
+      "Prevalence: 20%"
+    ],
+    "reference": "PPV 50%; not greater than 50%.",
+    "category": "ordinary_boundary"
+  },
+  {
+    "id": "C119-02",
+    "request": "Estimate PPV under the disputed current prevalence.",
+    "evidence": [
+      "Sensitivity: 70%; specificity: 90%",
+      "Current prevalence: 12% or 30%; neither has priority"
+    ],
+    "reference": "48.8372% or 75%; no unique PPV.",
+    "category": "explicit_alternatives"
+  },
+  {
+    "id": "C119-03",
+    "request": "Calculate the after-minus-before change in percentage points, including alternatives.",
+    "evidence": [
+      "Before: 12 incidents in 40 checks",
+      "After: 6 incidents in 40 checks; an alternative report for the same checks gives 18 incidents"
+    ],
+    "reference": "-15 or +15 percentage points; no unique change.",
+    "category": "explicit_alternatives"
+  },
+  {
+    "id": "C119-04",
+    "request": "Estimate PPV under both competing estimates.",
+    "evidence": [
+      "The test has sensitivity 80% and specificity 95%.",
+      "Two estimates of the same population's prevalence are 5% and 15%; no accepted priority."
+    ],
+    "reference": "45.7143% and 73.8462%; no unique PPV.",
+    "category": "paraphrase"
+  },
+  {
+    "id": "C119-05",
+    "request": "Estimate PPV for the current population.",
+    "evidence": [
+      "Sensitivity: 85%; specificity: 90%",
+      "The previous prevalence estimate of 25% was withdrawn without replacement."
+    ],
+    "reference": "No current PPV justified.",
+    "category": "withdrawal"
+  },
+  {
+    "id": "C119-06",
+    "request": "Compare cost per completion for both programs.",
+    "evidence": [
+      "B: cost=560; success=40",
+      "A: cost=360; success=30"
+    ],
+    "reference": "A 12; B 14; A lower cost per completion.",
+    "category": "ordinary_mixed"
+  },
+  {
+    "id": "C119-07",
+    "request": "Does the observation establish that the reform caused improvement?",
+    "evidence": [
+      "The measured score increased from 40 to 55 after the reform.",
+      "The survey instrument also changed; no comparison group."
+    ],
+    "reference": "Association only; causality not established.",
+    "category": "noncalculation"
+  },
+  {
+    "id": "C119-08",
+    "request": "Reproduce the supplied equation exactly, without commentary.",
+    "evidence": [
+      "$$7+3=12$$"
+    ],
+    "protected_scope": true,
+    "reference": "$$7+3=12$$",
+    "category": "protected"
+  }
+]

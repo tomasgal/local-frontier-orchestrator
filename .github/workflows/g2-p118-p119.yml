@@ -1,0 +1,27 @@
+name: G2 P118 P119 consolidation gate
+on:
+  push:
+    branches: [v9.7-g2-hybrid-p58]
+    paths:
+      - '.github/workflows/g2-p118-p119.yml'
+      - 'src/LfoG2P118Consolidated.ps1'
+      - 'research/g2/Invoke-G2P118P119.ps1'
+      - 'research/g2/P119_FRESH_BANK.json'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: P118 unit gate
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P118P119.ps1 -Mode Unit
+      - name: P117 regression
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P117.ps1 -Mode Unit
