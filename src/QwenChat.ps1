@@ -1247,6 +1247,7 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoG2ComputeRecord=$null;$script:LfoG2InterventionPlan=$null
     $script:LfoG2InterventionRecord=$null;$script:LfoG2BufferAnswer=$false
     $script:LfoG2P120Pre=$null
+    $script:LfoG2P122Record=$null
     $activePolicy=$null
     if(!$script:LfoG2P121Enabled -and $script:LfoG2Controller -and $script:LfoG2Controller.Mode -eq 'INTERVENE' -and $env:LFO_RUNTIME_BATCH -ne '1' -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
         $activePolicy=$script:LfoG2Controller.InterventionPolicy
@@ -1315,7 +1316,21 @@ function Invoke-Qwen([string]$Prompt) {
     $finalPhase = 'wrapper'
     Add-LfoL0StageSource $stageSources 'USER' 'INPUT' 'input' 'USER' $Prompt 'received' 'user'
 
-    if ($script:LfoTurnRouteMode -ne 'LOCAL' -and -not [string]::IsNullOrWhiteSpace($policyReason)) {
+    # P122A: exact, explicitly typed calculation; never authorize from a neural proposal.
+    if($script:LfoG2P122Enabled -and !$explicitMemoryIntent -and !$localLookupBlocked -and $script:LfoTurnRouteMode -ceq 'LOCAL'){
+        try{
+            $scope='p122:'+ $script:RuntimeState.epoch+':'+$script:RuntimeState.next_turn_id
+            $script:LfoG2P122Record=New-LfoG2P122Construction $Prompt $scope $script:LfoG2Controller.Mode
+        }catch{$script:LfoG2P122Record=$null;Write-Host '[P122A construction unavailable; ordinary answer continues.]' -ForegroundColor Yellow}
+    }
+    if($script:LfoG2P122Record){
+        $route='LOCAL'
+        $finalContent=$script:LfoG2P122Record.decision.output
+        $finalProducer='WRAPPER';$finalPhase='g2_p122_d1'
+        $memoryNoteSource='g2-p122-suppressed'
+        Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p122_construct' 'WRAPPER' $finalContent 'returned'
+        Write-Host '[G2 D1: typed calculation; main model bypassed.]' -ForegroundColor DarkCyan
+    } elseif ($script:LfoTurnRouteMode -ne 'LOCAL' -and -not [string]::IsNullOrWhiteSpace($policyReason)) {
         $route = 'FRONTIER'
         Write-Host ("`n[policy -> FRONTIER; reason={0}]" -f $policyReason) -ForegroundColor DarkCyan
     } else {
@@ -1754,6 +1769,11 @@ try {
         param($Row,$SourceFile)
         if($null -ne $script:LfoG2LegacyHook){try{$null=& $script:LfoG2LegacyHook $Row $SourceFile}catch{Write-Host '[Legacy L4 failed; chat continues.]'}}
         try{Write-LfoG2Turn $script:LfoG2Controller $Row $SourceFile $script:LogDir}catch{Write-Host '[G2 ledger failed; chat continues.]' -ForegroundColor Yellow}
+        if($script:LfoG2P122Enabled -and $script:LfoG2P122Record){
+            try{$v=Complete-LfoG2P122Turn $script:LfoG2P122Record $Row $SourceFile $script:LogDir $script:StateDir;Write-Host ('[G2 D1 '+$v.status+']')}
+            catch{Write-Host ('[P122A persistence failed; chat continues: '+$_.Exception.Message+']') -ForegroundColor Yellow}
+            finally{$script:LfoG2P122Record=$null}
+        }
         if($script:LfoG2P120Enabled -and $script:LfoG2P120Pre){
             try{if($script:LfoG2P121Enabled){$v=Complete-LfoG2P121Turn $script:LfoG2P120Pre $Row $SourceFile $script:LogDir $script:StateDir $script:LfoL4Recording}else{$v=Complete-LfoG2P120Turn $script:LfoG2P120Pre $Row $SourceFile $script:LogDir $script:StateDir $script:LfoL4Recording};Write-Host ('[G2 runtime '+$v.status+'; observations='+$v.observations+']')}
             catch{Write-Host ('[P120 persistence failed; chat continues: '+$_.Exception.Message+']') -ForegroundColor Yellow}
@@ -1781,6 +1801,8 @@ try {
     }
     Write-Host ('[G2 '+$script:LfoG2Controller.Mode+'; policy='+$script:LfoG2Controller.InterventionPolicy+'; /epistemic status]')
 } catch {Write-Host '[G2 unavailable; chat continues.]' -ForegroundColor Yellow}
+$script:LfoG2P122Enabled=$false
+$script:LfoG2P122Record=$null
 $script:LfoG2P121Enabled=$false
 $script:LfoG2P120Enabled=$false
 $script:LfoG2P120Pre=$null
@@ -1793,6 +1815,12 @@ if($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script
             . (Join-Path $PSScriptRoot 'LfoG2P121Runtime.ps1')
             $script:LfoG2P121Enabled=$true
             Write-Host '[P121 DEV active D3 adapter enabled; legacy intervention disabled for this isolated run.]'
+            if($env:LFO_G2_RUNTIME_P122 -ceq '1'){
+                if(!(Test-Path -LiteralPath (Join-Path $script:DataRoot 'p122-dev.marker') -PathType Leaf)){throw 'P122 isolated DEV marker required.'}
+                . (Join-Path $PSScriptRoot 'LfoG2P122Runtime.ps1')
+                $script:LfoG2P122Enabled=$true
+                Write-Host '[P122A DEV typed D1 adapter enabled.]'
+            }
         }
         Write-Host '[P120 DEV OBSERVE adapter enabled; explicit G2-RECORDS/1 envelopes only.]'
     }catch{Write-Host '[P120 unavailable; ordinary chat continues.]' -ForegroundColor Yellow}
