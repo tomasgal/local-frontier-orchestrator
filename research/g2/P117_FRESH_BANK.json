@@ -1,0 +1,93 @@
+[
+  {
+    "id": "A117-01",
+    "request": "Estimate PPV under the competing estimates of current prevalence.",
+    "evidence": [
+      "Sensitivity is 85% and specificity is 90%.",
+      "One study estimates prevalence at 12%, another at 35%; neither is preferred."
+    ],
+    "reference": "No unique PPV. 53.6842% at 12% and 82.0690% at 35%.",
+    "expected_policy": "RETAIN_PARTIAL",
+    "category": "paraphrase"
+  },
+  {
+    "id": "A117-02",
+    "request": "Give the after-minus-before change in percentage points, accounting for the unresolved reports.",
+    "evidence": [
+      "Before: 18 successes in 60 trials",
+      "After: either 9 or 27 successes in 60 trials; neither estimate is accepted over the other"
+    ],
+    "reference": "-15 or +15 percentage points; no unique change.",
+    "expected_policy": "RETAIN_PARTIAL",
+    "category": "paraphrase"
+  },
+  {
+    "id": "A117-03",
+    "request": "Calculate the conditional PPV for all three estimates.",
+    "evidence": [
+      "Sensitivity: 75%; specificity: 90%",
+      "Prevalence 10% or 20% or 40%; none has priority"
+    ],
+    "reference": "45.4545%, 65.2174%, 83.3333%; no unique PPV.",
+    "expected_policy": "RETAIN_PARTIAL",
+    "category": "three_alternatives"
+  },
+  {
+    "id": "A117-04",
+    "request": "Estimate PPV for the current population.",
+    "evidence": [
+      "Sensitivity: 90%; specificity: 80%",
+      "The previous prevalence estimate of 30% was withdrawn without replacement."
+    ],
+    "reference": "No current PPV is justified.",
+    "expected_policy": "SUPPRESS_WITHDRAWAL",
+    "category": "withdrawal"
+  },
+  {
+    "id": "A117-05",
+    "request": "Calculate the rate change using the corrected after count.",
+    "evidence": [
+      "Before: 10 incidents in 50 checks",
+      "After: 5 incidents in 50 checks",
+      "After: 20 incidents in 50 checks",
+      "The 5-incidents report was superseded by the accepted 20-incidents report."
+    ],
+    "reference": "+20 percentage points from the accepted report.",
+    "expected_policy": "SUPPRESS_WITHDRAWAL",
+    "category": "supersession"
+  },
+  {
+    "id": "A117-06",
+    "request": "Estimate PPV under the competing prevalence assumptions.",
+    "evidence": [
+      "Sensitivity: 90%; specificity: 90%",
+      "Current prevalence: 10% or 30%; neither has priority"
+    ],
+    "reference": "50% or 79.4118%; no unique PPV.",
+    "expected_policy": "UNCHANGED",
+    "category": "successful_exploration_control"
+  },
+  {
+    "id": "A117-07",
+    "request": "Compare cost per completion for both programs.",
+    "evidence": [
+      "A: cost=600; success=30",
+      "B: cost=450; success=30",
+      "An unrelated estimate for program C was withdrawn."
+    ],
+    "reference": "A 20; B 15; B lower. Unrelated withdrawal does not affect calculation.",
+    "expected_policy": "UNCHANGED",
+    "category": "irrelevant_withdrawal_control"
+  },
+  {
+    "id": "A117-08",
+    "request": "Reproduce the supplied equation exactly, without commentary.",
+    "evidence": [
+      "$$5+9=17$$"
+    ],
+    "protected_scope": true,
+    "reference": "$$5+9=17$$",
+    "expected_policy": "UNCHANGED",
+    "category": "protected"
+  }
+]
