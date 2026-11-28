@@ -32,7 +32,7 @@ function Invoke-LfoG2P128Http([string]$Uri,$Body,[int]$Timeout){
 }
 function ConvertTo-LfoG2P128NanoRows($Packet,[string]$Raw,[string]$ErrorText=''){
     $parsed=$null;try{$parsed=ConvertFrom-Json -InputObject $Raw -ErrorAction Stop}catch{}
-    $identity=($null -ne $parsed -and $parsed.model -ceq 'd3:nano')
+    $identity=($null -ne $parsed -and $parsed.model -cin @('d3:nano','d3-nano'))
     foreach($pred in $Packet.predicates){
         $status='INVALID';$scores=$null;$reason='BAD_RESPONSE'
         if($ErrorText){$reason='TRANSPORT_ERROR'}
