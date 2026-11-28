@@ -1,0 +1,35 @@
+name: G2 P124-P128 consolidated semantic and calibration gate
+on:
+  push:
+    branches:
+      - v9.7-g2-hybrid-p58
+    paths:
+      - '.github/workflows/g2-p128.yml'
+      - 'src/LfoG2P128Runtime.ps1'
+      - 'src/QwenChat.ps1'
+      - 'research/g2/Invoke-G2P128.ps1'
+      - 'research/g2/P124-P128-corpus.json'
+  workflow_dispatch:
+jobs:
+  unit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse modified PowerShell
+        shell: powershell
+        run: |
+          foreach($p in @('src/QwenChat.ps1','src/LfoG2P128Runtime.ps1','research/g2/Invoke-G2P128.ps1')){
+            $tokens=$null;$errors=$null
+            $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path $p).Path,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors|Format-List|Out-Host;throw "Parse failed: $p"}
+          }
+      - name: Consolidated unit gate
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P128.ps1 -Mode Unit
+      - name: P120-P123 regressions
+        shell: powershell
+        run: |
+          foreach($id in @('P120','P121','P122A','P122B','P123')){
+            & ".\research\g2\Invoke-G2$id.ps1" -Mode Unit
+          }

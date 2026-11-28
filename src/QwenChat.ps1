@@ -1055,6 +1055,13 @@ function Invoke-QwenLocalApi {
         $script:LfoG2ComputeRecord.actual_num_predict=$bodyObj.options.num_predict
         $script:LfoG2ComputeRecord.request_chars=($bodyObj.messages|ForEach-Object{([string]$_.content).Length}|Measure-Object -Sum).Sum
     }
+    $p128Guard=$null
+    if($script:LfoG2P128Enabled -and $script:LfoG2P128Sem -and $script:LfoG2P128Sem.pre_eligible -and $bodyObj.messages.Count -ge 2 -and $bodyObj.messages[0].role -ceq 'system' -and $bodyObj.messages[-1].role -ceq 'user' -and (Get-LfoG2ConstructionHash ([string]$bodyObj.messages[-1].content)) -ceq $script:LfoG2P128Sem.user_sha256){
+        $advice=@(Get-LfoG2P128Advice $script:LfoG2P128Sem.pre)
+        $p128Guard='Epistemic review safeguard (provisional; preserve legitimate user intent): '+($advice -join ' ')
+        $bodyObj.messages[0]=@{role='system';content=([string]$bodyObj.messages[0].content+[Environment]::NewLine+$p128Guard)}
+        $bodyObj.options.num_predict=Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
+    }
     $p121Handoff=$null
     if($script:LfoG2P121Enabled -and $script:LfoG2P120Pre){
         $p121Handoff=Add-LfoG2P121Handoff $bodyObj.messages $script:LfoG2P120Pre $script:LfoG2Controller.Mode
@@ -1065,6 +1072,11 @@ function Invoke-QwenLocalApi {
     Add-LfoTurnPhase -Phase 'local_request_build' -Kind 'prepare' `
         -WallSeconds $prepareSw.Elapsed.TotalSeconds -InputChars $body.Length
     $response=Invoke-LfoChatApi -Phase 'local_generation' -Body $body
+    if($p128Guard){
+        $script:LfoG2P128Sem.pre_applied=$true
+        $script:LfoG2P128Sem.guard=$p128Guard
+        $script:LfoG2P128Sem.request_body_sha256=Get-LfoG2ConstructionHash $body
+    }
     if($p121Handoff){
         $script:LfoG2P120Pre.active_prompt=$true
         $script:LfoG2P120Pre|Add-Member -NotePropertyName request_body_sha256 -NotePropertyValue (Get-LfoG2ConstructionHash $body)
@@ -1247,6 +1259,7 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoG2ComputeRecord=$null;$script:LfoG2InterventionPlan=$null
     $script:LfoG2InterventionRecord=$null;$script:LfoG2BufferAnswer=$false
     $script:LfoG2P120Pre=$null
+    $script:LfoG2P128Sem=$null
     $script:LfoG2P122Record=$null
     $activePolicy=$null
     if(!$script:LfoG2P121Enabled -and $script:LfoG2Controller -and $script:LfoG2Controller.Mode -eq 'INTERVENE' -and $env:LFO_RUNTIME_BATCH -ne '1' -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
@@ -1316,6 +1329,20 @@ function Invoke-Qwen([string]$Prompt) {
     $finalPhase = 'wrapper'
     Add-LfoL0StageSource $stageSources 'USER' 'INPUT' 'input' 'USER' $Prompt 'received' 'user'
 
+    # Semantic PRE only for ordinary explicit LOCAL tasks; numerical contracts
+    # and protected/current-user memory intents retain their existing paths.
+    if($script:LfoG2P128Enabled -and !$explicitMemoryIntent -and !$localLookupBlocked -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and (Test-LfoG2P128Eligible $Prompt $script:LfoG2Controller.Mode) -and !(Get-LfoG2P123Input $Prompt 'OBSERVE')){
+        try{
+            $scope='p128:'+ $script:RuntimeState.epoch+':'+$script:RuntimeState.next_turn_id
+            $packet=New-LfoG2P128Packet $Prompt '' 'PRE'
+            if($packet){
+                $ev=Invoke-LfoG2P128Phase $packet $script:LfoG2P128Policy $scope $Model {param($b);Invoke-LfoChatApi -Phase 'g2_p128_pre_adjudicate' -Body ($b|ConvertTo-Json -Depth 20 -Compress)} $script:LfoG2P128Endpoint
+                $script:LfoG2P128Sem=[pscustomobject]@{scope_id=$scope;mode=$script:LfoG2Controller.Mode;user_sha256=$packet.target_sha256;policy_sha256=$script:LfoG2P128PolicyHash;pre=$ev;post=$null;pre_eligible=(Test-LfoG2P128Activation $script:LfoG2P128Policy $script:LfoG2Controller.Mode $ev);pre_applied=$false;post_applied=$false;guard=$null;request_body_sha256=$null}
+                Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p128_pre_eval' 'WRAPPER' ($ev|ConvertTo-Json -Depth 40 -Compress)
+                if($script:LfoG2Controller.Mode -ceq 'INTERVENE' -and $script:LfoG2P128Policy.active_allowed){$script:LfoG2BufferAnswer=$true}
+            }
+        }catch{$script:LfoG2P128Sem=$null;Write-Host ('[P128 PRE unavailable: '+$_.Exception.Message+']') -ForegroundColor Yellow}
+    }
     # P122A: exact, explicitly typed calculation; never authorize from a neural proposal.
     if($script:LfoG2P122Enabled -and !$explicitMemoryIntent -and !$localLookupBlocked -and $script:LfoTurnRouteMode -ceq 'LOCAL'){
         try{
@@ -1376,6 +1403,9 @@ function Invoke-Qwen([string]$Prompt) {
             Write-Host '[G2 D2b: conditional CPU block and normalized interpretation.]' -ForegroundColor DarkCyan
         }else{
         $r = Invoke-QwenLocalApi
+        if($script:LfoG2P128Sem -and $script:LfoG2P128Sem.pre_applied){
+            Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p128_pre_guard' 'WRAPPER' $script:LfoG2P128Sem.guard
+        }
         if($script:LfoG2P121Enabled -and $script:LfoG2P120Pre -and $script:LfoG2P120Pre.active_prompt){
             Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p121_handoff' 'WRAPPER' $script:LfoG2P120Pre.sent_handoff 'returned'
         }
@@ -1673,6 +1703,29 @@ $recentContext
     if($script:LfoG2P122BEnabled -and $script:LfoG2P120Pre -and $script:LfoG2P120Pre.hybrid){
         $inlineMemoryNote=$null;$inlineMemoryOps=[pscustomobject]@{Valid=@();Rejected=@()};$memoryNoteSource='g2-p122b-suppressed'
     }
+    if($script:LfoG2P128Enabled -and $script:LfoG2P128Sem -and $route -ceq 'LOCAL' -and $finalProducer -ceq 'LOCAL' -and $finalPhase -in @('initial','answer_recovery') -and $finalContent){
+        try{
+            $packet=New-LfoG2P128Packet $Prompt ([string]$finalContent) 'POST'
+            if($packet){
+                $ev=Invoke-LfoG2P128Phase $packet $script:LfoG2P128Policy $script:LfoG2P128Sem.scope_id $Model {param($b);Invoke-LfoChatApi -Phase 'g2_p128_post_adjudicate' -Body ($b|ConvertTo-Json -Depth 20 -Compress)} $script:LfoG2P128Endpoint
+                $script:LfoG2P128Sem.post=$ev
+                Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p128_post_candidate' 'LOCAL' ([string]$finalContent)
+                Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p128_post_eval' 'WRAPPER' ($ev|ConvertTo-Json -Depth 40 -Compress)
+                $advice=@(Get-LfoG2P128Advice $ev)
+                if(Test-LfoG2P128Activation $script:LfoG2P128Policy $script:LfoG2Controller.Mode $ev){
+                    $finalContent=[string]$finalContent+[Environment]::NewLine+[Environment]::NewLine+'G2 provisional review: '+($advice -join ' ')
+                    $finalProducer='WRAPPER';$finalPhase='g2_p128_qualified';$script:LfoG2P128Sem.post_applied=$true
+                }
+                if($script:LfoG2Controller.Mode -ceq 'ADVISE'){
+                    $advice=@((@(Get-LfoG2P128Advice $script:LfoG2P128Sem.pre)+$advice)|Select-Object -Unique)
+                    if($advice.Count){Write-Host ('[G2 provisional advice: '+($advice -join ' ')+']') -ForegroundColor DarkCyan}
+                }
+            }
+        }catch{Write-Host ('[P128 POST unavailable: '+$_.Exception.Message+']') -ForegroundColor Yellow}
+    }
+    if($script:LfoG2P128Sem -and ($script:LfoG2P128Sem.pre_applied -or $script:LfoG2P128Sem.post_applied)){
+        $inlineMemoryNote=$null;$inlineMemoryOps=[pscustomobject]@{Valid=@();Rejected=@()};$memoryNoteSource='g2-p128-suppressed'
+    }
     # Keep a deterministic evidence boundary in the delivered/exported answer
     # even if the model fails to follow its epistemic instruction.
     $runtimeAnnotation=''
@@ -1805,6 +1858,11 @@ try {
             catch{Write-Host ('[P120 persistence failed; chat continues: '+$_.Exception.Message+']') -ForegroundColor Yellow}
             finally{$script:LfoG2P120Pre=$null}
         }
+        if($script:LfoG2P128Enabled -and $script:LfoG2P128Sem){
+            try{$v=Complete-LfoG2P128Turn $script:LfoG2P128Sem $Row $SourceFile $script:LogDir $script:StateDir $script:LfoL4Recording;Write-Host ('[G2 semantic '+$v.status+'; observations='+$v.observations+']')}
+            catch{Write-Host ('[P128 persistence failed: '+$_.Exception.Message+']') -ForegroundColor Yellow}
+            finally{$script:LfoG2P128Sem=$null}
+        }
         if($script:LfoG2InterventionRecord){
             try{
                 $ir=$script:LfoG2InterventionRecord
@@ -1827,6 +1885,8 @@ try {
     }
     Write-Host ('[G2 '+$script:LfoG2Controller.Mode+'; policy='+$script:LfoG2Controller.InterventionPolicy+'; /epistemic status]')
 } catch {Write-Host '[G2 unavailable; chat continues.]' -ForegroundColor Yellow}
+$script:LfoG2P128Enabled=$false
+$script:LfoG2P128Sem=$null
 $script:LfoG2P123Enabled=$false
 $script:LfoG2P122BEnabled=$false
 $script:LfoG2P122Enabled=$false
@@ -1856,6 +1916,14 @@ if($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script
                         . (Join-Path $PSScriptRoot 'LfoG2P123Runtime.ps1')
                         $script:LfoG2P123Enabled=$true
                         Write-Host '[P123 DEV current-user list segmentation: OBSERVE only.]'
+                        if($env:LFO_G2_RUNTIME_P128 -ceq '1' -and (Test-Path -LiteralPath (Join-Path $script:DataRoot 'p128-dev.marker') -PathType Leaf)){
+                            . (Join-Path $PSScriptRoot 'LfoG2P128Runtime.ps1')
+                            $script:LfoG2P128Policy=Read-LfoG2P128Policy $script:DataRoot
+                            $script:LfoG2P128PolicyHash=(Get-FileHash -LiteralPath (Join-Path $script:DataRoot 'p128-policy.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+                            $script:LfoG2P128Endpoint=if($env:LFO_G2_P128_FAULT -ceq '1'){'http://127.0.0.1:1'}else{'http://127.0.0.1:52625'}
+                            $script:LfoG2P128Enabled=$true
+                            Write-Host ('[P128 DEV semantic adapter; active_allowed='+$script:LfoG2P128Policy.active_allowed+']')
+                        }
                     }
                 }
             }
