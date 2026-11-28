@@ -1,0 +1,26 @@
+name: G2 P100 hierarchical evidence gate
+on:
+  push:
+    branches: [v9.7-g2-hybrid-p58]
+    paths:
+      - '.github/workflows/g2-p100.yml'
+      - 'src/LfoG2HierarchicalEvidence.ps1'
+      - 'research/g2/Invoke-G2P100.ps1'
+permissions:
+  contents: read
+jobs:
+  p100:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: P100 unit gate
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P100.ps1 -Mode Unit
+      - name: P99 regression
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P99.ps1 -Mode Unit
