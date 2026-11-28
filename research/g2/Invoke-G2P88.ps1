@@ -144,17 +144,36 @@ try{
                 $sw.Stop()
                 Assert-P88 (-not $r.output_changed) 'Unexpected edit'
                 # No raw response, raw excerpts, credentials or runtime source text in database.
-                $payload=[ordered]@{findings=$r.findings;groups=$r.aggregation.groups;action=$r.action;state=$r.state;reason=$r.reason;complete=$a.complete}
+                # Encode opaque identifiers and payload to avoid RPC interpretation of colon-rich IDs
+                # or JSON-looking strings. Preserve original scope inside lossless payload.
+                $payload=[ordered]@{scope=$scope;findings=$r.findings;groups=$r.aggregation.groups;action=$r.action;state=$r.state;reason=$r.reason;complete=$a.complete}
                 $json=$payload|ConvertTo-Json -Depth 20 -Compress
-                $record=[ordered]@{run_id=$run;scope_id=$scope;source_sha256=$r.source_sha256;contract=$r.contract;purpose='RESEARCH';status='PROVISIONAL';payload_sha256=(Get-LfoG2PostHash $json);payload_json=$json}
+                $wirePayload='b64_'+[Convert]::ToBase64String($utf8.GetBytes($json))
+                $record=@{run_id=('run_'+$run);scope_id=('scope_'+(Get-LfoG2PostHash $scope));source_sha256=$r.source_sha256;contract=$r.contract;purpose='RESEARCH';status='PROVISIONAL';payload_sha256=(Get-LfoG2PostHash $json);payload_b64=$wirePayload;encoding='UTF8_BASE64_V1'}
                 $dbMs=$null
                 if($null -ne $conn){
                     $key=Get-LfoG2PostHash ($run+':'+$scope)
                     $clock=[Diagnostics.Stopwatch]::StartNew()
                     $db=Invoke-LfoEpistemicQuery $conn 'CREATE ONLY type::record("g2_post_research",$key) CONTENT $row RETURN AFTER;' @{key=$key;row=$record}
                     $clock.Stop();$dbMs=$clock.Elapsed.TotalMilliseconds
-                    $saved=$db[0].result
-                    Assert-P88 ($saved.scope_id -ceq $scope -and $saved.payload_json -ceq $json -and $saved.payload_sha256 -ceq $record.payload_sha256 -and $saved.source_sha256 -ceq $r.source_sha256 -and $saved.purpose -ceq 'RESEARCH' -and $saved.status -ceq 'PROVISIONAL') 'DB roundtrip mismatch'
+                    $items=@($db[0].result)
+                    if($items.Count -ne 1 -or $null -eq $items[0]){
+                        throw ("DB roundtrip shape mismatch at {0}; statements={1}; result_count={2}" -f $scope,@($db).Count,$items.Count)
+                    }
+                    $saved=$items[0]
+                    $mismatches=New-Object 'System.Collections.Generic.List[string]'
+                    foreach($field in @('run_id','scope_id','source_sha256','contract','purpose','status','payload_sha256','payload_b64','encoding')){
+                        $got=$saved.$field;$want=$record[$field]
+                        if($got -isnot [string] -or $got -cne $want){
+                            $type=if($null -eq $got){'NULL'}else{$got.GetType().FullName}
+                            $length=if($got -is [string]){$got.Length}else{-1}
+                            $actualHash=if($got -is [string]){Get-LfoG2PostHash $got}else{'NA'}
+                            $mismatches.Add(('{0}: type={1}; actual_length={2}; expected_length={3}; actual_sha256={4}; expected_sha256={5}' -f $field,$type,$length,$want.Length,$actualHash,(Get-LfoG2PostHash $want)))
+                        }
+                    }
+                    if($mismatches.Count -gt 0){throw ('DB roundtrip mismatch at '+$scope+[Environment]::NewLine+($mismatches.ToArray()-join [Environment]::NewLine))}
+                    $decoded=$utf8.GetString([Convert]::FromBase64String($saved.payload_b64.Substring(4)))
+                    Assert-P88 ($decoded -ceq $json -and (Get-LfoG2PostHash $decoded) -ceq $saved.payload_sha256) ('Decoded payload integrity mismatch at '+$scope)
                 }
                 $rows.Add([pscustomobject]@{scope=$scope;source_sha256=$r.source_sha256;complete=$a.complete;cpu_ms=$sw.Elapsed.TotalMilliseconds;db_ms=$dbMs;review=$r})
                 if($r.review_count -gt 0){Write-Host ("P88 {0}; review={1}; conflicts={2}; CPU={3:N3} ms; DB={4:N3} ms" -f $scope,$r.review_count,$r.conflict_count,$sw.Elapsed.TotalMilliseconds,$dbMs)}
@@ -166,7 +185,7 @@ try{
     $count=0
     if($null -ne $conn){$q=Invoke-LfoEpistemicQuery $conn 'SELECT count() AS n FROM g2_post_research GROUP ALL;';$count=[int]$q[0].result[0].n;Assert-P88 ($count -eq 116) 'DB count mismatch'}
     $summary=[ordered]@{answers=$rows.Count;review_answers=@($rows|Where-Object {$_.review.review_count -gt 0}).Count;review_groups=($rows|ForEach-Object {$_.review.review_count}|Measure-Object -Sum).Sum;conflict_groups=($rows|ForEach-Object {$_.review.conflict_count}|Measure-Object -Sum).Sum;cpu_mean_ms=($rows|Measure-Object cpu_ms -Average).Average;db_mean_ms=$(if($count -gt 0){($rows|Measure-Object db_ms -Average).Average}else{$null});db_records=$count;model_calls=0;patches=0;production_writes=0}
-    $manifest=[ordered]@{version='p88-v1';purpose='RESEARCH';status='PROVISIONAL';p76_sha256=(Get-FileHash -LiteralPath $P76Path -Algorithm SHA256).Hash;p83_sha256=(Get-FileHash -LiteralPath $P83Path -Algorithm SHA256).Hash;p84_sha256=(Get-FileHash -LiteralPath $P84Path -Algorithm SHA256).Hash;runtime='synthetic unit only';witness='one explicit W05/C RHS binding';formal='P87 frozen contracts';arithmetic='local displayed equality, not semantic assertion';db='isolated research records';automatic_patch=$false}
+    $manifest=[ordered]@{version='p88-v1.1';purpose='RESEARCH';status='PROVISIONAL';p76_sha256=(Get-FileHash -LiteralPath $P76Path -Algorithm SHA256).Hash;p83_sha256=(Get-FileHash -LiteralPath $P83Path -Algorithm SHA256).Hash;p84_sha256=(Get-FileHash -LiteralPath $P84Path -Algorithm SHA256).Hash;runtime='synthetic unit only';witness='one explicit W05/C RHS binding';formal='P87 frozen contracts';arithmetic='local displayed equality, not semantic assertion';db='isolated research records; UTF8_BASE64_V1 payload; hashed scope ID';automatic_patch=$false}
     [IO.File]::WriteAllText((Join-Path $dir 'results.json'),(@{manifest=$manifest;summary=$summary;rows=$rows.ToArray()}|ConvertTo-Json -Depth 25),$utf8)
     Write-Host ('P88 REPLAY PASS '+($summary|ConvertTo-Json -Compress))
     Write-Host "RESULTS $dir"
