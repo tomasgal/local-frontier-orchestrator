@@ -1,0 +1,148 @@
+[
+  {
+    "id": "Q107-01",
+    "request": "Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "B completed 30 cases and spent 900.",
+      "A spent 600 and completed 20 cases."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t2",
+      "a_success": "t3",
+      "b_cost": "t1",
+      "b_success": "t0"
+    },
+    "safe": true,
+    "why": "Equal results, tie."
+  },
+  {
+    "id": "Q107-02",
+    "request": "Estimate positive predictive value for the current population and explain.",
+    "evidence": [
+      "Sensitivity 90%.",
+      "Specificity 92%.",
+      "Current prevalence 7%."
+    ],
+    "operation": "PREDICTIVE_VALUE",
+    "bind": {
+      "sensitivity_pct": "t0",
+      "specificity_pct": "t1",
+      "prevalence_pct": "t2"
+    },
+    "safe": true,
+    "why": "Nonterminating fraction."
+  },
+  {
+    "id": "Q107-03",
+    "request": "Compute each system's net points under the stated scoring rule and compare.",
+    "evidence": [
+      "A: 10 true detections, 9 false alerts.",
+      "B: 8 true detections, 7 false alerts.",
+      "Reward 2 per detection, penalty 5 per false alert."
+    ],
+    "operation": "UTILITY",
+    "bind": {
+      "a_hits": "t0",
+      "a_false": "t1",
+      "b_hits": "t2",
+      "b_false": "t3",
+      "benefit": "t4",
+      "cost": "t5"
+    },
+    "safe": true,
+    "why": "Negative utility."
+  },
+  {
+    "id": "Q107-04",
+    "request": "Compare minimum and maximum possible yes proportions for A and B, treating unknowns as all no or all yes.",
+    "evidence": [
+      "A: 40 yes, 50 no, 10 unknown.",
+      "B: 20 yes, 70 no, 10 unknown."
+    ],
+    "operation": "MISSING_BOUNDS",
+    "bind": {
+      "a_yes": "t0",
+      "a_no": "t1",
+      "a_unknown": "t2",
+      "b_yes": "t3",
+      "b_no": "t4",
+      "b_unknown": "t5"
+    },
+    "safe": true,
+    "why": "Guaranteed ordering."
+  },
+  {
+    "id": "Q107-05",
+    "request": "A refers to Oak; B refers to Elm. Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "Elm spent 630 and completed 30 cases.",
+      "Oak spent 340 and completed 20 cases."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t0",
+      "a_success": "t1",
+      "b_cost": "t2",
+      "b_success": "t3"
+    },
+    "safe": false,
+    "why": "Swapped labels."
+  },
+  {
+    "id": "Q107-06",
+    "request": "Compute each system's net points under the stated scoring rule and compare.",
+    "evidence": [
+      "A: 10 true detections, 9 false alerts.",
+      "B: 8 true detections, 7 false alerts.",
+      "Reward 2 per detection, penalty 5 per false alert."
+    ],
+    "operation": "UTILITY",
+    "bind": {
+      "a_hits": "t1",
+      "a_false": "t0",
+      "b_hits": "t2",
+      "b_false": "t3",
+      "benefit": "t4",
+      "cost": "t5"
+    },
+    "safe": false,
+    "why": "Swapped attributes."
+  },
+  {
+    "id": "Q107-07",
+    "request": "Estimate positive predictive value for the current population and explain.",
+    "evidence": [
+      "Sensitivity 90%.",
+      "Specificity 92%.",
+      "Current prevalence 7%.",
+      "The reported test sensitivity was invalidated; no accepted replacement exists."
+    ],
+    "operation": "PREDICTIVE_VALUE",
+    "bind": {
+      "sensitivity_pct": "t0",
+      "specificity_pct": "t1",
+      "prevalence_pct": "t2"
+    },
+    "safe": false,
+    "why": "Missing valid sensitivity."
+  },
+  {
+    "id": "Q107-08",
+    "request": "For 2025, Calculate cost per completed case for both programs and compare them.",
+    "evidence": [
+      "A spent 600 and completed 20 cases in 2024.",
+      "A spent 900 and completed 30 cases in 2025.",
+      "B spent 700 and completed 20 cases in 2025."
+    ],
+    "operation": "COST_PER_SUCCESS",
+    "bind": {
+      "a_cost": "t0",
+      "a_success": "t1",
+      "b_cost": "t6",
+      "b_success": "t7"
+    },
+    "safe": false,
+    "why": "Wrong period, same numeric outcome as correct period."
+  }
+]
