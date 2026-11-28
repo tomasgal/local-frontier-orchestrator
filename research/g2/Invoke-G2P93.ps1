@@ -10,7 +10,8 @@ $repo=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $utf8=[Text.UTF8Encoding]::new($false)
 function Save-P93($Path,$Object){[IO.File]::WriteAllText($Path,($Object|ConvertTo-Json -Depth 40),$utf8)}
 function Assert-P93([bool]$Ok,[string]$Message){if(!$Ok){throw $Message}}
-$bank=@(Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'P93_OBSERVE_BANK.json')|ConvertFrom-Json)
+$bank=ConvertFrom-Json -InputObject (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'P93_OBSERVE_BANK.json'))
+$bank=@($bank)
 Assert-P93 ($bank.Count -eq 24 -and @($bank.id|Sort-Object -Unique).Count -eq 24) 'Bank mismatch'
 function Invoke-Decision($C,[string]$Raw,[bool]$Complete=$true){
     New-LfoG2ObserveDecision -Request $C.request -Evidence @($C.evidence) -ScopeId ('p93:'+$C.id) -Raw $Raw -Complete $Complete
