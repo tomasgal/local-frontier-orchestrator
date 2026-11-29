@@ -1,56 +1,56 @@
 # Local Frontier Orchestrator (LFO)
 
-**v9.7.0 — Generic Epistemic Mediator (G2).** Local-first orchestration and research environment for persistent evidence-bound memory, selective frontier escalation, and bounded epistemic mediation of human–AI interactions.
+**v9.7.1 — Integrated G2 and metacognitive routing (G10).** Local-first orchestration and research environment for persistent evidence-bound memory, selective frontier escalation, and bounded epistemic mediation of human–AI interactions.
 
 G2 is designed as a **domain-agnostic epistemic mediation layer** for the coupled human–AI cognitive system. It targets structural failures of integrity, evidence selection, inference, independence, calibration, and revision rather than a single bias or application domain. Potential research applications include sycophancy mitigation, misinformation resilience, propaganda susceptibility auditing, source manipulation detection, and calibrated human–AI reliance. These are research directions, not claims of validated cross-domain efficacy or operational propaganda detection. See the [proposed Russian propaganda resilience research project](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md) for a concrete domain-specific evaluation protocol.
 
-[Release notes](docs/RELEASE_V9.7.0.md) · [Installation](docs/BOOTSTRAP_V9.7.0.md) · [G2 research report](research/g2/G2_IMPLEMENTATION_REPORT.md) · [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Roadmap](docs/ROADMAP.md)
+[Release notes](docs/RELEASE-v9.7.1.md) · [Installation](docs/BOOTSTRAP_V9.7.1.md) · [G2 research report](research/g2/G2_IMPLEMENTATION_REPORT.md) · [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Roadmap](docs/ROADMAP.md)
 
-## v9.7.0 — quick install (Windows PowerShell 5.1)
+## v9.7.1 — quick install (Windows PowerShell 5.1)
 
-Choose **one** profile. Review the versioned installer before execution if desired. Fresh installations only; the wrapper refuses a nonempty install root.
+Choose one profile. Review the wrapper before execution. The wrapper is maintained on main and pins the immutable v9.7.1 runtime commit and installer blob; it refuses a nonempty install root unless explicitly launching a matching installation.
 
-**UMA + NPU**
+**UMA (optional NPU)**
 
 ~~~powershell
-$ref='v9.7.0'; Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/$ref/install/Install-LFO970.ps1" -OutFile "$env:TEMP\Install-LFO970.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO970.ps1" -Profile UMA
+Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/main/install/Install-LFO971.ps1" -OutFile "$env:TEMP\Install-LFO971.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO971.ps1" -Profile UMA
 ~~~
 
 **CPU only**
 
 ~~~powershell
-$ref='v9.7.0'; Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/$ref/install/Install-LFO970.ps1" -OutFile "$env:TEMP\Install-LFO970.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO970.ps1" -Profile CPU
+Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/main/install/Install-LFO971.ps1" -OutFile "$env:TEMP\Install-LFO971.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO971.ps1" -Profile CPU
 ~~~
 
 **GPU only**
 
 ~~~powershell
-$ref='v9.7.0'; Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/$ref/install/Install-LFO970.ps1" -OutFile "$env:TEMP\Install-LFO970.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO970.ps1" -Profile GPU
+Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/main/install/Install-LFO971.ps1" -OutFile "$env:TEMP\Install-LFO971.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO971.ps1" -Profile GPU
 ~~~
 
 | Profile | Generator | Context | Installed G2 |
 |---|---|---:|---|
-| UMA + NPU | Qwen3.5 35B-A3B Q8 | 16384 | Nano + Nemotron, OBSERVE default |
-| CPU only | Qwen3.5 4B Q4 | 5120 | Disabled |
-| GPU only | Qwen3.5 4B Q4 | 8192 | Disabled |
+| UMA | Qwen3.5 35B-A3B Q8 | 16384 | Deterministic, eligible hybrid, optional Nano + Nemotron |
+| CPU | Qwen3.5 4B Q4 | 5120 | Deterministic; semantic NOT_EVALUATED |
+| GPU | Qwen3.5 4B Q4 | 8192 | Deterministic; semantic NOT_EVALUATED |
 
-UMA requires existing compatible native Ollama, the 35B base model and FastFlowLM with both NPU models provisioned. CPU/GPU have no auxiliary model. See [installation details](#installation-and-operation) below.
+Fresh UMA installation requires running compatible native Ollama and existing 35B weights. FastFlowLM and provisioned NPU models are optional for ordinary use, required for reference semantic mediation. CPU/GPU use one generator without auxiliary models. Existing v9.7.1 installations may use the same wrapper with `-LaunchExisting` to start without reinstalling.
 
-## What is new in v9.7.0
+## What is new in v9.7.1
 
-- **G2 installed runtime:** generic, non-personalizing epistemic mediation for the coupled human–AI cognitive system. Reference scope is explicit LOCAL routing.
-- **Heterogeneous execution:** bounded CPU contracts, primary Nano and secondary Nemotron on NPU, Qwen generation, adjudication and review on GPU. PRE detector inference can overlap buffered generation; POST examines generated evidence. Escalation is selective.
-- **D1/D2b/D3:** exact typed deterministic computation, bounded hybrid computation/interpretation, and generative inference. These are epistemic paths, not hardware classes.
-- **Evidence integrity:** source-bound current and historical user evidence, provisional findings, abstention and bounded revision. SQLite processing records and recoverable outbox connect eligible observations to SurrealDB L4; no automatic promotion of findings to L2 facts.
-- **Configuration manager:** standalone terminal UI and in-chat configuration/model panels, persistent profiles, schema validation, and separate live versus restart settings.
-- **Service lifecycle:** reuse compatible running Ollama, SurrealDB and reference FLM services; launch missing owned services where supported and clean up only owned processes.
-- **Deployment:** reversible P133 side-by-side promotion with cold backup; three fresh-install profiles share one pinned wrapper. CPU/GPU disable the installed G2 adapter pending separate development.
+- **Detector-free G2:** typed deterministic competencies on CPU/GPU and graceful NPU degradation on UMA; missing detection is NOT_EVALUATED, not CLEAR.
+- **L1-M routing:** independent Complexity and ExternalNeed dimensions, shared PRE/POST routing and explicit decision/execution telemetry. PRE and POST default to OBSERVE; active modes are configurable.
+- **Memory authority:** optional separated context authority and selective compression; baseline context and compression OFF remain defaults.
+- **Runtime:** improved truthful persistence receipts, streaming and resilience to malformed outputs; no mandatory additional inference for ordinary detector-free turns.
+- **Evidence:** preserve L0–L4 provenance, typed D1 and bounded D2b/D3 contracts. No automatic promotion of findings to L2 facts.
+- **Configuration and deployment:** existing v9.7.0 user overrides remain compatible; release validation covers CPU/GPU/UMA on one reference host, not general hardware portability.
 
 ## Version history (newest first)
 
 | Release | Principal contribution |
 |---|---|
-| **[v9.7.0](docs/RELEASE_V9.7.0.md)** | Installed generic G2, CPU/NPU/GPU reference, configuration manager, reversible migration, three bootstrap profiles |
+| **[v9.7.1](docs/RELEASE-v9.7.1.md)** | Detector-free G2, L1-M routing, memory authority and runtime stabilization |
+| [v9.7.0](docs/RELEASE_V9.7.0.md) | Installed generic G2, CPU/NPU/GPU reference, configuration manager, reversible migration, three bootstrap profiles |
 | [v9.6.8](docs/RELEASE_V9.6.8.md) | Runtime-owned epistemic provenance, forced LOCAL policy, separated annotations and progress |
 | [v9.6.7](docs/RELEASE_V9.6.7.md) | Interactive streaming, routing and transport |
 | [v9.6.6](docs/RELEASE_V9.6.6.md) | Windows UMA profile |
@@ -95,14 +95,14 @@ G2 addresses six epistemic competencies: integrity, selection, inference, indepe
 | ADVISE | Provisional advice when warranted; no automatic semantic rewrite |
 | INTERVENE | Bounded authorized correction/revision and typed deterministic paths where eligible |
 
-Active semantic processing is confined to explicit LOCAL turns; AUTO/FRONTIER preserve earlier routing behavior. Protected reproduction and translation remain protected. G2 is not a truth oracle or a user profile. The reviewer reuses the main model in the reference configuration; correlated errors remain a limitation.
+Active G2 semantic processing is confined to eligible explicit LOCAL turns. L1-M PRE/POST routing is a separate configurable mechanism; explicit LOCAL remains a hard boundary. Protected reproduction and translation remain protected. G2 is not a truth oracle or a user profile. The reviewer reuses the main model in the reference configuration; correlated errors remain a limitation.
 
 ### Memory and evidence
 
 | Layer | Responsibility |
 |---|---|
 | L0 | Authoritative raw JSONL interaction and exact stage provenance |
-| L1 | Compact semantic working state and notes |
+| L1 / L1-M | Compact semantic working state, notes and bounded metacognitive routing evidence |
 | L2 | Typed factual memory in SQLite with scoped write/read constraints |
 | L3 | Reconstructible selective SQLite retrieval index |
 | L4 | Provisional epistemic observations in SurrealDB, bounded explicit analytics |
@@ -154,12 +154,12 @@ Example persistent settings on reference UMA (prefer the UI):
 
 ## Installation and operation
 
-The wrapper pins the exact production-accepted runtime commit `2185d670c724494ee5e122515e52247fd7b81053`, verifies the installer Git blob and delegates provisioning to the existing installer. It handles SQLite, pinned SurrealDB 3.3.0, L4 credentials/configuration, launcher tree, model-store setup and Codex availability. No new compiled LFO binaries are required.
+The [v9.7.1 wrapper](install/Install-LFO971.ps1) pins runtime commit `bdd7504301ae3d1067d04183329558198c4bd3d2` and verifies the installer Git blob before provisioning. The historical v9.7.0 wrapper remains unchanged.
 
-- **UMA + NPU:** running native Ollama on loopback 11434 (reference version 0.40.16), existing `qwen3.5:35b-a3b-q8_0` weights, FastFlowLM on PATH with `d3:nano` and `nemotron3.5-bolt-dflash:e4b` provisioned. Matching alias is reused or created from existing weights; digest mismatch blocks active use. No automatic 35B weights/FLM download.
-- **CPU/GPU:** existing installer provisions CPU/GPU aliases sharing the same 4B base weights; the wrapper persists the selected device and disables installed G2. Actual offload needs host verification. No CPU+GPU helper topology or serial switching between GPU models.
-- **Options:** `-PreflightOnly` checks prerequisites without installing; `-SkipLaunch` suppresses final launch; `-InstallRoot`, `-ImportDirectory` and `-ExportDirectory` override locations. Default root: `%LOCALAPPDATA%\LFO`.
-- **Existing installation:** do not run the fresh-install wrapper over production. See [P133 reversible promotion](install/Invoke-Lfo970Promotion.ps1) and [release notes](docs/RELEASE_V9.7.0.md) for the reference migration. Preserve backup and previous app.
+- **UMA:** running native Ollama on loopback 11434 for fresh installation (reference 0.40.16), existing 35B base model, optional FastFlowLM with Nano and Nemotron. No automatic 35B weights or FLM download. Existing reference alias is reused; mismatched alias identity is rejected by the fresh-install wrapper.
+- **CPU/GPU:** shared 4B weights and separate CPU/GPU aliases; deterministic G2 admission, no semantic detector or auxiliary model.
+- **Options:** `-PreflightOnly`, `-SkipLaunch`, `-InstallRoot`, `-ImportDirectory`, `-ExportDirectory`. Default root: `%LOCALAPPDATA%\LFO`.
+- **Existing v9.7.1:** `-LaunchExisting` checks the pinned installation identity and starts the installed launcher in the foreground without provisioning or rewriting settings. It is not an upgrade from earlier releases. Preserve verified cold backups and previous application checkouts when migrating.
 
 ### Launch
 
@@ -200,14 +200,15 @@ In reference INTERVENE mode, `G2-CALC/1 SUM 41 16` returns 57 without calling th
 - **P131/P131B:** initial paired experiment found no active correction or measured quality gain. P131B: 36 paired dialogues, 100 live turns, 50 answer pairs; blinded answer review found OFF 44/50 versus INTERVENE 47/50, three material improvements and no observed material regression, five revision attempts and four accepted revisions (one unnecessary). Review was not independent human annotation.
 - **P132C:** 13/13 technical gates, 25/25 live turns.
 - **P133:** reference installed smoke, cold backup, production switch and actual installed LOCAL/OBSERVE processing passed on 2026-11-29, as reported by operator console (`P133_PRODUCTION_PASS`). The receipt JSON was not independently inspected; fresh authenticated production L4 readback remains unconfirmed.
-- **Windows CI:** [runtime contracts](https://github.com/tomasgal/local-frontier-orchestrator/actions/runs/46214319894) and [bootstrap packaging](https://github.com/tomasgal/local-frontier-orchestrator/actions/runs/46214319992) passed. Fresh-host wrapper live acceptance and CPU/GPU G2 calibration remain untested.
+- **Windows CI:** [runtime contracts](https://github.com/tomasgal/local-frontier-orchestrator/actions/runs/46214319894) and [bootstrap packaging](https://github.com/tomasgal/local-frontier-orchestrator/actions/runs/46214319992) passed. These runs are historical v9.7.0 evidence.
+
+- **v9.7.1 (P134–P145D):** CPU/GPU 22 cases each with targeted D1 telemetry retests; UMA with/without NPU 10 cases each, correct routing 20/20 and no runtime hard failures. P144B completed 125 cases; qualitative mismatches remain. v9.7.0 settings read/overlay and byte preservation passed. Cross-profile tests blocked real FRONTIER, and physical cross-host portability and fresh-install wrapper acceptance remain unverified. The first production startup is separate from deployment.
 
 These establish bounded engineering feasibility, not general detector accuracy, causal human debiasing, cross-model transfer or long-term reliability. See the [complete research report](research/g2/G2_IMPLEMENTATION_REPORT.md).
 
 ## Roadmap
 
-- **v9.7.1:** retain deterministic G2 competencies without NPU and introduce an explicit detector-free profile.
-- **v9.7.2:** experimentally evaluate single-model G2 on CPU and GPU with separate calibration; no helper model or serial model swapping.
+- **v9.7.2:** evaluate single-model and serial small/main-model G2 configurations without NPU, with separate calibration.
 - **v10.0:** versioned frontier provider/client contract, authentication/readiness and separate OS runtime adapter. Windows/Codex remain the supported reference; full macOS/Linux runtime support is not established.
 
 Other v9.7.x optimization work remains a backlog. v9.8 and v9.9 are not assigned.
