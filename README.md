@@ -209,6 +209,7 @@ These establish bounded engineering feasibility, not general detector accuracy, 
 ## Roadmap
 
 - **v9.7.2:** evaluate single-model and serial small/main-model G2 configurations without NPU, with separate calibration.
+- **v9.7.3:** epistemic arbitration and evaluation of longitudinal mediation from cumulative L4 observations (P2 successor). Accept both capabilities independently before integration, or definitively reject the longitudinal candidate. The historical P2 experiment remains frozen.
 - **v10.0:** versioned frontier provider/client contract, authentication/readiness and separate OS runtime adapter. Windows/Codex remain the supported reference; full macOS/Linux runtime support is not established.
 
 Other v9.7.x optimization work remains a backlog. v9.8 and v9.9 are not assigned.

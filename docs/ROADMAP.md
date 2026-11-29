@@ -4,10 +4,11 @@
 
 P132C DEV technical acceptance passed 13/13 gates and 25 live turns. P133 reference installed smoke, reversible production promotion and production OBSERVE confirmation passed (`P133_PRODUCTION_PASS`, operator console); receipt JSON not independently inspected. See [release notes](RELEASE_V9.7.0.md), [bootstraps](BOOTSTRAP_V9.7.0.md) and [G2 report](../research/g2/G2_IMPLEMENTATION_REPORT.md). G4/v10 remains separate.
 
-### Planned v9.7.1 and v9.7.2
+### v9.7.1 released; planned v9.7.2 and v9.7.3
 
-- v9.7.1: preserve deterministic G2 competencies without NPU; explicit detector-free CPU/GPU profiles.
-- v9.7.2: experimentally evaluate single-model G2 on CPU and GPU, with separate calibration and acceptance. No auxiliary model or serial swapping of different GPU models.
+- v9.7.1: released; deterministic G2 without NPU, explicit detector-free CPU/GPU profiles, metacognitive routing and memory authority options. See [release notes](RELEASE-v9.7.1.md).
+- v9.7.2: evaluate single-model and serial small/main-model G2 configurations without NPU, with separate calibration and acceptance.
+- v9.7.3: epistemic arbitration and longitudinal epistemic mediation based on cumulative L4 observations (P2 successor). Evaluate each against the accepted G2 baseline and isolate the two effects before integration. Implement both if individually accepted; otherwise definitively reject the P2 successor if it fails to demonstrate warranted incremental benefit. Preserve abstention, evidence provenance, non-personalizing mediation and existing authority boundaries. The [historical L4-P2 experiment](L4_P2_FROZEN_BASELINE.md) remains closed and frozen; this is a new scope, not reactivation of the old adapter.
 
 ## Current programme — L2 CLOSED → L3 CLOSED → L4 operational recording / frozen research milestones
 
