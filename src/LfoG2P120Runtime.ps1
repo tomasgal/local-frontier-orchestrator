@@ -46,7 +46,7 @@ function Invoke-LfoG2P120Pre {
     param($InputEnvelope,[string]$ScopeId,[scriptblock]$ProposalTransport)
     $sw=[Diagnostics.Stopwatch]::StartNew()
     $raw='';$complete=$false;$attempted=0;$transportError=$false
-    if(!$InputEnvelope.protected_scope -and @(Get-LfoG2ApplicabilityTokens $InputEnvelope.evidence).Count -ge 2){
+    if($ProposalTransport -and !$InputEnvelope.protected_scope -and @(Get-LfoG2ApplicabilityTokens $InputEnvelope.evidence).Count -ge 2){
         $packet=New-LfoG2RecordEvidence $InputEnvelope.evidence
         $attempted=1
         try{
@@ -56,7 +56,8 @@ function Invoke-LfoG2P120Pre {
     }
     $x=Invoke-LfoG2P118Consolidated -Request $InputEnvelope.request -Evidence $InputEnvelope.evidence -ScopeId $ScopeId -Raw $raw -Complete $complete -ProtectedScope:($InputEnvelope.protected_scope)
     $sw.Stop()
-    [pscustomobject]@{scope_id=$ScopeId;input=$InputEnvelope;raw=$raw;complete=$complete;attempted=$attempted;transport_error=$transportError;plan=$x.plan;projection=$x.projection;policy=$x.policy;reason=$x.reason;pre_ms=$sw.Elapsed.TotalMilliseconds;active_prompt=$false;npu=@{state='NOT_CONFIGURED';provider=$null;calls=0}}
+    $reason=if(!$ProposalTransport -and !$InputEnvelope.protected_scope){'PROPOSAL_NOT_EVALUATED'}else{$x.reason}
+    [pscustomobject]@{scope_id=$ScopeId;input=$InputEnvelope;raw=$raw;complete=$complete;attempted=$attempted;transport_error=$transportError;plan=$x.plan;projection=$x.projection;policy=$x.policy;reason=$reason;pre_ms=$sw.Elapsed.TotalMilliseconds;active_prompt=$false;npu=@{state='NOT_CONFIGURED';provider=$null;calls=0}}
 }
 function Get-LfoG2P120Source($Row,[string]$File,[string]$Store,[string]$Logs,[string]$StageId,[string]$ExpectedHash){
     $loc=[ordered]@{store_id=$Store;file=$File;epoch=[int]$Row.epoch;turn_id=[int]$Row.turn_id;stage_id=$StageId;content_sha256=$ExpectedHash}

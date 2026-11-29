@@ -20,8 +20,9 @@ function Read-LfoG2ModelConfig([string]$RepositoryRoot,[string]$Path='',$Setting
     $main=[string]$v.Main;$review=[string]$v.Reviewer
     if($Settings.ContainsKey('Models.G2.Main')){$main=[string]$Settings['Models.G2.Main']}
     if($Settings.ContainsKey('Models.G2.Reviewer')){$review=[string]$Settings['Models.G2.Reviewer']}
-    Assert-LfoG2ModelId $main;Assert-LfoG2ModelId $review
-    Assert-LfoG2NpuBinding $v.Primary 'FLM_SYSTEMONE'
+    Assert-LfoG2ModelId $main
+    if($review){Assert-LfoG2ModelId $review}else{$review='NONE'}
+    if($null -ne $v.Primary){Assert-LfoG2NpuBinding $v.Primary 'FLM_SYSTEMONE'}
     $secondary=@($v.Secondaries|Where-Object {$_})
     if($secondary.Count -gt 3){throw 'At most 3 secondary models'}
     foreach($s in $secondary){Assert-LfoG2NpuBinding $s 'FLM_CHAT'}
@@ -62,6 +63,7 @@ function Resolve-LfoG2MainModel($Roles,[string]$Fallback,[string]$Explicit=''){
 }
 function Resolve-LfoG2Reviewer($Roles,[string]$Main){
     if($Roles.Reviewer -ceq 'MAIN'){return $Main}
+    if($Roles.Reviewer -ceq 'NONE'){return ''}
     [string]$Roles.Reviewer
 }
 function Test-LfoG2P128ReferenceBindings($Roles,[string]$Main,[string]$Reviewer){

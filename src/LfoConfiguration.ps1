@@ -37,7 +37,7 @@ function Get-LfoConfigurationRegistry {
     $inventory=Get-LfoG2ModelInventory ([string]$InstallState.Ollama.BaseUri)
     $available=@($inventory.Models)
     AddEntry 'Models.G2.Main' 'Models' $roles.Main 'model' (@('AUTO')+$available) 'Restart' 'AUTO uses the host profile; only listed installed Ollama models can be selected in this menu.'
-    AddEntry 'Models.G2.Reviewer' 'Models' $roles.Reviewer 'model' (@('MAIN')+$available) 'Restart' 'MAIN reuses the main model. Other configured reviewers require fresh calibration before active G2.'
+    AddEntry 'Models.G2.Reviewer' 'Models' $roles.Reviewer 'model' (@('MAIN','NONE')+$available) 'Restart' 'MAIN reuses the main model. NONE disables reference review. Deterministic G2 works independently.'
     AddEntry 'Models.G2.Primary' 'Models' ([string]$roles.Primary.ModelId) 'string' @() 'Managed' 'SystemOne primary binding in G2Hybrid.config.psd1; model readiness is checked by inference.' $false
     $pool=@($roles.Secondaries|ForEach-Object {$_.ModelId})
     for($i=0;$i -lt 3;$i++){

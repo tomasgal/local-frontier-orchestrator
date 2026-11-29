@@ -32,18 +32,23 @@ function Initialize-LfoG2Controller {
            -not $axes.ContainsKey($d.Axis) -or $d.Stage -cnotin @('USER','FINAL','INTERACTION') -or
            $d.Module -cnotmatch '^[A-Za-z0-9-]+\.ps1$' -or $d.Function -cnotmatch '^Get-LfoG2[A-Za-z0-9]+$' -or
            $d.Version -cnotmatch '^[0-9]+\.[0-9]+\.[0-9]+$'){throw 'Invalid G2 detector descriptor.'}
-        . (Join-Path (Join-Path $RepositoryRoot 'src/epistemic') $d.Module)
-        $fn=Get-Command $d.Function -CommandType Function -ErrorAction Stop
+        $run=$null
+        $modulePath=Join-Path (Join-Path $RepositoryRoot 'src/epistemic') $d.Module
+        if(Test-Path -LiteralPath $modulePath -PathType Leaf){
+            . $modulePath
+            $run=(Get-Command $d.Function -CommandType Function -ErrorAction Stop).ScriptBlock
+        }
         $prop=$p.detectors.PSObject.Properties[$d.Id]
         if($null -ne $prop -and $prop.Value -isnot [bool]){throw 'Detector enabled must be boolean.'}
-        $modules[$d.Id]=[pscustomobject]@{Descriptor=$d;Run=$fn.ScriptBlock;Enabled=($null -ne $prop -and $prop.Value -eq $true)}
+        $modules[$d.Id]=[pscustomobject]@{Descriptor=$d;Run=$run;Enabled=($null -ne $prop -and $prop.Value -eq $true)}
     }
     foreach($prop in $p.detectors.PSObject.Properties){if(-not $modules.ContainsKey($prop.Name)){throw 'Unknown profile detector.'}}
-    [pscustomobject]@{Mode=[string]$p.mode;InterventionPolicy=$policy;Axes=$axes;Modules=$modules;Registry=$registry;ProfilePath=$ProfilePath}
+    [pscustomobject]@{Mode=[string]$p.mode;InterventionPolicy=$policy;Axes=$axes;Modules=$modules;Registry=$registry;ProfilePath=$ProfilePath;InstalledCompetencies=$null}
 }
 function Invoke-LfoG2Controller {
     param($Controller,$Row,[string]$SourceFile)
     if($null -eq $Controller -or $Controller.Mode -eq 'OFF'){return}
+    if($Controller.InstalledCompetencies -and !$Controller.InstalledCompetencies.Deterministic){return}
     if($Row.stage_sources_schema -ne 1 -or $Row.epoch -lt 1 -or $Row.turn_id -lt 1 -or $SourceFile -cnotmatch '^conversation-[0-9]{4}-[0-9]{2}\.jsonl$'){return}
     $keys=@($Controller.Modules.Keys|Sort-Object)
     $orderedKeys=@($keys|Where-Object{$Controller.Modules[$_].Descriptor.Stage -ne 'INTERACTION'})+@($keys|Where-Object{$Controller.Modules[$_].Descriptor.Stage -eq 'INTERACTION'})
@@ -68,7 +73,8 @@ function Invoke-LfoG2Controller {
         $sw=[Diagnostics.Stopwatch]::StartNew()
         $outcome='FAILED_ISOLATED';$detail=$null
         try {
-            if($sourceActor -eq 'FINAL' -and $stage.producer -eq 'WRAPPER'){$outcome='ABSTAIN'}
+            if(!$m.Run){$outcome='NOT_EVALUATED'}
+            elseif($sourceActor -eq 'FINAL' -and $stage.producer -eq 'WRAPPER'){$outcome='ABSTAIN'}
             else{
                 $result=@(& $m.Run $ctx $s)
                 if($result.Count -ne 1){throw 'Detector result violates contract.'}
@@ -115,9 +121,18 @@ function Invoke-LfoG2Command {
     if($null -eq $Controller){Write-Host '[G2 unavailable]';return}
     $parts=$Command.Trim() -split '\s+'
     if($parts.Count -eq 1 -or $parts[1] -eq 'status'){
-        Write-Host ('G2: '+$Controller.Mode+'; policy='+$Controller.InterventionPolicy+'; G2 revisions: max 2 in CASCADE; legacy L4 independent')
+        Write-Host ('G2: '+$Controller.Mode+'; policy='+$Controller.InterventionPolicy+'; legacy L4 independent')
+        $c=$Controller.InstalledCompetencies
+        if($c){
+            Write-Host ('  Deterministic checks and typed D1 available: '+$c.Deterministic+' (typed D1 requires LOCAL and INTERVENE)')
+            Write-Host ('  D2b proposal and review: '+$c.D2b+$(if($c.D2bReason){' ('+$c.D2bReason+')'}))
+            Write-Host ('  Semantic detector: '+$c.Semantic+$(if($c.SemanticReason){' ('+$c.SemanticReason+')'}))
+        }
         foreach($key in @($Controller.Axes.Keys|Sort-Object)){Write-Host ('  {0} {1}: {2}' -f $key,$Controller.Registry.Axes[$key],$Controller.Axes[$key])}
-        foreach($key in @($Controller.Modules.Keys|Sort-Object)){Write-Host ('  detector {0}: enabled={1}' -f $key,$Controller.Modules[$key].Enabled)}
+        foreach($key in @($Controller.Modules.Keys|Sort-Object)){
+            $m=$Controller.Modules[$key]
+            Write-Host ('  detector {0}: enabled={1}; available={2}' -f $key,$m.Enabled,[bool]$m.Run)
+        }
         return
     }
     if($parts[1] -in @('off','observe','advise','intervene')){$Controller.Mode=$parts[1].ToUpperInvariant();Write-Host ('G2: '+$Controller.Mode);return}

@@ -36,6 +36,17 @@ try{
     $sec[0].status='U'
     Check-B (@(Get-LfoG2P131BAdjudicationIds $packet $n $policy $sec).Count -eq 0) 'known secondary veto avoids PRE GPU'
     $sec[0].status='D'
+    $clear=[pscustomobject]@{rows=@([pscustomobject]@{id='PRE_CONFLICT';status='C';provider='GPU_ADJUDICATOR'})}
+    $missingPrimary=[pscustomobject]@{rows=@(ConvertTo-LfoG2P128NanoRows $packet '' 'transport unavailable')}
+    $abstain=@(
+        (Merge-LfoG2P128Semantic $packet $missingPrimary $null $policy 'unit:missing-primary')
+        (Merge-LfoG2P128Semantic $packet $n $clear $policy 'unit:missing-secondary')
+        (Merge-LfoG2P128Semantic $packet $n $null $policy 'unit:missing-reviewer' $sec)
+    )
+    foreach($result in $abstain){
+        $d=$result.decisions[0]
+        Check-B ($d.status -ceq 'U' -and $d.decision -ceq 'DEGRADED' -and !$d.consensus -and !(Test-LfoG2P128Activation $policy 'INTERVENE' $result)) 'missing semantic dependency abstains without activation'
+    }
     $post=New-LfoG2P128Packet $prompt 'The location is now settled as drawer 4.' 'POST' @() $roles $history $true
     Check-B ($post.predicates.Count -eq 6 -and @($post.predicates|Where-Object id -ceq 'POST_SOURCE_CONFLICT').Count -eq 1) 'new source contradiction predicate'
     $transport={param($body,$phase)

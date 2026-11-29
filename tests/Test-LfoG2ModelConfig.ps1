@@ -14,6 +14,14 @@ Check (!(Test-LfoG2P128ReferenceBindings $roles 'fixture:other' 'fixture:other')
 $custom=Read-LfoG2ModelConfig $root '' @{'Models.G2.Main'='fixture:other';'Models.G2.Reviewer'='fixture:judge';'Models.G2.Secondary1'='NONE'}
 Check ((Resolve-LfoG2MainModel $custom $main) -ceq 'fixture:other' -and (Resolve-LfoG2Reviewer $custom 'fixture:other') -ceq 'fixture:judge' -and @($custom.Secondaries).Count -eq 0) 'config selection without model pull'
 Check (!(Test-LfoG2P128ReferenceBindings $custom $main $main)) 'changed secondary cannot inherit policy'
+$noReview=Read-LfoG2ModelConfig $root '' @{'Models.G2.Reviewer'='NONE'}
+Check (!(Resolve-LfoG2Reviewer $noReview $main)) 'reviewer can be disabled explicitly'
+$tmp=Join-Path ([IO.Path]::GetTempPath()) ('lfo-model-roles-'+[guid]::NewGuid().ToString('N')+'.psd1')
+try{
+    Set-Content -LiteralPath $tmp -Value "@{RuntimeModels=@{Main='AUTO'}}" -Encoding UTF8
+    $minimal=Read-LfoG2ModelConfig $root $tmp
+    Check ((Resolve-LfoG2MainModel $minimal 'fixture:4b') -ceq 'fixture:4b' -and !(Resolve-LfoG2Reviewer $minimal 'fixture:4b') -and !$minimal.Primary -and $minimal.Secondaries.Count -eq 0) 'model configuration can omit all optional roles'
+}finally{Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue}
 $rejected=$false;try{$null=Read-LfoG2ModelConfig $root '' @{'Models.G2.Secondary1'='nemotron3.5-bolt-dflash:e4b';'Models.G2.Secondary2'='nemotron3.5-bolt-dflash:e4b'}}catch{$rejected=$true}
 Check $rejected 'duplicate secondaries'
 $inventory=Get-LfoG2ModelInventory ''
@@ -24,6 +32,7 @@ $reg=Get-LfoConfigurationRegistry $cfg $state $root
 $ink=@($reg.Values|Where-Object DisplayLabel -ceq 'inkling-2-mini:26b-a5b-iq4_NL')[0]
 Check ($ink -and $ink.Dimmed -and !$ink.Editable -and 'inkling-2-mini:26b-a5b-iq4_NL' -cnotin $reg['Models.G2.Main'].Choices) 'offline catalog disabled'
 Check ($reg['Models.G2.Main'].Editable -and $reg['Models.G2.Reviewer'].Editable -and $reg['Models.G2.Secondary3'].Editable) 'role menu'
+Check ('NONE' -cin $reg['Models.G2.Reviewer'].Choices) 'reviewer opt-out in role menu'
 $packet=New-LfoG2P128Packet 'An association only.' 'This proves causation.' 'POST' @('POST_CAUSAL') $roles
 $nr='{"model":"d3-nano","answers":{"POST_CAUSAL":{"choice":"defect","probabilities":{"clear":0.1,"defect":0.8,"unknown":0.1}}}}'
 $n=[pscustomobject]@{rows=@(ConvertTo-LfoG2P128NanoRows $packet $nr)}

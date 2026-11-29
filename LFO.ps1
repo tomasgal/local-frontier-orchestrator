@@ -1423,6 +1423,7 @@ try {
     if ($Resume) { throw '-Resume is valid only with -Experiment.' }
 
     . (Join-Path ([string]$state.AppRoot) 'src/LfoConfiguration.ps1')
+    . (Join-Path ([string]$state.AppRoot) 'src/LfoG2InstalledRuntime.ps1')
     $baseConfig=Import-PowerShellDataFile -LiteralPath ([string]$state.LFO.ConfigPath)
     $userRegistry=Get-LfoConfigurationRegistry $baseConfig $state ([string]$state.AppRoot)
     $userSettings=Read-LfoConfiguration $userRegistry (Get-LfoConfigurationPath $resolvedInstallRoot)
@@ -1460,7 +1461,6 @@ try {
         }
         Assert-LfoOllamaModelAvailable -BaseUri $ollamaUri -Model ([string]$modelSpec.Model)
         $reviewer=Resolve-LfoG2Reviewer $roles ([string]$modelSpec.Model)
-        if($reviewer -cne $modelSpec.Model){Assert-LfoOllamaModelAvailable -BaseUri $ollamaUri -Model $reviewer}
         $runtimePriorityRows = @(Set-LfoConfiguredOllamaPriority -State $state -Priority $runtimePriority)
         if ($runtimePriorityRows.Count -gt 0) {
             foreach ($row in $runtimePriorityRows) {
@@ -1480,11 +1480,10 @@ try {
 
         # On-demand reference NPU service. Reuse an existing listener; never
         # download models or stop an independently owned FastFlowLM process.
-        if($state.LFO.RuntimeContract -ceq 'v9.7.0' -and $state.LFO.G2RuntimeEnabled -eq $true -and (Test-LfoG2P128ReferenceBindings $roles ([string]$modelSpec.Model) $reviewer)){
-            $flmProbe={
-                $c=New-Object Net.Sockets.TcpClient
-                try{$a=$c.ConnectAsync('127.0.0.1',52625);return ($a.Wait(300) -and $c.Connected)}catch{return $false}finally{$c.Dispose()}
-            }
+        if((Test-LfoG2UmaProfile $state $resolvedDevice) -and
+           (Test-LfoG2InstalledAdmission $state $resolvedInstallRoot $state.AppRoot $state.LFO.MemoryDirectory $config $env:LFO_RUNTIME_BATCH) -and
+           (Test-LfoG2ReleaseReference $roles ([string]$modelSpec.Model) $reviewer (Get-LfoG2ModelInventory $ollamaUri) $modelSpec.Context)){
+            $flmProbe={Test-LfoG2DetectorListener $roles.Primary.Endpoint}
             if(!(& $flmProbe)){
                 $flm=Get-Command flm -CommandType Application -ErrorAction SilentlyContinue|Select-Object -First 1
                 if($flm){

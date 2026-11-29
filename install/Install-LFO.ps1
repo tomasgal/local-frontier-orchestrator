@@ -875,7 +875,7 @@ Step 'Generate installed LFO configuration'
 $baseConfigPath=Join-Path $AppRoot 'config\QwenChat.config.psd1'
 $configText=Get-Content -LiteralPath $baseConfigPath -Raw -Encoding UTF8
 $memoryDir=Join-Path $DataRoot 'memory';New-Item -ItemType Directory -Path $memoryDir -Force|Out-Null
-$defaultModel=if($Profile -eq 'UMA'){$UmaModel}else{$GpuModel}
+$defaultModel=switch($Profile){'CPU'{$CpuModel} 'GPU'{$GpuModel} 'UMA'{$UmaModel}}
 $configText=[regex]::Replace($configText,"(?m)^\s*Model\s*=\s*'[^']*'","    Model = '"+(Quote-PsSingle $defaultModel)+"'",1)
 $configText=[regex]::Replace($configText,"(?m)^\s*BaseUri\s*=\s*'[^']*'","    BaseUri = '"+(Quote-PsSingle $ollamaBase)+"'",1)
 $configText=[regex]::Replace($configText,'(?m)^\s*L0StageSourcesEnabled\s*=\s*\$false','        L0StageSourcesEnabled = $true',1)

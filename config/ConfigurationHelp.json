@@ -21,7 +21,7 @@
   ],
   "Epistemic.Mode": [
     "Controls observation, advisory and opt-in intervention.",
-    "OFF disables G2. OBSERVE logs signals without modifying the answer. ADVISE reports signals without changing inference. INTERVENE enables the selected intervention policy; only grounded runtime E1 contradictions can currently trigger corrective calls. Absence of a signal does not establish correctness."
+    "OFF disables G2. OBSERVE logs signals without modifying the answer. ADVISE displays available signals. In the installed runtime, INTERVENE enables typed arithmetic on LOCAL turns and any admitted reference intervention. CPU/GPU use deterministic checks. Use /epistemic status to see which competencies are available."
   ],
   "Epistemic.Axis.E1": [
     "Integrity: sensitivity to unsupported evidence or operation claims.",
@@ -125,6 +125,6 @@
   ],
   "Epistemic.InterventionPolicy": [
     "Selects the degree of intervention when Mode is INTERVENE.",
-    "MINIMAL: bounded inline correction and visible flags, no extra calls. STANDARD: also adds preventive guidance for explicit E4 requests. CASCADE: STANDARD plus at most two corrective local calls on a concrete E1 contradiction; partial result and human fallback when unresolved. Does not reduce the configured generation budget or change route. Explicit memory requests are excluded from intervention. The default overall mode remains OBSERVE."
+    "The installed G2 runtime uses its typed and reference contracts. This policy applies to the legacy intervention path. MINIMAL provides bounded inline correction and visible flags. STANDARD adds preventive guidance for explicit E4 requests. CASCADE adds at most two corrective local calls on a concrete E1 contradiction. Explicit memory requests are excluded from intervention."
   ]
 }

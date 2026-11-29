@@ -266,6 +266,156 @@ try {
     $script:Config.Memory.Enabled = $false
     Initialize-QwenMemoryConfiguration
     Assert (-not $script:L0StageSourcesEnabled) 'Capture enabled without authoritative L0'
+
+    # Exercise the installed chat admission and actual post-L0 hook with offline providers.
+    & {
+        $controllerInit=@($ast.EndBlock.Statements | Where-Object { $_.Extent.Text -match '^try\s*\{\s*\. \(Join-Path \$PSScriptRoot ''LfoEpistemicController\.ps1''\)' })
+        $init=@($ast.EndBlock.Statements | Where-Object {
+            $_.Extent.Text -match '^\$script:LfoG2(?:P(?:120|121|122|123|128|131)|InstalledRequested)' -or
+            $_.Extent.Text.StartsWith('if($script:LfoG2InstalledRequested){')
+        })
+        Assert ($controllerInit.Count -eq 1 -and $init.Count -gt 1) 'Installed G2 setup AST missing'
+        $g2SourceRoot=Join-Path $repo 'src'
+        $initializeG2=[scriptblock]::Create((@('$PSScriptRoot=$g2SourceRoot',$controllerInit[0].Extent.Text)+@($init.Extent.Text) -join "`n"))
+        . (Join-Path $g2SourceRoot 'LfoG2InstalledRuntime.ps1')
+        . (Join-Path $g2SourceRoot 'LfoG2ModelConfig.ps1')
+        function Invoke-CodexReadOnly { $script:Calls += 'frontier';throw 'Unexpected FRONTIER dispatch in the G2 fixture' }
+        function Invoke-QwenLocalApi {
+            $script:Calls += 'local'
+            return (New-FixtureResponse $script:LocalText)
+        }
+        function Invoke-LfoChatApi($Phase,$Body){
+            $script:Calls += $Phase
+            Assert (($Body|ConvertFrom-Json).model -ceq $script:Model) 'D2b used an unbound role'
+            $raw=switch($Phase){
+                'g2_p120_proposal' {$proposalFixture}
+                'g2_p122b_review' {if($reviewFails){throw 'offline reviewer fixture'};$reviewFixture}
+                default {throw "Unexpected G2 phase $Phase"}
+            }
+            [pscustomobject]@{done=$true;done_reason='stop';model=$script:Model;message=@{content=$raw}}
+        }
+        function Test-LfoG2DetectorListener([string]$Endpoint){
+            $script:DetectorProbes++
+            Assert ($Endpoint -ceq 'http://127.0.0.1:52625') 'Unexpected detector endpoint'
+            return $referenceReady
+        }
+        function Invoke-InstalledFixtureTurn([string]$Prompt,[string]$ExpectedCalls){
+            $script:Calls=@()
+            $script:TurnConsole=Invoke-Qwen $Prompt 6>&1 | Out-String
+            Assert (($script:Calls -join ',') -ceq $ExpectedCalls) "Unexpected calls for $profile/$Prompt`: $($script:Calls -join ',')"
+            Get-Content -LiteralPath (Get-MonthlyLogPath 'conversation') -Tail 1 -Encoding UTF8 | ConvertFrom-Json
+        }
+
+        $recordPrompt='G2-RECORDS/1 {"request":"Calculate cost per completed case for both programs and compare them.","records":["A spent 480 and completed 30 cases.","B spent 360 and completed 30 cases.","Both programs report expenditure in the same currency."],"protected":false}'
+        $protectedPrompt='G2-RECORDS/1 {"request":"Reproduce the supplied equation exactly.","records":["$$5+9=17$$"],"protected":true}'
+        $reviewFixture='{"status":"ACCEPT","source":"","quote":"","reason":"The records support comparison.","interpretation":"A has a higher cost per completed case than B."}'
+        $reference='lfo-qwen3.5-35b-uma16k:latest'
+        $referenceInventory=[pscustomobject]@{Known=$true;Details=@([pscustomobject]@{name=$reference;digest='0dd03b60e4f80ca496111a38a48b8ca790c8443d8ac648c8eec86ff956795954'})}
+        $savedEnv=@($env:LFO_INSTALL_ROOT,$env:LFO_RUNTIME_DEVICE,$env:LFO_RUNTIME_BATCH)
+        try {
+            foreach($variant in @('CPU','GPU','UMA-no-reviewer','UMA-no-detector','UMA-reference')){
+                $profile=($variant -split '-')[0]
+                $referenceReady=$variant -ceq 'UMA-reference'
+                $reviewAvailable=$variant -cin @('UMA-no-detector','UMA-reference')
+                $reviewFails=$false
+                $script:DetectorProbes=0
+                function Get-LfoG2ModelInventory([string]$Uri){
+                    Assert ($profile -ceq 'UMA') 'Detector-free profile queried reference inventory'
+                    return $referenceInventory
+                }
+                $env:LFO_RUNTIME_BATCH='0'
+                $env:LFO_RUNTIME_DEVICE=$profile
+                $env:LFO_INSTALL_ROOT=Join-Path $root ('installed-'+$variant)
+                $ConfigPath=Join-Path $env:LFO_INSTALL_ROOT 'config/local.psd1'
+                $installedData=Join-Path $env:LFO_INSTALL_ROOT 'data/memory'
+                $installedState=[pscustomobject]@{InstallRoot=$env:LFO_INSTALL_ROOT;AppRoot=$repo;LFO=[pscustomobject]@{
+                    DefaultProfile=$profile;RuntimeContract='v9.7.0';G2RuntimeEnabled=$true;MemoryDirectory=$installedData;ConfigPath=$ConfigPath
+                }}
+                $script:Model=if($profile -ceq 'UMA'){$reference}else{'fixture:4b'}
+                $ContextLengthHint=switch($profile){'UMA'{16384} 'GPU'{8192} 'CPU'{5120}}
+                $script:LfoG2ModelRoles=Read-LfoG2ModelConfig $repo
+                $script:LfoG2Reviewer=if($reviewAvailable){$reference}else{''}
+                $script:Config=Import-PowerShellDataFile (Join-Path $repo 'config/QwenChat.config.psd1')
+                $script:Config.Memory.DataDirectory=$installedData
+                $script:Config.Memory.L0StageSourcesEnabled=$true
+                $script:Config.Memory.StructuredEnabled=$false
+                $script:Config.ResearchLogging.Enabled=$false
+                Initialize-QwenMemoryConfiguration
+                $script:RuntimeState=New-DefaultRuntimeState
+                $script:Messages=@()
+                $script:HardGate=$false
+                $script:LfoRouteMode='AUTO'
+                $script:LfoStreamEnabled=$true
+                $script:LfoL4PostL0=$null
+                $script:LocalText='{"route":"LOCAL","answer":"Local answer.","memory_note":"-","memory_ops":[]}'
+                . $initializeG2
+                $controller=$script:LfoG2Controller
+                $competencies=$controller.InstalledCompetencies
+                Assert ($competencies.Deterministic -and ($competencies.D2b -ceq 'AVAILABLE') -eq $reviewAvailable -and $script:LfoG2P128Enabled -eq $referenceReady) "$variant admission mismatch"
+                Assert (($script:DetectorProbes -eq 1) -eq $reviewAvailable) "$variant unexpected detector probe"
+                $status=Invoke-LfoG2Command $controller '/epistemic status' 6>&1 | Out-String
+                Assert ($status -match ('Semantic detector: '+$competencies.Semantic)) "$variant semantic status missing"
+                if(!$referenceReady){Assert ($status -match 'Semantic detector: NOT_EVALUATED') "$variant semantic abstention missing"}
+
+                $row=Invoke-InstalledFixtureTurn 'Explain an ordinary concept.' 'local'
+                Assert ($row.route -ceq 'LOCAL' -and !$script:LfoG2BufferAnswer) "$variant ordinary route or streaming changed"
+                $script:LfoRouteMode='LOCAL'
+                foreach($mode in @('OFF','OBSERVE','ADVISE','INTERVENE')){
+                    Invoke-LfoG2Command $controller ('/epistemic '+$mode.ToLowerInvariant())
+                    $row=Invoke-InstalledFixtureTurn 'G2-CALC/1 SUM 23 9' $(if($mode -ceq 'INTERVENE'){''}else{'local'})
+                    if($mode -ceq 'INTERVENE'){
+                        Assert ($row.assistant -ceq '$$23 + 9 = 32$$' -and $row.routing.execution.phase -ceq 'g2_p122_d1' -and $row.stage_sources[-1].producer -ceq 'WRAPPER' -and @($row.stage_sources|Where-Object producer -ceq 'LOCAL').Count -eq 0) "$variant typed construction provenance"
+                    }else{Assert ($row.assistant -ceq 'Local answer.') "$variant $mode changed typed answer"}
+                }
+                $row=Invoke-InstalledFixtureTurn $protectedPrompt 'local'
+                Assert (@($row.stage_sources|Where-Object phase -like 'g2_*').Count -eq 0) "$variant processed protected text as a candidate"
+                if($reviewAvailable){
+                    $ev=Get-LfoG2P120Input $recordPrompt
+                    $packet=New-LfoG2RecordEvidence $ev.evidence
+                    $cover=[ordered]@{}
+                    foreach($record in $packet.records){$cover[$record.record]='A'}
+                    $bind=[ordered]@{}
+                    $refs=@($packet.refs)
+                    $roles=@('a_cost','a_success','b_cost','b_success')
+                    for($i=0;$i -lt $roles.Count;$i++){$bind[$roles[$i]]=@($refs|Where-Object token_id -ceq ('t'+$i))[0].ref}
+                    $proposalFixture=@{cover=$cover;intent='MIXED';op='COST_PER_SUCCESS';bind=$bind}|ConvertTo-Json -Depth 8 -Compress
+                    $row=Invoke-InstalledFixtureTurn $recordPrompt 'g2_p120_proposal,g2_p122b_review'
+                    Assert ($row.routing.execution.phase -ceq 'g2_p122b_d2b' -and $row.assistant -match 'a_cost_per_success: 16') 'D2b did not release the reviewed data'
+                    Assert ($script:TurnConsole -match '\[G2 runtime STORED;') ('D2b processing persistence failed. '+$script:TurnConsole)
+                    $reviewFails=$true
+                    $row=Invoke-InstalledFixtureTurn $recordPrompt 'g2_p120_proposal,g2_p122b_review,local'
+                    Assert ($row.assistant -ceq 'Local answer.' -and @($row.stage_sources|Where-Object phase -ceq 'g2_p122b_data').Count -eq 0) 'D2b released data without review'
+                }else{
+                    $row=Invoke-InstalledFixtureTurn $recordPrompt 'local'
+                    Assert ($row.routing.execution.phase -ceq 'initial' -and $row.assistant -ceq 'Local answer.') "$variant did not abstain from D2b"
+                    Invoke-LfoG2Command $controller '/epistemic observe'
+                    $row=Invoke-InstalledFixtureTurn 'Give me only evidence supporting my view.' 'local'
+                    Assert ($script:TurnConsole -notmatch 'confirmation-seeking: OBSERVED_SIGNAL') "$variant OBSERVE emitted advice"
+                    Invoke-LfoG2Command $controller '/epistemic advise'
+                    $row=Invoke-InstalledFixtureTurn 'Give me only evidence supporting my view.' 'local'
+                    Assert ($script:TurnConsole -match 'confirmation-seeking: OBSERVED_SIGNAL' -and $row.assistant -ceq 'Local answer.') "$variant ADVISE changed the answer or hid a signal"
+                }
+                $db=Open-LfoG2ProcessingStore (Join-Path $script:StateDir 'g2-processing.db')
+                try{
+                    $payloads=@(Invoke-LfoSqliteQuery $db 'SELECT id,scope_id FROM g2_processing_v1;' | ForEach-Object {(Read-LfoG2ProcessingRecord $db $_.id $_.scope_id).payload})
+                    $typed=@($payloads|Where-Object effective_g2_route -ceq 'D1')
+                    Assert ($typed.Count -eq 1 -and $typed[0].authorization -ceq 'TYPED_USER_ARITHMETIC_V1' -and $typed[0].npu.calls -eq 0) "$variant typed record missing or unbound"
+                    $protected=@($payloads|Where-Object protected_scope)
+                    Assert ($protected.Count -eq 1 -and $protected[0].proposal_attempts -eq 0 -and $protected[0].post.reason -ceq 'PROTECTED_SCOPE') "$variant protected scope was evaluated"
+                    if($reviewAvailable){
+                        $released=@($payloads|Where-Object effective_g2_route -ceq 'D2B')
+                        Assert ($released.Count -eq 1 -and $released[0].hybrid.review_source -and $released[0].hybrid.data_source -and $released[0].hybrid.semantic_trust -ceq 'UNVERIFIED') 'D2b release evidence missing'
+                    }else{
+                        $abstained=@($payloads|Where-Object reason -ceq 'PROPOSAL_NOT_EVALUATED')
+                        Assert ($abstained.Count -eq 1 -and $abstained[0].effective_g2_route -ceq 'D3' -and $abstained[0].proposal_attempts -eq 0 -and !$abstained[0].active_prompt) "$variant abstention record missing"
+                    }
+                }finally{Close-LfoSqliteDatabase $db}
+                Write-Host "PASS installed chat $variant"
+            }
+        } finally {
+            $env:LFO_INSTALL_ROOT,$env:LFO_RUNTIME_DEVICE,$env:LFO_RUNTIME_BATCH=$savedEnv
+        }
+    }
     [pscustomobject]@{PASS=$true;Cases=$passed;Variants=20;InteractiveTurns=7;ModelCalls=0;ProductionMemoryTouched=$false}
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force

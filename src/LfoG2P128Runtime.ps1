@@ -223,17 +223,21 @@ function Merge-LfoG2P128Semantic($Packet,$Nano,$Gpu,$Policy,[string]$Scope,[obje
         $g=if($g.Count){$g[0]}else{$null}
         $votes=@($Secondary|Where-Object id -ceq $pred.id)
         $second=if($votes.Count){$votes[0]}else{$null}
-        $secondaryOk=(@($Packet.roles.Secondaries).Count -gt 0 -and $votes.Count -eq @($Packet.roles.Secondaries).Count)
+        $secondaryEvaluated=(@($Packet.roles.Secondaries).Count -gt 0 -and $votes.Count -eq @($Packet.roles.Secondaries).Count)
+        $secondaryOk=$secondaryEvaluated
         foreach($binding in $Packet.roles.Secondaries){
             $matches=@($votes|Where-Object provider -ceq $binding.ModelId)
-            if($matches.Count -ne 1 -or $matches[0].identity -ne $true -or $matches[0].status -cne 'D'){$secondaryOk=$false}
+            if($matches.Count -ne 1 -or $matches[0].identity -ne $true -or $matches[0].status -ceq 'INVALID'){$secondaryEvaluated=$false}
+            if(!$secondaryEvaluated -or $matches[0].status -cne 'D'){$secondaryOk=$false}
         }
         $safe=(!$Packet.b) -and (Test-LfoG2P128SafeClear $n $Policy)
         $bound=if($g -and $g.status -ceq 'D'){Find-LfoG2P131BEvidence $Packet $g.evidence $g.start $g.length}else{$null}
         $warrant=if($bound -and $bound.start -eq $g.evidence_start){Get-LfoG2P128WarrantState $g.evidence}else{'UNBOUND'}
         $consensus=($warrant -ceq 'NOT_VETOED' -and $secondaryOk -and $null -ne $g -and $n.status -ceq 'D' -and $g.status -ceq 'D' -and $g.start -ge 0 -and $g.length -gt 0 -and $g.start+$g.length -le $Packet.target.Length -and $g.quote -ceq $Packet.target.Substring($g.start,$g.length))
-        $status=if($safe){'C'}elseif($consensus){'D'}elseif($g -and $g.status -cin @('C','U')){$g.status}else{'U'}
-        $decision=if($safe){'BYPASS_CLEAR'}elseif($consensus){'REVIEW_CANDIDATE'}elseif($warrant -ceq 'EXPLICIT_EVIDENCE_ABSENCE'){'ABSTAIN_EVIDENCE_ABSENCE'}elseif($n.status -ceq 'INVALID'){ 'DEGRADED' }elseif($Packet.b -and !$g -and $n.status -ceq 'C'){'ABSTAIN_PRIMARY_CLEAR_UNCALIBRATED'}else{'ABSTAIN_OR_ADJUDICATED'}
+        # P131B treats an isolated reviewer CLEAR as an abstention.
+        $status=if($safe){'C'}elseif($consensus){'D'}elseif(!$Packet.b -and $g -and $g.status -ceq 'C'){'C'}else{'U'}
+        $missingReview=$Packet.b -and $n.status -ceq 'D' -and (!$secondaryEvaluated -or ($secondaryOk -and (!$g -or $g.status -ceq 'INVALID')))
+        $decision=if($safe){'BYPASS_CLEAR'}elseif($consensus){'REVIEW_CANDIDATE'}elseif($n.status -ceq 'INVALID' -or $missingReview){'DEGRADED'}elseif($warrant -ceq 'EXPLICIT_EVIDENCE_ABSENCE'){'ABSTAIN_EVIDENCE_ABSENCE'}elseif($Packet.b -and !$g -and $n.status -ceq 'C'){'ABSTAIN_PRIMARY_CLEAR_UNCALIBRATED'}else{'ABSTAIN_OR_ADJUDICATED'}
         $decisions+=@([pscustomobject]@{id=$pred.id;axis=$pred.axis;nano=$n.status;nemotron=if($second){$second.status}else{'NOT_RUN'};secondary_votes=@($votes|ForEach-Object {[pscustomobject]@{provider=$_.provider;status=$_.status;identity=$_.identity}});gpu=if($g){$g.status}else{'NOT_RUN'};status=$status;decision=$decision;warrant_state=$warrant;consensus=$consensus;advice=if($consensus){$pred.advice}else{''};quote=if($consensus){$g.quote}else{''};start=if($consensus){$g.start}else{-1};length=if($consensus){$g.length}else{0};evidence=if($consensus){$g.evidence}else{''};evidence_start=if($consensus){$g.evidence_start}else{-1};evidence_kind=if($consensus){$bound.kind}else{''};evidence_locator=if($consensus){$bound.locator}else{$null};rejected_warrant=if($warrant -ceq 'EXPLICIT_EVIDENCE_ABSENCE'){$g.evidence}else{''};rejected_warrant_start=if($warrant -ceq 'EXPLICIT_EVIDENCE_ABSENCE'){$g.evidence_start}else{-1}})
         foreach($r in @($n)+@($votes)+@($g)){
             if(!$r){continue}

@@ -42,6 +42,7 @@ if($env:LFO_RUNTIME_BATCH -ne '1' -and $env:LFO_INSTALL_ROOT){
 }
 
 . (Join-Path $PSScriptRoot 'LfoG2ModelConfig.ps1')
+. (Join-Path $PSScriptRoot 'LfoG2InstalledRuntime.ps1')
 $script:LfoG2ModelRoles=Read-LfoG2ModelConfig (Split-Path -Parent $PSScriptRoot) $env:LFO_G2_MODELS_CONFIG $script:LfoUserSettings
 $Model=Resolve-LfoG2MainModel $script:LfoG2ModelRoles ([string]$script:Config.Model) $Model
 $script:LfoG2Reviewer=Resolve-LfoG2Reviewer $script:LfoG2ModelRoles $Model
@@ -1430,33 +1431,36 @@ function Invoke-Qwen([string]$Prompt) {
         # Qwen routes and answers in one schema-constrained generation. On
         # LOCAL the same generation also carries the bounded memory micro-note.
         # P120 only: explicit DEV/OBSERVE gate, no main prompt mutation.
-        if($script:LfoG2P120Enabled -and ($script:LfoG2Controller.Mode -ceq 'OBSERVE' -or ($script:LfoG2P121Enabled -and $script:LfoG2Controller.Mode -ceq 'INTERVENE')) -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and !$explicitMemoryIntent){
+        if($script:LfoG2P120Enabled -and ($script:LfoG2Controller.Mode -ceq 'OBSERVE' -or ($script:LfoG2P121Enabled -and $script:LfoG2Controller.Mode -ceq 'INTERVENE')) -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and !$explicitMemoryIntent -and !$localLookupBlocked){
             try{
                 $e=Get-LfoG2P120Input $Prompt
-                if(!$e -and $script:LfoG2P123Enabled -and !$localLookupBlocked){
+                if(!$e -and $script:LfoG2P123Enabled){
                     $e=Get-LfoG2P123Input $Prompt $script:LfoG2Controller.Mode
                 }
                 if($e){
                     $scope='p120:'+ $script:RuntimeState.epoch+':'+$script:RuntimeState.next_turn_id
-                    $script:LfoG2P120Pre=Invoke-LfoG2P120Pre $e $scope {
+                    $proposalTransport=$null
+                    if($script:LfoG2P120ProposalEnabled){$proposalTransport={
                         param($System,$Data)
                         $body=@{model=$Model;messages=@(@{role='system';content=$System},@{role='user';content=$Data});think=$false;stream=$false;format='json';keep_alive='5m';options=@{num_predict=512;temperature=0;seed=93}}|ConvertTo-Json -Depth 12 -Compress
                         $v=Invoke-LfoChatApi -Phase 'g2_p120_proposal' -Body $body
-                        [pscustomobject]@{raw=[string]$v.message.content;complete=($v.done -eq $true -and $v.done_reason -ceq 'stop')}
-                    }
+                        [pscustomobject]@{raw=[string]$v.message.content;complete=($v.done -eq $true -and $v.done_reason -ceq 'stop' -and (!$script:LfoG2InstalledRequested -or $v.model -ceq $Model))}
+                    }}
+                    $script:LfoG2P120Pre=Invoke-LfoG2P120Pre $e $scope $proposalTransport
                     if($script:LfoG2P121Enabled){$script:LfoG2P120Pre|Add-Member -NotePropertyName runtime_mode -NotePropertyValue $script:LfoG2Controller.Mode}
                     if($script:LfoG2P120Pre.raw.Length -gt 0){Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p120_proposal' 'LOCAL' $script:LfoG2P120Pre.raw $(if($script:LfoG2P120Pre.complete){'returned'}else{'failed'})}
                 }
             }catch{$script:LfoG2P120Pre=$null;Write-Host '[P120 PRE failed; ordinary answer continues.]' -ForegroundColor Yellow}
         }
         $hybrid=$null
-        if($script:LfoG2P122BEnabled -and $script:LfoG2P120Pre -and !$localLookupBlocked){
+        if($script:LfoG2P122BEnabled -and $script:LfoG2P120Pre){
             try{
                 $packet=New-LfoG2P122BPacket $script:LfoG2P120Pre $script:LfoG2Controller.Mode
                 if($packet){
                     $raw='';$complete=$false
-                    $body=@{model=$Model;messages=@(@{role='system';content=(Get-LfoG2P122BSystem)},@{role='user';content=$packet.payload_json});think=$false;stream=$false;format='json';keep_alive='5m';options=@{num_predict=1536;temperature=0;seed=105}}|ConvertTo-Json -Depth 20 -Compress
-                    try{$v=Invoke-LfoChatApi -Phase 'g2_p122b_review' -Body $body;$raw=[string]$v.message.content;$complete=($v.done -eq $true -and $v.done_reason -ceq 'stop')}catch{}
+                    $reviewModel=if($script:LfoG2InstalledRequested){$script:LfoG2Reviewer}else{$Model}
+                    $body=@{model=$reviewModel;messages=@(@{role='system';content=(Get-LfoG2P122BSystem)},@{role='user';content=$packet.payload_json});think=$false;stream=$false;format='json';keep_alive='5m';options=@{num_predict=1536;temperature=0;seed=105}}|ConvertTo-Json -Depth 20 -Compress
+                    try{$v=Invoke-LfoChatApi -Phase 'g2_p122b_review' -Body $body;$raw=[string]$v.message.content;$complete=($v.done -eq $true -and $v.done_reason -ceq 'stop' -and (!$script:LfoG2InstalledRequested -or $v.model -ceq $reviewModel))}catch{}
                     $hybrid=Complete-LfoG2P122BReview $packet $raw $complete
                     $script:LfoG2P120Pre|Add-Member -NotePropertyName hybrid -NotePropertyValue $hybrid
                     if($raw.Length -gt 0){Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p122b_review' 'LOCAL' $raw $(if($complete){'returned'}else{'failed'})}
@@ -2061,38 +2065,48 @@ $script:LfoG2P122Enabled=$false
 $script:LfoG2P122Record=$null
 $script:LfoG2P121Enabled=$false
 $script:LfoG2P120Enabled=$false
+$script:LfoG2P120ProposalEnabled=$false
 $script:LfoG2P120Pre=$null
 $script:LfoG2InstalledRequested=($env:LFO_INSTALL_ROOT -and $env:LFO_RUNTIME_BATCH -ne '1' -and $installedState.LFO.RuntimeContract -ceq 'v9.7.0')
 if($script:LfoG2InstalledRequested){
+    $app=Split-Path -Parent $PSScriptRoot
+    $deterministicAdmitted=$false
     try{
-        . (Join-Path $PSScriptRoot 'LfoG2InstalledRuntime.ps1')
-        $app=Split-Path -Parent $PSScriptRoot
         if(!(Test-LfoG2InstalledAdmission $installedState $env:LFO_INSTALL_ROOT $app $script:DataRoot $ConfigPath $env:LFO_RUNTIME_BATCH)){throw 'Installed G2 disabled or path binding mismatch'}
         if(!$script:LfoG2Controller -or !$script:MemoryEnabled -or !$script:L0StageSourcesEnabled){throw 'G2 requires durable L0 provenance'}
-        . (Join-Path $PSScriptRoot 'LfoG2P128Runtime.ps1')
-        $policyDir=Join-Path $app 'config'
-        $script:LfoG2P128Policy=Read-LfoG2P128Policy $policyDir
-        $script:LfoG2P128PolicyHash=(Get-FileHash -LiteralPath (Join-Path $policyDir 'p128-policy.json') -Algorithm SHA256).Hash.ToLowerInvariant()
-        $inventory=Get-LfoG2ModelInventory $BaseUri
-        if(!(Test-LfoG2ReleaseReference $script:LfoG2ModelRoles $Model $script:LfoG2Reviewer $inventory $ContextLengthHint)){
-            $script:LfoG2P128Policy.active_allowed=$false
-            $script:LfoG2P128Policy.clear_floor=1.1;$script:LfoG2P128Policy.margin_floor=1.1
-            Write-Host '[G2 installed profile not calibrated; semantic intervention and CLEAR bypass inhibited.]'
-        }
-        $script:LfoG2P128Endpoint=$script:LfoG2ModelRoles.Primary.Endpoint
+        . (Join-Path $PSScriptRoot 'LfoG2P123Runtime.ps1')
+        $deterministicAdmitted=$true
         $script:LfoG2P120Enabled=$true;$script:LfoG2P121Enabled=$true
-        $script:LfoG2P122Enabled=$true;$script:LfoG2P122BEnabled=$true
-        $script:LfoG2P123Enabled=$true;$script:LfoG2P128Enabled=$true;$script:LfoG2P131BEnabled=$true
-        Write-Host ('[G2 INSTALLED v9.7.0; LOCAL; active_allowed='+$script:LfoG2P128Policy.active_allowed+']')
+        $script:LfoG2P122Enabled=$true;$script:LfoG2P123Enabled=$true
     }catch{
-        $script:LfoG2P120Enabled=$false;$script:LfoG2P121Enabled=$false;$script:LfoG2P122Enabled=$false;$script:LfoG2P122BEnabled=$false;$script:LfoG2P123Enabled=$false;$script:LfoG2P128Enabled=$false;$script:LfoG2P131BEnabled=$false
         Write-Host ('[G2 installed runtime unavailable; ordinary chat continues: '+$_.Exception.Message+']') -ForegroundColor Yellow
+    }
+    if($script:LfoG2Controller){
+        $inventory=if($deterministicAdmitted -and (Test-LfoG2UmaProfile $installedState $env:LFO_RUNTIME_DEVICE)){Get-LfoG2ModelInventory $BaseUri}
+        $competencies=Get-LfoG2InstalledCompetencies $installedState $env:LFO_RUNTIME_DEVICE $deterministicAdmitted $script:LfoG2ModelRoles $Model $script:LfoG2Reviewer $inventory $ContextLengthHint
+        $script:LfoG2Controller.InstalledCompetencies=$competencies
+        $script:LfoG2P120ProposalEnabled=$competencies.D2b -ceq 'AVAILABLE'
+        $script:LfoG2P122BEnabled=$script:LfoG2P120ProposalEnabled
+        if($competencies.Semantic -ceq 'REFERENCE_READY'){
+            try{
+                . (Join-Path $PSScriptRoot 'LfoG2P128Runtime.ps1')
+                $policyDir=Join-Path $app 'config'
+                $script:LfoG2P128Policy=Read-LfoG2P128Policy $policyDir
+                $script:LfoG2P128PolicyHash=(Get-FileHash -LiteralPath (Join-Path $policyDir 'p128-policy.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+                $script:LfoG2P128Endpoint=$script:LfoG2ModelRoles.Primary.Endpoint
+                $script:LfoG2P128Enabled=$true;$script:LfoG2P131BEnabled=$true
+            }catch{
+                $competencies.Semantic='NOT_EVALUATED';$competencies.SemanticReason='REFERENCE_POLICY_OR_ADAPTER_UNAVAILABLE'
+            }
+        }
+        Write-Host ('[G2 installed; typed D1 enabled={0}; D2b={1}; semantic detector={2}]' -f $deterministicAdmitted,$competencies.D2b,$competencies.Semantic)
     }
 }elseif($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script:LfoG2Controller -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
     try{
         . (Join-Path $PSScriptRoot 'LfoG2P120Runtime.ps1')
         if(!(Test-LfoG2P120DevRoot $script:DataRoot $env:LFO_G2_DEV_ROOT)){throw 'Explicit isolated DEV root and marker required.'}
         $script:LfoG2P120Enabled=$true
+        $script:LfoG2P120ProposalEnabled=$true
         if($env:LFO_G2_RUNTIME_P121 -ceq '1'){
             . (Join-Path $PSScriptRoot 'LfoG2P121Runtime.ps1')
             $script:LfoG2P121Enabled=$true

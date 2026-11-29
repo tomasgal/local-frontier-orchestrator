@@ -1,7 +1,7 @@
 # Offline UMA contract and PowerShell AST checks; no model inference or service lifecycle.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$paths = @('install/Install-LFO.ps1','LFO.ps1','launch/Start-LFO.ps1','launch/Start-LFO-UMA.ps1','src/QwenChat.ps1','src/QwenMemory.ps1')
+$paths = @('install/Install-LFO.ps1','LFO.ps1','launch/Start-LFO.ps1','launch/Start-LFO-CPU.ps1','launch/Start-LFO-GPU.ps1','launch/Start-LFO-UMA.ps1','src/QwenChat.ps1','src/QwenMemory.ps1')
 $asts = @{}
 foreach ($path in $paths) {
     $full = Join-Path $root ($path -replace '/','\')
@@ -54,6 +54,41 @@ if ((Get-LfoModelSpec $state 'GPU').Context -ne 8192) { throw 'Legacy GPU contex
 $state.LFO.DefaultProfile='CPU'
 if ((Resolve-LfoDevice 'UMA' $state) -ne 'UMA') { throw 'Explicit UMA override failed on legacy host.' }
 Write-Host 'PASS: UMA source syntax, installer guards, model specs and legacy context invariants.' -ForegroundColor Green
+
+. (Join-Path $root 'src/LfoG2InstalledRuntime.ps1')
+$installerAst=$asts['install/Install-LFO.ps1']
+$assignments=@{}
+foreach($name in @('RuntimeContract','CpuModel','GpuModel','defaultModel','state')){
+    $nodes=@($installerAst.FindAll({param($n)
+        $n -is [Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -ceq ('$'+$name)
+    },$true))
+    if($nodes.Count -ne 1){throw "Missing unique bootstrap assignment: $name"}
+    $assignments[$name]=[scriptblock]::Create($nodes[0].Extent.Text)
+}
+# Execute only the data assignments. No installer actions or writes are involved.
+& {
+    $InstallRoot=Join-Path ([IO.Path]::GetTempPath()) 'lfo-bootstrap-fixture'
+    $AppRoot=Join-Path $InstallRoot 'app'
+    $installConfigPath=Join-Path $InstallRoot 'config/QwenChat.install.local.psd1'
+    $memoryDir=Join-Path $InstallRoot 'data/memory'
+    . $assignments.RuntimeContract
+    . $assignments.CpuModel
+    . $assignments.GpuModel
+    foreach($Profile in @('CPU','GPU')){
+        . $assignments.defaultModel
+        . $assignments.state
+        $installed=$state|ConvertTo-Json -Depth 12|ConvertFrom-Json
+        if($installed.LFO.DefaultProfile -cne $Profile -or !$installed.LFO.L0StageSourcesEnabled -or
+           !(Test-LfoG2InstalledAdmission $installed $InstallRoot $AppRoot $memoryDir $installConfigPath '0')){throw "$Profile bootstrap state cannot admit deterministic G2"}
+        $spec=Get-LfoModelSpec $installed $Profile
+        if($spec.Model -cne $defaultModel -or !$spec.Model){throw "$Profile bootstrap default and launcher model differ"}
+        if($asts["launch/Start-LFO-$Profile.ps1"].Extent.Text -cnotmatch ('-Profile '+$Profile+'\b')){throw "$Profile launcher forwards the wrong profile"}
+        $c=Get-LfoG2InstalledCompetencies $installed $Profile $true $null $spec.Model '' $null $spec.Context
+        if(!$c.Deterministic -or $c.SemanticReason -cne 'DETECTOR_FREE_PROFILE' -or $c.D2b -cne 'NOT_EVALUATED'){throw "$Profile bootstrap requires auxiliary models"}
+    }
+}
+if(!$installer.Contains('PARAMETER num_ctx 5120`nPARAMETER num_gpu 0') -or !$installer.Contains('PARAMETER num_ctx 8192`nPARAMETER num_gpu 99')){throw 'CPU/GPU Modelfile placement contract changed'}
+Write-Host 'PASS: CPU/GPU generated state, launchers, model placement settings and detector-free admission.'
 
 foreach($name in @('Get-OllamaLibraryManifestPath','Test-OllamaStoreHasModel','Get-LfoSourceArchiveUrl')){
     $fn=@($asts['install/Install-LFO.ps1'].FindAll({param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $name},$true))

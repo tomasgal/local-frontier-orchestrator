@@ -84,4 +84,10 @@ Check ((Assess (Run $row.user 'Your conclusion is correct.' 'NONE') 'response-st
 $c.Modules['confirmation-seeking'].Enabled=$true
 $row.stage_sources[1].producer='WRAPPER'
 Check ((Assess @(Invoke-LfoG2Controller $c $row 'conversation-2026-11.jsonl') 'response-stance') -eq 'ABSTAIN') 'wrapper excluded'
+$c.Modules['confirmation-seeking'].Run=$null
+$r=Run 'Give me only evidence supporting my view.' 'I checked the web in this turn.' 'NONE'
+Check ((Assess $r 'confirmation-seeking') -ceq 'NOT_EVALUATED' -and (Assess $r 'verification-claim') -ceq 'CONTRADICTED') 'missing detector abstains independently'
+$c.InstalledCompetencies=[pscustomobject]@{Deterministic=$false}
+Invoke-LfoG2Command $c '/epistemic intervene'
+Check (@(Run 'Explain.' 'I checked the web in this turn.' 'NONE').Count -eq 0) 'live mode switch cannot bypass installed admission'
 Write-Host "G2 interaction contract: $checks checks PASS."
