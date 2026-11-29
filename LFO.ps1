@@ -24,7 +24,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if (-not $InternalBatchChild -and -not $Configure -and -not $Experiment -and -not $Resume) { Write-Host 'Starting LFO . . .' -ForegroundColor Cyan }
+if (-not $InternalBatchChild -and -not $Configure -and -not $Experiment -and -not $Resume) { Write-Host 'Starting LFO . . .' -ForegroundColor Yellow }
 chcp 65001 > $null
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [Console]::InputEncoding = $utf8
