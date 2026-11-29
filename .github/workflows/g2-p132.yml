@@ -1,0 +1,32 @@
+name: G2 P132 technical acceptance contracts
+on:
+  push:
+    branches:
+      - v9.7-g2-hybrid-p58
+    paths:
+      - 'research/g2/Invoke-G2P132.ps1'
+      - '.github/workflows/g2-p132.yml'
+  workflow_dispatch:
+jobs:
+  unit:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse P132
+        shell: powershell
+        run: |
+          $tokens=$null;$errors=$null
+          $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'research/g2/Invoke-G2P132.ps1').Path,[ref]$tokens,[ref]$errors)
+          if($errors.Count){$errors|Format-List|Out-Host;throw 'P132 syntax'}
+      - name: P132 generated configurations, scopes and passive diagnostics
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P132.ps1 -Mode Unit
+      - name: Existing regression contracts
+        shell: powershell
+        run: |
+          & .\tests\Test-LfoConfiguration.ps1
+          & .\research\g2\Invoke-G2P131B.ps1 -Mode Unit
+          foreach($id in @('P120','P121','P122A','P122B','P123','P128')){
+            & ".\research\g2\Invoke-G2$id.ps1" -Mode Unit
+          }
