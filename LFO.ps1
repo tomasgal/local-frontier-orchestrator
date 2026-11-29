@@ -1430,6 +1430,8 @@ try {
     $requestedDevice = if ([string]::IsNullOrWhiteSpace($Device)) { Get-LfoConfigurationValue $userRegistry $userSettings 'Runtime.Device' } else { $Device }
     $resolvedDevice = Resolve-LfoDevice $requestedDevice $state 6144
     $modelSpec = Get-LfoModelSpec $state $resolvedDevice
+    $roles=Read-LfoG2ModelConfig ([string]$state.AppRoot) '' $userSettings
+    $modelSpec.Model=Resolve-LfoG2MainModel $roles ([string]$modelSpec.Model) $Model
     $env:LFO_RUNTIME_DEVICE = $resolvedDevice
     $env:LFO_RUNTIME_BATCH = '0'
     $config = [string]$state.LFO.ConfigPath
@@ -1456,6 +1458,8 @@ try {
             $ownedOllama = Start-LfoOwnedOllama -State $state -BaseUri $ollamaUri -Priority $runtimePriority -LogDirectory $logs
         }
         Assert-LfoOllamaModelAvailable -BaseUri $ollamaUri -Model ([string]$modelSpec.Model)
+        $reviewer=Resolve-LfoG2Reviewer $roles ([string]$modelSpec.Model)
+        if($reviewer -cne $modelSpec.Model){Assert-LfoOllamaModelAvailable -BaseUri $ollamaUri -Model $reviewer}
         $runtimePriorityRows = @(Set-LfoConfiguredOllamaPriority -State $state -Priority $runtimePriority)
         if ($runtimePriorityRows.Count -gt 0) {
             foreach ($row in $runtimePriorityRows) {

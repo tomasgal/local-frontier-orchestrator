@@ -11,6 +11,7 @@ function Get-LfoConfigurationHint($Entry,[bool]$Session,[int]$Focus=1){
     $action=if(-not $Entry.Editable){'Read-only; cannot be changed here.'}elseif($Focus -eq 0){'Tab or Right: select the parameter panel.'}else{
         switch($Entry.Kind){
             'enum' {'Left/Right or Enter: cycle '+($Entry.Choices -join ' / ')}
+            'model' {'Left/Right or Enter: cycle available models. Unavailable catalog rows are read-only.'}
             'bool' {'Space, Left/Right or Enter: toggle ON/OFF.'}
             'int' {'Enter: type a whole number; blank cancels.'}
             'number' {'Enter: type a decimal number (use a decimal point).'}
@@ -46,7 +47,7 @@ function Show-LfoConfigurationTui {
         if(-not $entry.Editable){return 'Managed setting; read-only.'}
         $old=Get-LfoConfigurationValue $Registry $work $entry.Id
         if($entry.Kind -eq 'bool'){$work[$entry.Id]=-not $old;return 'Changed (not saved).'}
-        if($entry.Kind -eq 'enum'){
+        if($entry.Kind -in @('enum','model')){
             $i=[array]::IndexOf($entry.Choices,$old)
             $work[$entry.Id]=$entry.Choices[($i+$direction+$entry.Choices.Count)%$entry.Choices.Count]
             return 'Changed (not saved).'
@@ -55,7 +56,7 @@ function Show-LfoConfigurationTui {
     }
     function EditValue($entry){
         if(-not $entry.Editable){return 'Managed setting; read-only.'}
-        if($entry.Kind -in @('enum','bool')){return (UpdateValue $entry 1)}
+        if($entry.Kind -in @('enum','model','bool')){return (UpdateValue $entry 1)}
         $old=Get-LfoConfigurationValue $Registry $work $entry.Id
         $inputValue=Read-Host ('New value (current '+$old+'; blank cancels)')
         if($inputValue -eq ''){return 'Cancelled.'}
@@ -164,7 +165,7 @@ function Show-LfoConfigurationTui {
                         $key=$item.DisplayLabel
                         $suffix=if($item.Editable){' ['+$item.Apply+']'}else{' [RO]'}
                         $rowText=Fit ($key+' = '+$v+$suffix) $right
-                        $rc=if($focus -eq 1 -and $index -eq $ri){$cyan}else{$blue}
+                        $rc=if($item.Dimmed){if($focus -eq 1 -and $index -eq $ri){$esc+'[90;46m'}else{$esc+'[90;44m'}}elseif($focus -eq 1 -and $index -eq $ri){$cyan}else{$blue}
                         [void]$sb.Append($rc+$rowText+$blue)
                     }else{[void]$sb.Append(' '*$right)}
                     [void]$sb.Append($esc+'[K')
@@ -218,7 +219,7 @@ function Show-LfoConfigurationTui {
     while($true){
         Write-Host ('LFO-CONFIG | '+$sections[$si]+' | '+$status)
         $items=@($Registry.Values|Where-Object Section -eq $sections[$si])
-        for($i=0;$i -lt $items.Count;$i++){Write-Host ('{0,2} {1} = {2} [{3}]' -f ($i+1),$items[$i].DisplayLabel,(Label (Get-LfoConfigurationValue $Registry $work $items[$i].Id)),$items[$i].Apply)}
+        for($i=0;$i -lt $items.Count;$i++){Write-Host ('{0,2} {1} = {2} [{3}]' -f ($i+1),$items[$i].DisplayLabel,(Label (Get-LfoConfigurationValue $Registry $work $items[$i].Id)),$items[$i].Apply) -ForegroundColor $(if($items[$i].Dimmed){'DarkGray'}else{'Gray'})}
         Write-Host 'n/p section | number edit | h<number> help | s save | f profiles | v validate | q exit | x cancel'
         $choice=Read-Host 'Select'
         if($null -eq $choice -or $choice -eq 'x'){return $null}

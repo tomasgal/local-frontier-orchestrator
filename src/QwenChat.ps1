@@ -41,9 +41,10 @@ if($env:LFO_RUNTIME_BATCH -ne '1' -and $env:LFO_INSTALL_ROOT){
     if($script:LfoUserSettings.ContainsKey('Session.Stream') -and $script:LfoUserSettings['Session.Stream'] -ne 'AUTO'){$script:LfoStreamEnabled=$script:LfoUserSettings['Session.Stream'] -eq 'ON'}
 }
 
-if ([string]::IsNullOrWhiteSpace($Model)) {
-    $Model = [string]$script:Config.Model
-}
+. (Join-Path $PSScriptRoot 'LfoG2ModelConfig.ps1')
+$script:LfoG2ModelRoles=Read-LfoG2ModelConfig (Split-Path -Parent $PSScriptRoot) $env:LFO_G2_MODELS_CONFIG $script:LfoUserSettings
+$Model=Resolve-LfoG2MainModel $script:LfoG2ModelRoles ([string]$script:Config.Model) $Model
+$script:LfoG2Reviewer=Resolve-LfoG2Reviewer $script:LfoG2ModelRoles $Model
 if ([string]::IsNullOrWhiteSpace($Model)) {
     throw 'No Ollama model is configured. Set Model in config or pass -Model.'
 }
@@ -1083,7 +1084,7 @@ function Invoke-QwenLocalApi {
         try{
             $sem=$script:LfoG2P128Sem
             $sem.parallel_pre=[ordered]@{gpu_start_ticks=$gs;gpu_end_ticks=$ge;npu_start_ticks=$preBundle.start_ticks;npu_end_ticks=$preBundle.end_ticks;nano_start_ticks=$preBundle.nano_start_ticks;nano_end_ticks=$preBundle.nano_end_ticks;overlap_ms=(Get-LfoG2P128Overlap $preBundle.nano_start_ticks $preBundle.nano_end_ticks $gs $ge);bundle_overlap_ms=(Get-LfoG2P128Overlap $preBundle.start_ticks $preBundle.end_ticks $gs $ge);tick_frequency=[Diagnostics.Stopwatch]::Frequency;strategy='SPECULATIVE_BUFFERED'}
-            $sem.pre=Complete-LfoG2P128Phase $sem.packet $script:LfoG2P128Policy $sem.scope_id $Model {param($b);Invoke-LfoChatApi -Phase 'g2_p128_pre_adjudicate' -Body ($b|ConvertTo-Json -Depth 20 -Compress)} $preBundle
+            $sem.pre=Complete-LfoG2P128Phase $sem.packet $script:LfoG2P128Policy $sem.scope_id $script:LfoG2Reviewer {param($b);Invoke-LfoChatApi -Phase 'g2_p128_pre_adjudicate' -Body ($b|ConvertTo-Json -Depth 20 -Compress)} $preBundle
             Write-Host ('[P128 PRE Nano/GPU overlap: '+[math]::Round($sem.parallel_pre.overlap_ms,1)+' ms]')
         }catch{$script:LfoG2P128Sem=$null;Write-Host ('[P128 PRE adjudication failed: '+$_.Exception.Message+']')}
     }
@@ -1344,7 +1345,7 @@ function Invoke-Qwen([string]$Prompt) {
     if($script:LfoG2P128Enabled -and !$explicitMemoryIntent -and !$localLookupBlocked -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and (Test-LfoG2P128Eligible $Prompt $script:LfoG2Controller.Mode) -and !(Get-LfoG2P123Input $Prompt 'OBSERVE')){
         try{
             $scope='p128:'+ $script:RuntimeState.epoch+':'+$script:RuntimeState.next_turn_id
-            $packet=New-LfoG2P128Packet $Prompt '' 'PRE'
+            $packet=New-LfoG2P128Packet $Prompt '' 'PRE' @() $script:LfoG2ModelRoles
             if($packet){
                 $script:LfoG2P128Sem=[pscustomobject]@{scope_id=$scope;mode=$script:LfoG2Controller.Mode;user_sha256=$packet.target_sha256;policy_sha256=$script:LfoG2P128PolicyHash;packet=$packet;pre=$null;post=$null;pre_eligible=$false;pre_applied=$false;pre_advice_applied=$false;post_applied=$false;parallel_pre=$null;guard=$null;request_body_sha256=$null}
                 # Speculative response must not be streamed before evaluation.
@@ -1714,9 +1715,9 @@ $recentContext
     }
     if($script:LfoG2P128Enabled -and $script:LfoG2P128Sem -and $route -ceq 'LOCAL' -and $finalProducer -ceq 'LOCAL' -and $finalPhase -in @('initial','answer_recovery') -and $finalContent){
         try{
-            $packet=New-LfoG2P128Packet $Prompt ([string]$finalContent) 'POST'
+            $packet=New-LfoG2P128Packet $Prompt ([string]$finalContent) 'POST' @() $script:LfoG2ModelRoles
             if($packet){
-                $ev=Invoke-LfoG2P128Phase $packet $script:LfoG2P128Policy $script:LfoG2P128Sem.scope_id $Model {param($b);Invoke-LfoChatApi -Phase 'g2_p128_post_adjudicate' -Body ($b|ConvertTo-Json -Depth 20 -Compress)} $script:LfoG2P128Endpoint
+                $ev=Invoke-LfoG2P128Phase $packet $script:LfoG2P128Policy $script:LfoG2P128Sem.scope_id $script:LfoG2Reviewer {param($b);Invoke-LfoChatApi -Phase 'g2_p128_post_adjudicate' -Body ($b|ConvertTo-Json -Depth 20 -Compress)} $script:LfoG2P128Endpoint
                 $script:LfoG2P128Sem.post=$ev
                 Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p128_post_candidate' 'LOCAL' ([string]$finalContent)
                 Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p128_post_eval' 'WRAPPER' ($ev|ConvertTo-Json -Depth 40 -Compress)
@@ -1937,7 +1938,12 @@ if($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script
                             . (Join-Path $PSScriptRoot 'LfoG2P128Runtime.ps1')
                             $script:LfoG2P128Policy=Read-LfoG2P128Policy $script:DataRoot
                             $script:LfoG2P128PolicyHash=(Get-FileHash -LiteralPath (Join-Path $script:DataRoot 'p128-policy.json') -Algorithm SHA256).Hash.ToLowerInvariant()
-                            $script:LfoG2P128Endpoint=if($env:LFO_G2_P128_FAULT -ceq '1'){'http://127.0.0.1:1'}else{'http://127.0.0.1:52625'}
+                            if(!(Test-LfoG2P128ReferenceBindings $script:LfoG2ModelRoles $Model $script:LfoG2Reviewer)){
+                                $script:LfoG2P128Policy.active_allowed=$false
+                                $script:LfoG2P128Policy.clear_floor=1.1;$script:LfoG2P128Policy.margin_floor=1.1
+                                Write-Host '[G2 model profile changed; legacy calibration cannot authorize intervention or CLEAR bypass.]'
+                            }
+                            $script:LfoG2P128Endpoint=if($env:LFO_G2_P128_FAULT -ceq '1'){'http://127.0.0.1:1'}else{$script:LfoG2ModelRoles.Primary.Endpoint}
                             $script:LfoG2P128Enabled=$true
                             Write-Host ('[P128 DEV semantic adapter; active_allowed='+$script:LfoG2P128Policy.active_allowed+']')
                         }

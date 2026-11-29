@@ -1,4 +1,5 @@
 # Shared data-only settings; bootstrap state and frozen contracts remain untouched.
+. (Join-Path $PSScriptRoot 'LfoG2ModelConfig.ps1')
 function Get-LfoConfigurationPath([string]$InstallRoot){Join-Path $InstallRoot 'config/user-settings.json'}
 function Get-LfoConfigurationRegistry {
     param([hashtable]$BaseConfig,$InstallState,[string]$RepositoryRoot)
@@ -31,6 +32,28 @@ function Get-LfoConfigurationRegistry {
     foreach($device in @('CPU','GPU','UMA')){
         $name=$device+'Model'
         AddEntry ('Models.'+$device) 'Models' ([string]$InstallState.Ollama.$name) 'string' @() 'Provision' 'Installed alias; selection/pull reserved for model manager.' $false
+    }
+    $roles=Read-LfoG2ModelConfig $RepositoryRoot
+    $inventory=Get-LfoG2ModelInventory ([string]$InstallState.Ollama.BaseUri)
+    $available=@($inventory.Models)
+    AddEntry 'Models.G2.Main' 'Models' $roles.Main 'model' (@('AUTO')+$available) 'Restart' 'AUTO uses the host profile; only listed installed Ollama models can be selected in this menu.'
+    AddEntry 'Models.G2.Reviewer' 'Models' $roles.Reviewer 'model' (@('MAIN')+$available) 'Restart' 'MAIN reuses the main model. Other configured reviewers require fresh calibration before active G2.'
+    AddEntry 'Models.G2.Primary' 'Models' ([string]$roles.Primary.ModelId) 'string' @() 'Managed' 'SystemOne primary binding in G2Hybrid.config.psd1; model readiness is checked by inference.' $false
+    $pool=@($roles.Secondaries|ForEach-Object {$_.ModelId})
+    for($i=0;$i -lt 3;$i++){
+        $v=if($i -lt $pool.Count){[string]$pool[$i]}else{'NONE'}
+        AddEntry ('Models.G2.Secondary'+($i+1)) 'Models' $v 'enum' (@('NONE')+$pool) 'Restart' 'Select a configured secondary binding; runtime identity checks are mandatory.'
+    }
+    $i=0
+    foreach($m in $roles.Catalog){
+        $i++
+        $isOllama=$m.Adapter -ceq 'OLLAMA_CHAT'
+        $ready=$isOllama -and ([string]$m.ModelId -cin $available)
+        $status=if($ready){'INSTALLED'}elseif($isOllama -and $inventory.Known){'NOT INSTALLED'}elseif($isOllama){'INVENTORY UNKNOWN'}else{'NPU - PROBE REQUIRED'}
+        $id='Models.Catalog.'+$i
+        AddEntry $id 'Models' $status 'string' @() 'Catalog' ([string]$m.Note) $false
+        $r[$id].DisplayLabel=[string]$m.ModelId
+        $r[$id]|Add-Member -NotePropertyName Dimmed -NotePropertyValue (!$ready)
     }
     AddEntry 'Services.Ollama' 'Services' ([string]$InstallState.Ollama.BaseUri) 'string' @() 'Provision' 'Bootstrap-managed endpoint.' $false
     AddEntry 'Services.SurrealDB' 'Services' ([string]$InstallState.SurrealDB.BaseUri) 'string' @() 'Provision' 'Bootstrap-managed endpoint.' $false
@@ -77,6 +100,7 @@ function ConvertTo-LfoConfigurationValue($Entry,$Value){
     switch($Entry.Kind){
         'bool' {if($Value -isnot [bool]){throw 'Boolean required.'};return $Value}
         'enum' {if($Value -cnotin $Entry.Choices){throw 'Unknown choice.'};return [string]$Value}
+        'model' {if($Value -isnot [string]){throw 'Model id required'};Assert-LfoG2ModelId $Value;return [string]$Value}
         'int' {
             $n=0
             if(-not [int]::TryParse([string]$Value,[ref]$n) -or $n -lt 0 -or $n -gt 10000000){throw 'Integer 0..10000000 required.'}
@@ -112,6 +136,10 @@ function Assert-LfoConfiguration($Registry,$Values){
     foreach($id in $Values.Keys){
         if(-not $Registry.Contains($id)){throw ('Unknown setting: '+$id)}
         $null=ConvertTo-LfoConfigurationValue $Registry[$id] $Values[$id]
+    }
+    if($Registry.Contains('Models.G2.Secondary1')){
+        $slots=@(@(foreach($i in 1..3){Get-LfoConfigurationValue $Registry $Values ('Models.G2.Secondary'+$i)})|Where-Object {$_ -cne 'NONE'})
+        if(@($slots|Group-Object|Where-Object Count -ne 1).Count){throw 'Duplicate secondary slot'}
     }
     if((Get-LfoConfigurationValue $Registry $Values 'Chat.Memory.StructuredReadEnabled') -and -not (Get-LfoConfigurationValue $Registry $Values 'Chat.Memory.StructuredEnabled')){throw 'Structured read requires structured memory.'}
     if((Get-LfoConfigurationValue $Registry $Values 'Chat.LocalGeneration.LeanReadPolicyEnabled') -and -not (Get-LfoConfigurationValue $Registry $Values 'Chat.LocalGeneration.CompactReadSchemaEnabled')){throw 'Lean read policy requires compact schema.'}
