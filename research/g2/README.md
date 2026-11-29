@@ -9,3 +9,8 @@ One ZIP contains corpus, explicit profiles, offline case-level decisions and cro
 ## Later research
 
 - [NPU detection research P32–P55](NPU_EVALUATION_P32_P55.md): MS-S1 MAX setup, two experimental NPU model candidates, screening results and pending P55. No production enablement.
+
+## G2 programme closure
+
+- [P01–P133 implementation and research report](G2_IMPLEMENTATION_REPORT.md): consolidated findings and technical acceptance, P133 installed migration pending.
+- [P131B](P131B.md), [P132](P132.md), [v9.7.0 candidate notes](../../docs/RELEASE_V9.7.0.md).
