@@ -2591,7 +2591,7 @@ try {
     if($script:Config.ContainsKey('L4')){$l4Settings=$script:Config.L4}
     $l4State=Initialize-LfoL4Recording -LogDirectory $script:LogDir -ProvenanceEnabled $script:L0StageSourcesEnabled -Settings $l4Settings
     $script:LfoL4Loaded=$true
-    Write-Host ('[L4 recording: '+$l4State.Status+'; analysis: /analyze; P2 OFF]')
+    Write-Host ('[L4 recording: '+$l4State.Status+'; analysis: /analyze]')
     if($l4State.Status -ceq 'CONFIGURED'){
         $script:LfoL4PostL0={
             param($Row,$SourceFile)
