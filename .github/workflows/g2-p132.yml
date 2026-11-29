@@ -7,11 +7,16 @@ on:
       - 'research/g2/Invoke-G2P132.ps1'
       - '.github/workflows/g2-p132.yml'
   workflow_dispatch:
+permissions:
+  contents: read
+
 jobs:
   unit:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3, pinned SHA
+        with:
+          persist-credentials: false
       - name: Parse P132
         shell: powershell
         run: |
