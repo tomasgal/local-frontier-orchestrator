@@ -176,10 +176,10 @@ function Get-OrchestratorSystemPrompt {
     return $policy
 }
 
-function Get-LfoP140LocalPolicy($Format) {
+function Get-LfoP140LocalPolicy($Format, [ValidateSet('D','E')][string]$Arm = 'D') {
     if ($null -eq $Format -or ($Format.properties.route.enum -join ',') -cne 'LOCAL' -or
         ($Format.required -join ',') -cnotin @('route,answer','route,answer,memory_note,memory_ops')) {
-        throw 'P140 Arm D requires an enforced LOCAL response schema.'
+        throw "P140 Arm $Arm requires an enforced LOCAL response schema."
     }
     $policy = Expand-RuntimePolicy @'
 You are Qwen, the local assistant. Use the user's language unless they request another. The authoritative runtime date is {{CURRENT_DATE}}. Use it as today's date, overriding model memory.
@@ -188,7 +188,23 @@ Use the final user message as the request. Use prior turns, lossy STATE/PENDING 
 No external lookup occurred this turn. Never claim fresh access or verification. For current-information requests, identify historical data as prior or unverified and say current status is unconfirmed. Historical labels apply only to their turn: NONE=no external operation, REQUESTED=attempted with access unestablished, OBSERVED=access recorded, UNKNOWN=unreliable metadata. Neither access, repetition, unlabeled summaries nor L2 records establish verification. Unknown is not false, and recall failure does not establish absence.
 Answer usefully within available evidence and state relevant limits, including inability to verify live. Do not invent facts to satisfy a premise or unsupported distinctions between word forms. Identify ambiguity, underspecification, fiction, myth or canon dependence explicitly and answer conditionally when useful. Apply these rules silently.
 '@
-    if ($Format.properties.ContainsKey('memory_ops')) {
+    if ($Arm -eq 'E' -and $Format.properties.ContainsKey('memory_ops')) {
+        $policy += [Environment]::NewLine + @'
+Keep the answer concise and cover every requested item. Ask a focused clarification when the evidence does not identify which entity the user means. Acknowledge explicit user corrections with the new value. The memory fields only propose writes for the runtime to validate. Never claim a record was saved, updated or otherwise persisted before confirmed execution. No such confirmation is available in this generation pass.
+
+memory_note:
+- Output one plain-text micro-note, maximum 40 characters, or "-" when nothing durable changed.
+- Derive it primarily from the actual current user turn: only a new durable user fact, correction, decision, constraint, preference, goal, or key entity.
+- Do not copy STATE, PENDING, L0, L2 or earlier turns. Do not infer beliefs or status or summarize the answer.
+- If the user adds no durable state, use a durable assistant outcome newly established this turn only as secondary evidence. Recalling or restating earlier context does not establish a new outcome.
+- For an explicit correction or replacement, prefix the note with `CORR ` and include the target/key and the new value so the replacement is unambiguous. Do not use `CORR` for a first mention or an ordinary new fact.
+'@
+        $l2EvidenceScope = @'
+The L2 evidence is the actual current user turn as interpreted by this Qwen pass. Do not derive operations from STATE, PENDING, L0, L2 or earlier turns unless the current user explicitly re-establishes the fact. Earlier data may help resolve the key of an explicit correction. Propose only the new current value for that same subject and predicate. Do not propose the superseded value.
+'@
+        $policy += [Environment]::NewLine + [Environment]::NewLine +
+            $script:L2StructuredMemoryTemplate.Replace('{{L2_EVIDENCE_SCOPE}}', $l2EvidenceScope.Trim())
+    } elseif ($Format.properties.ContainsKey('memory_ops')) {
         $policy += [Environment]::NewLine + @'
 memory_note: One plain-text durable delta up to 40 characters or "-". Use a new user fact, decision, constraint, preference, goal or key entity from this turn. If the user adds none, a durable assistant outcome newly established this turn may suffice. Never copy historical data, infer beliefs or status, or summarize the answer. For an explicit correction or replacement only, use CORR followed by the target/key and new value.
 memory_ops: Use only durable factual state established or explicitly re-established in the actual current user turn and accepted in this pass. Do not copy old data or infer hidden facts, beliefs, motives, preferences or uncertain claims. Leave goals, preferences and free-form continuity to L1. Return [] without suitable evidence.
@@ -1078,7 +1094,7 @@ function Get-LfoPartialJsonAnswer([string]$Content,[string]$Field='answer',[swit
 }
 
 function New-QwenLocalRequest(
-    [ValidateSet('Default','A','B','C','D')][string]$MemoryPlacement = 'Default',
+    [ValidateSet('Default','A','B','C','D','E')][string]$MemoryPlacement = 'Default',
     [ref]$ContextAudit
 ) {
     $format = Get-QwenLocalOutputFormat

@@ -1071,24 +1071,24 @@ function Get-LfoP140L1Context($Context) {
 
 function Get-QwenConversationMessages {
     param(
-        [ValidateSet('Default','A','B','C','D')][string]$MemoryPlacement = 'Default',
+        [ValidateSet('Default','A','B','C','D','E')][string]$MemoryPlacement = 'Default',
         $Format,
         [ref]$ContextAudit
     )
 
     $query = Get-CurrentUserPrompt
-    if ($MemoryPlacement -eq 'D') {
+    if ($MemoryPlacement -in @('D','E')) {
         $context = $script:LfoTurnContext
         if ($script:LfoTurnRouteMode -ne 'LOCAL' -or $env:LFO_RUNTIME_BATCH -eq '1' -or
             $null -eq $context -or $context.Query -cne $query -or -not $context.RecentMessages.Count -or
             $context.RecentMessages[-1].role -cne 'user' -or $context.RecentMessages[-1].content -cne $query -or
             ($context.L2EvidenceText -and -not (Test-LfoDev5LowerTrustL2EvidenceEligible -PlacementTrial))) {
-            throw 'P140 Arm D requires a matching separated-memory LOCAL turn context.'
+            throw "P140 Arm $MemoryPlacement requires a matching separated-memory LOCAL turn context."
         }
         $l1 = Get-LfoP140L1Context $context
         if ($null -ne $ContextAudit) { $ContextAudit.Value = @($l1.Removed) }
         $newline = [Environment]::NewLine
-        $system = Get-LfoP140LocalPolicy $Format
+        $system = Get-LfoP140LocalPolicy $Format $MemoryPlacement
         if ($context.RetrievedOldData) {
             $system += $newline + $newline + 'RELEVANT OLD DATA:' + $newline + $context.RetrievedOldData
         }

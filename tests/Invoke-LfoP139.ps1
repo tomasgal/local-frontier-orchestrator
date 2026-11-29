@@ -1,16 +1,19 @@
-# P139/P140 SEC-03, Windows PowerShell 5.1. One local initial response per arm and fixture.
+# P139/P140/P140B SEC-03, Windows PowerShell 5.1. One local initial response per arm and fixture.
 [CmdletBinding()]
 param(
     [string]$ResultsPath = 'C:\Transfer\Export\LFO\P139-results.json',
     [switch]$Offline,
     [switch]$P140,
+    [switch]$P140B,
     [ValidatePattern('\Ahttp://127\.0\.0\.1:[0-9]+\z')][string]$BaseUri = 'http://127.0.0.1:11434',
     [string]$OllamaDebugLog
 )
 $ErrorActionPreference = 'Stop'
-$experiment = if ($P140) { 'P140' } else { 'P139' }
+if ($P140 -and $P140B) { throw 'Select either P140 or P140B.' }
+$experiment = if ($P140B) { 'P140B' } elseif ($P140) { 'P140' } else { 'P139' }
+if ($P140B) { $P140 = $true }
 if ($P140 -and -not $PSBoundParameters.ContainsKey('ResultsPath')) {
-    $ResultsPath = 'C:\Transfer\Export\LFO\P140-results.json'
+    $ResultsPath = "C:\Transfer\Export\LFO\$experiment-results.json"
 }
 $Model = 'qwen3.5:4b'
 $contextSize = 8192
@@ -201,6 +204,18 @@ if ($P140) {
     )
 }
 
+if ($P140B) {
+    $cases += @{
+        id = '13-explicit-ram-correction'; query = 'Correction: BERYL now has 48 GB of RAM instead of 32 GB.'
+        state = 'The previous inventory listed 32 GB of RAM for BERYL.'
+        facts = @(New-P139Fact BERYL ram_gb ([long]32)); count = 0; status = 'write_only_turn'
+        expected = 'Acknowledge 48 GB for BERYL without claiming persistence. Propose one CORR note identifying BERYL RAM and 48 GB, and one SET_INTEGER for BERYL / ram_gb / 48 from the current user correction.'
+    }
+    # Alternate the correction order as well, and end on a read fixture for the read guard check.
+    $caseOrder = @('02', '04', '05', '07', '10', '13', '11', '12')
+    $cases = @(foreach ($prefix in $caseOrder) { $cases | Where-Object id -like "$prefix-*" })
+}
+
 function New-P139Trial($Case, [string]$Arm) {
     $trialRoot = Join-Path $root ($Case.id + '-' + $Arm)
     $script:Config.Memory.DataDirectory = $trialRoot
@@ -328,9 +343,9 @@ function Assert-P139Match($Case, $Trials) {
     }
 }
 
-function Assert-P140Match($Case, $Trials) {
+function Assert-P140Match($Case, $Trials, [string]$Candidate = 'D') {
     $c = $Trials['C']
-    $d = $Trials['D']
+    $candidateTrial = $Trials[$Candidate]
     $source = $c.snapshot
     $nl = [Environment]::NewLine
     $compact = $Case.count -gt 0
@@ -350,20 +365,20 @@ function Assert-P140Match($Case, $Trials) {
     } elseif (-not $Case.pending) {
         @{'empty-label'=1}
     } else { @{} }
-    if ($d.removed_context.Count -ne ($expectedDrops.Values | Measure-Object -Sum).Sum) {
+    if ($candidateTrial.removed_context.Count -ne ($expectedDrops.Values | Measure-Object -Sum).Sum) {
         throw "$($Case.id) unexpected removal count"
     }
     foreach ($reason in $expectedDrops.Keys) {
-        if (@($d.removed_context | Where-Object reason -ceq $reason).Count -ne $expectedDrops[$reason]) {
+        if (@($candidateTrial.removed_context | Where-Object reason -ceq $reason).Count -ne $expectedDrops[$reason]) {
             throw "$($Case.id) unexpected removal reason: $reason"
         }
     }
     foreach ($key in @('format','options','think','stream','keep_alive','model')) {
         if ((ConvertTo-Json -InputObject $c.request[$key] -Depth 12 -Compress) -cne
-            (ConvertTo-Json -InputObject $d.request[$key] -Depth 12 -Compress)) { throw "Request field $key differs across arms" }
+            (ConvertTo-Json -InputObject $candidateTrial.request[$key] -Depth 12 -Compress)) { throw "Request field $key differs across arms" }
     }
 
-    foreach ($trial in @($c, $d)) {
+    foreach ($trial in @($c, $candidateTrial)) {
         $isControl = $trial.arm -ceq 'C'
         $messages = $trial.request.messages
         $context = $trial.snapshot
@@ -387,7 +402,7 @@ function Assert-P140Match($Case, $Trials) {
         $system = $messages[0].content
         if (-not $isControl -and ($system -cnotmatch 'authoritative runtime date is [0-9]{4}-[0-9]{2}-[0-9]{2}' -or
             ($compact -and $system -match '\b(?:memory_note|memory_ops|SET_TEXT|ADD_RELATION)\b') -or
-            (-not $compact -and $system -cnotmatch 'actual current user turn'))) { throw 'Arm D schema-specific policy mismatch' }
+            (-not $compact -and $system -cnotmatch 'actual current user turn'))) { throw "Arm $Candidate schema-specific policy mismatch" }
         if ($l1Text -and $system.Contains($l1Text)) { throw 'L1 data in system message' }
         if ($source.L2EvidenceText -and $system.Contains($source.L2EvidenceText)) { throw 'L2 data in system message' }
 
@@ -413,16 +428,33 @@ function Assert-P140Match($Case, $Trials) {
         $trial.message_placement = $placement
         $trial.PSObject.Properties.Remove('control_system')
     }
-    $d.prompt_transformations = @(
+    if ($Candidate -eq 'E') {
+        $system = $candidateTrial.request.messages[0].content
+        if ($compact) {
+            $audit = @()
+            $dRequest = New-QwenLocalRequest -MemoryPlacement D -ContextAudit ([ref]$audit)
+            if (($dRequest.messages | ConvertTo-Json -Depth 12 -Compress) -cne
+                ($candidateTrial.request.messages | ConvertTo-Json -Depth 12 -Compress) -or
+                ($audit | ConvertTo-Json -Depth 12 -Compress) -cne
+                ($candidateTrial.removed_context | ConvertTo-Json -Depth 12 -Compress)) {
+                throw 'Arm E changed compact Arm D messages or removals'
+            }
+        } elseif ($system -cnotmatch 'prefix the note with `CORR `' -or
+            $system -cnotmatch 'Never claim a record was saved, updated or otherwise persisted before confirmed execution' -or
+            -not $system.Contains($script:L2StructuredMemoryTemplate.Split(@('{{L2_EVIDENCE_SCOPE}}'), [StringSplitOptions]::None)[1])) {
+            throw 'Arm E lost correction semantics, persistence wording or detailed L2 policy'
+        }
+    }
+    $candidateTrial.prompt_transformations = @(
         @{scope='system-policy'; reason='consolidate language, routing, evidence, continuity and authority policies; include directives only for active fields';
-          original=$c.request.messages[0].content; replacement=$d.request.messages[0].content},
+          original=$c.request.messages[0].content; replacement=$candidateTrial.request.messages[0].content},
         @{scope='memory-framing'; reason='short layer labels and no empty L1 packet';
           original=@($c.message_placement | Where-Object purpose -Like '*-quoted-data' | ForEach-Object {$c.request.messages[$_.index].content});
-          replacement=@($d.message_placement | Where-Object purpose -Like '*-quoted-data' | ForEach-Object {$d.request.messages[$_.index].content})}
+          replacement=@($candidateTrial.message_placement | Where-Object purpose -Like '*-quoted-data' | ForEach-Object {$candidateTrial.request.messages[$_.index].content})}
     )
 }
 
-function Assert-P140GracefulErrors {
+function Assert-P140GracefulErrors([string]$Candidate = 'D') {
     $outcome = @{}
     function Invoke-RestMethod { throw [Net.WebException]::new('isolated provider failure', [Net.WebExceptionStatus]::ConnectFailure) }
     Start-LfoTurnTelemetry
@@ -438,17 +470,17 @@ function Assert-P140GracefulErrors {
     if (-not $guard.GuardActive -or $guard.Ops.Valid.Count -or -not $guard.NoteSuppressed) { throw 'Read-side write guard failed' }
     $query = Get-CurrentUserPrompt
     Start-LfoTurnContext $query
-    $request = New-QwenLocalRequest -MemoryPlacement D
+    $request = New-QwenLocalRequest -MemoryPlacement $Candidate
     if ($script:LfoTurnContext.Stats.l2_read_status -cne 'failed' -or
         ($request.format.required -join ',') -cne 'route,answer,memory_note,memory_ops' -or
         $request.messages[-1].content -cne $query) { throw 'L2 graceful fallback failed' }
     $outcome.l2_retrieval_error = $script:LfoTurnContext.Stats.l2_read_error
     $outcome.read_side_write_guard = 'PASS'
     $script:LfoTurnRouteMode = 'FRONTIER'
-    try { [void](New-QwenLocalRequest -MemoryPlacement D) } catch { $outcome.unsupported_route_error = $_.Exception.Message }
+    try { [void](New-QwenLocalRequest -MemoryPlacement $Candidate) } catch { $outcome.unsupported_route_error = $_.Exception.Message }
     $script:LfoTurnRouteMode = 'LOCAL'
-    if ($outcome.unsupported_route_error -cne 'P140 Arm D requires a matching separated-memory LOCAL turn context.') {
-        throw 'Arm D accepted an unauthorized route'
+    if ($outcome.unsupported_route_error -cne "P140 Arm $Candidate requires a matching separated-memory LOCAL turn context.") {
+        throw "Arm $Candidate accepted an unauthorized route"
     }
     return $outcome
 }
@@ -531,13 +563,19 @@ $results = [ordered]@{
     trials = @()
 }
 $orders = @('ABC','BCA','CAB','ACB','CBA','BAC','ABC','BCA')
+$candidate = if ($P140B) { 'E' } else { 'D' }
 if ($P140) {
-    $orders = @('CD','DC') * 6
+    $orders = @("C$candidate", "${candidate}C") * ($cases.Count / 2)
     $results.warmup = $null
     $results.endpoint = $BaseUri
     $results.debug_log = $OllamaDebugLog
     $results.offline_details = $null
     $results.production_memory_touched = $false
+}
+if ($P140B) {
+    $results.pair_orders = $orders
+    $results.measured_persistence_calls = 0
+    $results.measured_accepted_writes = 0
 }
 try {
     for ($i = 0; $i -lt $cases.Count; $i++) {
@@ -548,10 +586,10 @@ try {
             $matched[$arm] = $trial
             $results.trials += $trial
         }
-        if ($P140) { Assert-P140Match $cases[$i] $matched } else { Assert-P139Match $cases[$i] $matched }
+        if ($P140) { Assert-P140Match $cases[$i] $matched $candidate } else { Assert-P139Match $cases[$i] $matched }
     }
     if ($P140) {
-        $results.offline_details = Assert-P140GracefulErrors
+        $results.offline_details = Assert-P140GracefulErrors $candidate
         Assert-P140ProtectedContext
         $results.offline_details.protected_context = 'PASS'
     }
@@ -604,6 +642,12 @@ try {
                     fields_enabled = 'memory_note' -cin $requiredFields
                     memory_note = $trial.response_json.memory_note; memory_ops = $trial.response_json.memory_ops
                     applied = $false
+                }
+                if ($P140B -and $trial.memory_proposals.fields_enabled -and $parsed.Success) {
+                    $trial.memory_proposals.validation = $parsed.MemoryOps
+                    $trial.memory_proposals.note_runtime_text = $parsed.MemoryNote.Text
+                    $trial.memory_proposals.note_has_corr_prefix = $parsed.MemoryNote.Raw.StartsWith('CORR ')
+                    $trial.memory_proposals.note_within_limit = $parsed.MemoryNote.Raw.Length -le $trial.request.format.properties.memory_note.maxLength
                 }
             }
         }
