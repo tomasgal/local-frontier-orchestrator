@@ -1,4 +1,6 @@
-# LFO Configuration Manager (v9.7-dev)
+# LFO Configuration Manager
+
+Compatible with LFO v9.7.0 and later. The heading and Services section show the installed runtime. The Epistemic section shows installed G2 capability. CPU and GPU profiles provide admitted deterministic checks and typed D1 arithmetic. D2B and the semantic detector require the corresponding UMA reference capabilities. Use `/epistemic status` in chat for current admission.
 
 Standalone entrypoint: lfo-config.ps1 / lfo-config.cmd in the installed launch directory. LFO.ps1 -Configure delegates to it before services start. In chat /config, /cfg, /e or /model opens the same UI; original /epistemic, /think, /route and /stream switches remain. /e E1 3 or /e 200200 are short session-only sensitivity controls.
 

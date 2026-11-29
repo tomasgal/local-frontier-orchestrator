@@ -9,6 +9,25 @@ function Get-LfoConfigurationRegistry {
     }
     $profile=Get-Content -LiteralPath (Join-Path $RepositoryRoot 'config/EpistemicProfile.json') -Raw -Encoding UTF8|ConvertFrom-Json
     $ep=Import-PowerShellDataFile -LiteralPath (Join-Path $RepositoryRoot 'config/EpistemicRegistry.psd1')
+    $runtimeVersion = [string]$InstallState.LFO.RuntimeContract
+    $hasL1M = $runtimeVersion -cmatch '^v9\.7\.[1-9][0-9]*(?:-|$)' -and
+        (Test-Path -LiteralPath (Join-Path $RepositoryRoot 'src/LfoMetacognitiveRouting.ps1') -PathType Leaf)
+    $g2Enabled = $InstallState.LFO.G2RuntimeEnabled -eq $true
+    if ($runtimeVersion) {
+        AddEntry 'Runtime.Version' 'Services' $runtimeVersion 'string' @() 'Managed' 'Installed runtime. This manager supports LFO v9.7.0 and later.' $false
+        $capability = if (!$g2Enabled) { 'Not admitted by the installation' }
+            elseif ($InstallState.LFO.DefaultProfile -eq 'UMA') { 'Deterministic; NPU/reviewer reference requires runtime checks' }
+            else { 'Deterministic CPU/GPU; D2B and semantic NOT_EVALUATED' }
+        AddEntry 'Runtime.G2Capability' 'Epistemic' $capability 'string' @() 'Managed' 'Profile capability at installation; /epistemic status shows runtime admission.' $false
+    }
+    if ($hasL1M) {
+        $meta = $BaseConfig.Metacognitive
+        AddEntry 'Chat.Metacognitive.PreMode' 'Routing' $(if($meta.PreMode){$meta.PreMode}else{'OBSERVE'}) 'enum' @('OFF','OBSERVE','ACTIVE') 'Restart' 'PRE metacognitive routing.'
+        AddEntry 'Chat.Metacognitive.PostMode' 'Routing' $(if($meta.PostMode){$meta.PostMode}else{'OBSERVE'}) 'enum' @('OFF','OBSERVE','ACTIVE') 'Restart' 'POST metacognitive routing.'
+        AddEntry 'Chat.Metacognitive.ContextPolicy' 'Memory' $(if($meta.ContextPolicy){$meta.ContextPolicy}else{'BASELINE'}) 'enum' @('BASELINE','FULL','COMPACT','VALIDATED','SEPARATED') 'Restart' 'Authority framing for local model requests.'
+        AddEntry 'Chat.Metacognitive.ContextCompression' 'Memory' ([bool]$meta.ContextCompression) 'bool' @() 'Restart' 'Enable selective compression with SEPARATED context.'
+        AddEntry 'Runtime.L1MCalibration' 'Routing' 'Frozen P143C observations' 'string' @() 'Managed' 'Separate Complexity and ExternalNeed dimensions; no numerical escalation threshold.' $false
+    }
     AddEntry 'Epistemic.Mode' 'Epistemic' $profile.mode 'enum' @('OFF','OBSERVE','ADVISE','INTERVENE') 'Live' 'Observe, advise or intervene.'
     AddEntry 'Epistemic.InterventionPolicy' 'Epistemic' $profile.interventionPolicy 'enum' @('MINIMAL','STANDARD','CASCADE') 'Live' 'Only active in INTERVENE; maximum two corrective calls.'
     $r['Epistemic.InterventionPolicy'].DisplayLabel='Intervention policy'
@@ -168,7 +187,10 @@ function Set-LfoChatConfiguration($Config,$Values){
         if($id -notlike 'Chat.*'){continue}
         $parts=$id.Split('.')
         if($parts.Count -eq 2){$Config[$parts[1]]=$Values[$id]}
-        elseif($parts.Count -eq 3){$Config[$parts[1]][$parts[2]]=$Values[$id]}
+        elseif($parts.Count -eq 3){
+            if (!$Config.ContainsKey($parts[1])) { $Config[$parts[1]] = @{} }
+            $Config[$parts[1]][$parts[2]]=$Values[$id]
+        }
     }
 }
 function Set-LfoEpistemicConfiguration($Controller,$Values){

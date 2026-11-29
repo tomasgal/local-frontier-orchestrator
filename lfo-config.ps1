@@ -9,10 +9,12 @@ if(-not $InstallRoot){
 if(-not $InstallRoot){throw 'LFO installation not found. Pass -InstallRoot.'}
 $state=Get-Content -LiteralPath (Join-Path $InstallRoot 'config/install-state.json') -Raw -Encoding UTF8|ConvertFrom-Json
 $root=[string]$state.AppRoot
-. (Join-Path $root 'src/LfoConfiguration.ps1')
-. (Join-Path $root 'src/LfoConfigurationTui.ps1')
+$managerRoot=if(Test-Path -LiteralPath (Join-Path $PSScriptRoot 'src/LfoConfiguration.ps1') -PathType Leaf){$PSScriptRoot}else{$root}
+. (Join-Path $managerRoot 'src/LfoConfiguration.ps1')
+. (Join-Path $managerRoot 'src/LfoConfigurationTui.ps1')
 $config=Import-PowerShellDataFile -LiteralPath ([string]$state.LFO.ConfigPath)
 $registry=Get-LfoConfigurationRegistry $config $state $root
 $path=Get-LfoConfigurationPath $InstallRoot
 $settings=Read-LfoConfiguration $registry $path
+Write-Host ('LFO Configuration Manager | Compatible with LFO v9.7.0 and later | Installed '+$state.LFO.RuntimeContract)
 $null=Show-LfoConfigurationTui $registry $settings $path -Section $Section -Ascii:($Ascii -or $env:LFO_CONFIG_ASCII -eq '1')

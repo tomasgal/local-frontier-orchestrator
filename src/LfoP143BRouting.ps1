@@ -131,6 +131,7 @@ function Get-LfoP143BHits($Registry, [string]$Text, [string]$Phase, [string]$Sou
                 $hit.context = 'REFERENCE_ONLY'
             }
         } elseif ($Phase -ceq 'PRE' -and $hit.group -ceq 'private-source' -and
+            !($scope.p144b -and $clause -match '(?i)^\s*(?:reconcile|resolve|zosulad\p{L}*|vyries\p{L}*)\b') -and
             $clause -notmatch '(?i)^\s*(?:(?:could|can|would)\s+you\s+|please\s+|prosim\s+)?(?:read|summari[sz]e|show|open|use|list|find|compare|according to|what|which|spis|zhrn|otvor|precitaj|najdi|ukaz|pouzi|co|aky|ake)\b') {
             $hit.context = 'REFERENCE_ONLY'
         } elseif ($Phase -ceq 'POST' -and $hit.group -ceq 'external-gap' -and
@@ -159,10 +160,12 @@ function Get-LfoP143BPre($Registry, [string]$Prompt, $P143Pre) {
     }
 }
 
-function Get-LfoP143BPost($Registry, $Turn, [string]$Answer, [string]$SourceRef, $P142, [bool]$Usable) {
+function Get-LfoP143BPost($Registry, $Turn, [string]$Answer, [string]$SourceRef, $P142, [bool]$Usable, $Scope) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $pre = $Turn.p143b.pre
-    $hits = @(if ($Usable -and $SourceRef) { Get-LfoP143BHits $Registry $Answer 'POST' $SourceRef })
+    $integrated = $null -ne $Turn.pre_mode
+    $pre = if ($integrated -and $Turn.post_context) { $Turn.post_context } elseif ($integrated) { $Turn.pre } else { $Turn.p143b.pre }
+    $inheritedNeed = if ($integrated) { $pre.external_need } else { $pre.external_need.flag }
+    $hits = @(if ($Usable -and $SourceRef) { Get-LfoP143BHits $Registry $Answer 'POST' $SourceRef $Scope })
     $active = @($hits | Where-Object context -CEQ 'ACTIVE')
     $positive = @($active | Where-Object group -CEQ 'external-gap')
     $negative = @($active | Where-Object group -CIn @('missing-private','clarification','local-conflict'))
@@ -174,7 +177,7 @@ function Get-LfoP143BPost($Registry, $Turn, [string]$Answer, [string]$SourceRef,
     $inherited = @($P142.findings | Where-Object kind -CEQ 'EXTERNAL_EVIDENCE_GAP')
     $corroboration = @()
     $newEvidence = $positive
-    if ($pre.external_need.flag -ceq 'C') {
+    if ($inheritedNeed -ceq 'C') {
         # Target identity is uncertain across stages. Credit one public warrant per turn.
         $corroboration = $positive
         $newEvidence = @()

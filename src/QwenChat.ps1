@@ -9,7 +9,8 @@ param(
     [Nullable[int]]$MemoryRecentContextMaxChars,
     [Nullable[int]]$MemoryRetrievalMaxChars,
     [Nullable[int]]$MemoryRetrievalMaxItems,
-    $P143Session
+    $P143Session,
+    $P144Session
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +23,9 @@ if (-not (Test-Path -LiteralPath $ConfigPath)) {
 }
 
 $script:Config = Import-PowerShellDataFile -LiteralPath $ConfigPath
+$script:LfoP144Session = $P144Session
+$script:LfoIntegratedRouting = !$P143Session -and $env:LFO_RUNTIME_BATCH -ne '1' -and
+    ($script:Config.ContainsKey('Metacognitive') -or [bool]$P144Session)
 $script:LfoRouteMode = 'AUTO'
 $script:LfoTurnRouteMode = 'AUTO'
 $script:LfoStreamEnabled = ($env:LFO_RUNTIME_DEVICE -eq 'UMA' -and $env:LFO_RUNTIME_BATCH -ne '1')
@@ -33,6 +37,10 @@ if($env:LFO_RUNTIME_BATCH -ne '1' -and $env:LFO_INSTALL_ROOT){
     . (Join-Path $PSScriptRoot 'LfoConfiguration.ps1')
     . (Join-Path $PSScriptRoot 'LfoConfigurationTui.ps1')
     $installedState=Get-Content -LiteralPath (Join-Path $env:LFO_INSTALL_ROOT 'config/install-state.json') -Raw -Encoding UTF8|ConvertFrom-Json
+    $script:LfoIntegratedRouting = [string]$installedState.LFO.RuntimeContract -cmatch '^v9\.7\.[1-9][0-9]*(?:-|$)'
+    if($script:LfoIntegratedRouting -and !$script:Config.ContainsKey('Metacognitive')){
+        $script:Config.Metacognitive=@{PreMode='OBSERVE';PostMode='OBSERVE';ContextPolicy='BASELINE'}
+    }
     $script:LfoUserRegistry=Get-LfoConfigurationRegistry $script:Config $installedState (Split-Path -Parent $PSScriptRoot)
     $script:LfoUserSettingsPath=Get-LfoConfigurationPath $env:LFO_INSTALL_ROOT
     $script:LfoUserSettings=Read-LfoConfiguration $script:LfoUserRegistry $script:LfoUserSettingsPath
@@ -82,6 +90,25 @@ if ($P143Session) {
     }
 }
 $script:LfoP143Session = $P143Session
+if ($P144Session) {
+    $endpoint = [uri]$BaseUri
+    if ($P143Session -or $env:LFO_INSTALL_ROOT -or $env:LFO_RUNTIME_BATCH -or
+        $endpoint.Scheme -cne 'http' -or $endpoint.Host -cne '127.0.0.1' -or
+        [IO.Path]::GetFullPath([string]$script:Config.Memory.DataDirectory) -cne $P144Session.root -or
+        !(Test-Path -LiteralPath (Join-Path $P144Session.root 'p144-isolated.marker') -PathType Leaf) -or
+        $script:Config.L4.Enabled) { throw 'P144 needs an isolated memory root, disabled L4 transport and loopback Ollama.' }
+    $installedState = $P144Session.install_state
+}
+if ($script:LfoIntegratedRouting) {
+    foreach ($name in @('LfoP143Routing','LfoP143BRouting','LfoP143CRouting','LfoMetacognitiveRouting')) {
+        . (Join-Path $PSScriptRoot "$name.ps1")
+    }
+    if ($script:Config.Metacognitive.PreMode -cnotin @('OFF','OBSERVE','ACTIVE') -or
+        $script:Config.Metacognitive.PostMode -cnotin @('OFF','OBSERVE','ACTIVE') -or
+        $script:Config.Metacognitive.ContextPolicy -cnotin @('BASELINE','FULL','COMPACT','VALIDATED','SEPARATED')) {
+        throw 'Invalid metacognitive routing or context policy configuration.'
+    }
+}
 
 $PolicyDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'policy'
 
@@ -149,6 +176,7 @@ foreach ($l3ModuleName in @('LfoL3Store.ps1','LfoL3Planner.ps1','LfoL3Runtime.ps
 
 $ThinkEnabled = [bool]$Think
 if(-not $PSBoundParameters.ContainsKey('Think') -and $script:LfoUserSettings.ContainsKey('Session.Think')){$ThinkEnabled=[bool]$script:LfoUserSettings['Session.Think']}
+$script:ThinkEnabled = $ThinkEnabled
 Initialize-QwenMemoryConfiguration `
     $ContextLengthHint `
     $MemoryRecentTurns `
@@ -422,6 +450,7 @@ function Wait-LfoCodexExit($Process,[int]$TimeoutSeconds,[bool]$Progress){
 }
 
 function Invoke-CodexReadOnly([string]$Prompt) {
+    if ($script:LfoP144Session) { throw 'P144 real provider entry blocked.' }
     if ($script:LfoP143Session) {
         $script:LfoP143Session.blocked_provider_entries++
         throw 'P143 provider entry blocked.'
@@ -947,7 +976,29 @@ function Write-LfoStreamPreview([string]$Answer,$ProgressState=$null){
     $script:LfoStreamShownPrefix=$Answer.Substring(0,$boundary)
     return $true
 }
+function Write-LfoIntegratedStreamPreview([string]$Answer, [bool]$Complete, $ProgressState) {
+    $prior = [string]$script:LfoStreamShownPrefix
+    $limit = Get-LfoAnnotationPreviewLimit $Answer
+    $boundary = if ($Complete -and $limit -eq $Answer.Length) { $limit } else {
+        Get-LfoStreamBlockBoundary ($Answer.Substring(0,$limit))
+    }
+    if ($boundary -le $prior.Length -or !$Answer.StartsWith($prior,[StringComparison]::Ordinal)) { return $false }
+    $prefix = $Answer.Substring(0,$boundary)
+    if ($prefix -match '(?i)</?think\b' -or
+        (Remove-LfoMemoryCompletionClaim $prefix $script:LfoStreamExplicitMemoryIntent) -cne $prefix -or
+        (Test-QwenInvalidFinalAnswer $prefix)) { return $false }
+    Close-LfoStreamProgress $ProgressState
+    if (!$prior) { Write-Host '[stream: provisional answer; final JSON validation pending]' -ForegroundColor DarkGray }
+    if ($null -eq $script:LfoFirstVisibleAnswerMs) { $script:LfoFirstVisibleAnswerMs = $script:LfoDeliveryClock.Elapsed.TotalMilliseconds }
+    Write-LfoMarkdown ($prefix.Substring($prior.Length).TrimEnd())
+    Write-Host ''
+    $script:LfoStreamShownPrefix = $prefix
+    return $true
+}
 function Write-LfoFinalAnswer([string]$Answer){
+    if ($script:LfoDeliveryClock -and $null -eq $script:LfoFirstVisibleAnswerMs -and $Answer.Trim()) {
+        $script:LfoFirstVisibleAnswerMs = $script:LfoDeliveryClock.Elapsed.TotalMilliseconds
+    }
     $prior=[string]$script:LfoStreamShownPrefix
     if($prior -and $Answer.StartsWith($prior,[StringComparison]::Ordinal)){
         $tail=$Answer.Substring($prior.Length)
@@ -976,6 +1027,7 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
     try{
     while($null -ne ($line=$Reader.ReadLine())){
         if([string]::IsNullOrWhiteSpace($line)){continue}
+        if ($null -ne $script:LfoP144StreamCapture) { $script:LfoP144StreamCapture.Add($line) }
         $chunk=$line|ConvertFrom-Json -ErrorAction Stop
         if($chunk.error){throw ('Ollama stream error: '+[string]$chunk.error)}
         if($null -eq $firstChunk){$firstChunk=$Clock.Elapsed.TotalSeconds}
@@ -984,7 +1036,9 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
             [void]$thinking.Append([string]$chunk.message.thinking)
         }
         $elapsed=$Clock.Elapsed.TotalSeconds
-        if($elapsed -ge $nextInspect -or $chunk.done -eq $true){
+        $stringBoundary = $Preview -and $script:LfoIntegratedRouting -and !$script:LfoStreamShownPrefix -and
+            ([string]$chunk.message.content).Contains('"')
+        if($elapsed -ge $nextInspect -or $chunk.done -eq $true -or $stringBoundary){
             $nextInspect=$elapsed+0.20
             $raw=$content.ToString()
             $answer=Get-LfoPartialJsonAnswer $raw
@@ -1009,7 +1063,14 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
                 $thinkingOpen=$false
             }
             # Preview is explicitly provisional; routing may follow the answer.
-            if($Preview -and $answer -and (Write-LfoStreamPreview $answer $progressState)){
+            $shown = if ($Preview -and $answer -and $script:LfoIntegratedRouting -and $chunk.done -ne $true) {
+                if ($Phase -ceq 'answer_recovery' -or (Get-LfoPartialJsonAnswer $raw 'route' -RequireComplete) -ceq 'LOCAL') {
+                    Write-LfoIntegratedStreamPreview $answer ([bool](Get-LfoPartialJsonAnswer $raw 'answer' -RequireComplete)) $progressState
+                }
+            } elseif ($Preview -and $answer -and !$script:LfoIntegratedRouting) {
+                Write-LfoStreamPreview $answer $progressState
+            }
+            if ($shown) {
                 if($null -eq $firstVisible){$firstVisible=$Clock.Elapsed.TotalSeconds}
             }
             if($Progress -and $elapsed -ge $nextProgress -and $null -eq $firstVisible -and -not $thinkingOpen -and $chunk.done -ne $true){
@@ -1047,8 +1108,10 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
         try{$output.Write($bytes,0,$bytes.Length)}finally{$output.Dispose()}
         $http=$request.GetResponse()
         $reader=New-Object IO.StreamReader($http.GetResponseStream(),[Text.Encoding]::UTF8)
-        $preview = $script:LfoP143Session.p143c.mode -cne 'ACTIVE'
-        return Read-LfoChatNdjson $reader $Clock $Phase $preview $script:LfoTurnRouteMode $preview ([bool]$script:ThinkEnabled)
+        $preview = if ($script:LfoIntegratedRouting) {
+            $Phase -ceq 'local_generation' -and $script:LfoStreamPreviewEligible
+        } else { $script:LfoP143Session.p143c.mode -cne 'ACTIVE' }
+        return Read-LfoChatNdjson $reader $Clock $Phase $preview $script:LfoTurnRouteMode ($preview -or $script:LfoIntegratedRouting) ([bool]$script:ThinkEnabled)
     }finally{
         if($null -ne $reader){$reader.Dispose()}
         if($null -ne $http){$http.Dispose()}
@@ -1075,16 +1138,42 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body) {
         $p143Call = [ordered]@{phase=$Phase; request_json=$Body; response=$null; success=$false}
         $script:LfoTurnContext.Metacognitive.local_calls.Add($p143Call)
     }
+    $p144Call = $null
+    $stream = $script:LfoStreamEnabled -and $env:LFO_RUNTIME_BATCH -ne '1' -and
+        $Phase -in @('local_generation','frontier_synthesis','answer_recovery') -and
+        -not ($script:LfoG2BufferAnswer -and $Phase -in @('local_generation','answer_recovery'))
+    if ($script:LfoP144Session) {
+        $request = ConvertFrom-Json -InputObject $Body
+        $request.options | Add-Member -NotePropertyName num_ctx -NotePropertyValue $script:LfoP144Session.settings.num_ctx -Force
+        $request.options | Add-Member -NotePropertyName num_gpu -NotePropertyValue $script:LfoP144Session.settings.num_gpu -Force
+        $request.options | Add-Member -NotePropertyName seed -NotePropertyValue $script:LfoP144Session.settings.seed -Force
+        $request.stream = [bool]$stream
+        $Body = ConvertTo-Json -InputObject $request -Depth 20 -Compress
+        $p144Call = [ordered]@{phase=$Phase; request_json=$Body; response=$null; success=$false; error=$null
+            transport=$(if ($script:LfoP144Session.responses) {'DETERMINISTIC_REPLAY'} else {'LIVE_LOCAL'})
+            raw_ndjson=(New-Object 'System.Collections.Generic.List[string]')}
+        $script:LfoP144Session.local_calls.Add($p144Call)
+        $script:LfoP144StreamCapture = $p144Call.raw_ndjson
+    }
     try {
-        if($script:LfoStreamEnabled -and $env:LFO_RUNTIME_BATCH -ne '1' -and $Phase -in @('local_generation','frontier_synthesis','answer_recovery') -and -not ($script:LfoG2BufferAnswer -and $Phase -in @('local_generation','answer_recovery'))){
+        if ($p144Call -and $script:LfoP144Session.responses) {
+            $replay = $script:LfoP144Session.responses.$Phase
+            if (!$replay) { throw "Unexpected replay model call: $Phase" }
+            if ($replay.error) { throw [IO.IOException]::new([string]$replay.error) }
+            $response = $replay
+        } elseif ($stream) {
             $response=Invoke-LfoStreamChatApi $Phase $Body $phaseSw
         }else{
             $response=Invoke-RestMethod -Uri "$BaseUri/api/chat" -Method Post -ContentType 'application/json; charset=utf-8' -Body $Body -TimeoutSec 600
         }
         $success = $true
         return $response
+    } catch {
+        if ($p144Call) { $p144Call.error = $_.Exception.Message }
+        throw
     } finally {
         if ($p143Call) { $p143Call.response = $response; $p143Call.success = $success }
+        if ($p144Call) { $p144Call.response = $response; $p144Call.success = $success; $script:LfoP144StreamCapture = $null }
         $phaseSw.Stop()
         Add-LfoTurnPhase -Phase $Phase -WallSeconds $phaseSw.Elapsed.TotalSeconds `
             -Response $response -Success $success -InputChars $Body.Length
@@ -1140,13 +1229,24 @@ function Get-LfoPartialJsonAnswer([string]$Content,[string]$Field='answer',[swit
 }
 
 function New-QwenLocalRequest(
-    [ValidateSet('Default','A','B','C','D','E')][string]$MemoryPlacement = 'Default',
+    [ValidateSet('Default','A','B','C','D','E','Separated')][string]$MemoryPlacement = 'Default',
     [ref]$ContextAudit
 ) {
     $format = Get-QwenLocalOutputFormat
     if ($script:LfoP143Session.p143b.variant -ceq 'RATIONALE') { Add-LfoP143BRationaleFormat $format }
+    $integratedPlacement = $false
+    if ($script:LfoIntegratedRouting -and $MemoryPlacement -ceq 'Default') {
+        $MemoryPlacement = Get-LfoIntegratedContextPlacement $format
+        $integratedPlacement = $MemoryPlacement -cne 'Default'
+        if ($script:LfoTurnContext) { $script:LfoTurnContext.ContextPlacement = $MemoryPlacement }
+    }
     $messageArgs = @{ MemoryPlacement = $MemoryPlacement; Format = $format }
+    if ($integratedPlacement) { $messageArgs.IntegratedPlacement = $true }
     if ($PSBoundParameters.ContainsKey('ContextAudit')) { $messageArgs.ContextAudit = $ContextAudit }
+    $removedContext = @()
+    if ($MemoryPlacement -ceq 'Separated' -and !$messageArgs.ContainsKey('ContextAudit')) {
+        $messageArgs.ContextAudit = [ref]$removedContext
+    }
     $bodyObj = @{
         model      = $Model
         messages   = @(Get-QwenConversationMessages @messageArgs)
@@ -1163,6 +1263,15 @@ function New-QwenLocalRequest(
         }
     }
 
+    if ($script:LfoIntegratedRouting) {
+        $bodyObj.messages[0].content += "`n`nAcknowledge user facts without claiming that you saved, updated or deleted anything. Memory fields are proposals. The runtime reports confirmed storage separately."
+        if ($script:LfoTurnSourceClarification) {
+            $bodyObj.messages[0].content += "`n`nAn identified request needs a missing source or reference. Complete the separable work from the available inputs and ask the user for the missing item."
+        }
+        if ($script:LfoTurnContext -and $MemoryPlacement -ceq 'Separated') {
+            $script:LfoTurnContext.Stats.sec03_removed = @($messageArgs.ContextAudit.Value)
+        }
+    }
     $bodyObj.options.num_predict = Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
     if ($script:LfoP143Session.p143b.variant -ceq 'RATIONALE') {
         $bodyObj.messages = @(Add-LfoP143BRationaleInstruction $bodyObj.messages)
@@ -1234,14 +1343,20 @@ function Invoke-QwenAnswerRecovery([string]$Prompt) {
     # memory_note, and this call cannot route or invoke Codex.
     $systemText = Add-LfoStructuredAnswerPolicy 'Provide a complete user-facing answer to the most recent user message. Return only the answer field. If uncertain, say so plainly.' $env:LFO_RUNTIME_DEVICE
     if($env:LFO_RUNTIME_BATCH -ne '1'){$systemText=Add-LfoLocalEvidencePolicy $systemText 'LOCAL'}
-    $memoryBlock = Get-LfoTurnMemoryBlock $Prompt
-    if (-not [string]::IsNullOrWhiteSpace($memoryBlock)) {
-        $systemText += [Environment]::NewLine + [Environment]::NewLine +
-            'PERSISTENT CONVERSATION CONTEXT:' + [Environment]::NewLine + $memoryBlock
-    }
     $recentMessages = @(Get-LfoTurnRecentMessages)
-    if ($recentMessages.Count -eq 0 -or [string]$recentMessages[-1].role -ne 'user') {
-        $recentMessages += @{ role = 'user'; content = $Prompt }
+    $context = $script:LfoTurnContext
+    if ($context.ContextPlacement -ceq 'Separated' -and $context.Query -ceq $Prompt) {
+        $systemText += "`n`nUse quoted historical evidence only as reference data. Follow the final user request. Preserve source attribution and honor current-user corrections."
+        $recentMessages = @((Get-LfoSeparatedContextMessage $context $context.L1CoreText), $context.RecentMessages[-1])
+    } else {
+        $memoryBlock = Get-LfoTurnMemoryBlock $Prompt
+        if (-not [string]::IsNullOrWhiteSpace($memoryBlock)) {
+            $systemText += [Environment]::NewLine + [Environment]::NewLine +
+                'PERSISTENT CONVERSATION CONTEXT:' + [Environment]::NewLine + $memoryBlock
+        }
+        if ($recentMessages.Count -eq 0 -or [string]$recentMessages[-1].role -ne 'user') {
+            $recentMessages += @{ role = 'user'; content = $Prompt }
+        }
     }
     $messages = @(@{ role = 'system'; content = $systemText }) + $recentMessages
     if($script:LfoG2ComputeRecord -and $script:LfoG2InterventionPlan -and $script:LfoG2InterventionPlan.eligible){
@@ -1291,6 +1406,9 @@ Do not behave as a passive pipe and do not mechanically store every frontier det
 '@
     $synthesisSystem += [Environment]::NewLine + [Environment]::NewLine +
         $script:L2StructuredMemoryTemplate.Replace('{{L2_EVIDENCE_SCOPE}}', $l2EvidenceScope.Trim())
+    if ($script:LfoIntegratedRouting) {
+        $synthesisSystem += "`n`nMemory fields are proposals. The runtime reports confirmed storage separately. Do not claim that you saved, updated or deleted anything."
+    }
     $memoryBlock = Get-LfoTurnMemoryBlock $OriginalPrompt
     $recentConversation = Get-RecentConversationText -ExcludeLastUser
 
@@ -1422,7 +1540,8 @@ function Resolve-LfoPreRouting([string]$Prompt, [string]$Mode, [string]$SessionM
 }
 
 function Invoke-LfoFrontierHandoff {
-    param([string]$Prompt, [string]$RecentContext, $InitialResponse, $Execution, $RuntimeErrors, $StageSources)
+    param([string]$Prompt, [string]$RecentContext, $InitialResponse, $Execution, $RuntimeErrors, $StageSources,
+        [string[]]$AuthorizedClauses)
 
     if ($script:LfoP143Session) {
         $script:LfoP143Session.blocked_handoff_entries++
@@ -1430,6 +1549,7 @@ function Invoke-LfoFrontierHandoff {
     }
 
     $r = $InitialResponse
+    $replayProvider = $script:LfoP144Session.provider
     $finalProducer = 'WRAPPER'
     $batchError = $null
     $frontierResult = $null
@@ -1442,10 +1562,12 @@ function Invoke-LfoFrontierHandoff {
         Write-Host '[Initial LOCAL-model preview ended; FRONTIER synthesis follows.]' -ForegroundColor DarkCyan
         $script:LfoStreamShownPrefix=''
     }
-    $memoryBlock = Get-LfoTurnMemoryBlock $Prompt
-    $recentConversation = Get-RecentConversationText -ExcludeLastUser
-
-    $codexPrompt = @"
+    if ($AuthorizedClauses.Count) {
+        $codexPrompt = "AUTHORIZED PUBLIC VERIFICATION TASKS:`n" + ($AuthorizedClauses -join "`n")
+    } else {
+        $memoryBlock = Get-LfoTurnMemoryBlock $Prompt
+        $recentConversation = Get-RecentConversationText -ExcludeLastUser
+        $codexPrompt = @"
 PERSISTENT CONVERSATION MEMORY:
 $memoryBlock
 
@@ -1456,12 +1578,13 @@ CURRENT USER REQUEST:
 $Prompt
 "@
 
-    if (-not [string]::IsNullOrWhiteSpace($recentContext)) {
-        $codexPrompt += @"
+        if (-not [string]::IsNullOrWhiteSpace($recentContext)) {
+            $codexPrompt += @"
 
 FOLLOW-UP ANCHOR (previous user turn):
 $recentContext
 "@
+        }
     }
 
     Write-Host ("[ask_codex; {0} characters]" -f $codexPrompt.Length) -ForegroundColor DarkCyan
@@ -1469,8 +1592,15 @@ $recentContext
     $frontierSuccess = $false
     try {
         # A call attempt is not evidence that Codex opened a source.
-        $externalEvidenceStatus='REQUESTED'
-        $frontierResult = Invoke-CodexReadOnly $codexPrompt
+        if ($replayProvider) {
+            $script:LfoP144Session.replay_payload = $codexPrompt
+            if ($replayProvider.error) { throw [IO.IOException]::new([string]$replayProvider.error) }
+            $externalEvidenceStatus='NONE'
+            $frontierResult = "[Deterministic provider replay; no live external verification.]`n" + $replayProvider.response
+        } else {
+            $externalEvidenceStatus='REQUESTED'
+            $frontierResult = Invoke-CodexReadOnly $codexPrompt
+        }
         $frontierSuccess = $true
         Write-Host ("[ask_codex -> Qwen; {0} characters]" -f $frontierResult.Length) -ForegroundColor DarkCyan
     } catch {
@@ -1490,7 +1620,11 @@ $recentContext
         Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'WRAPPER' $finalContent 'failed'
         $finalPhase = 'frontier_failed'
     } else {
-        Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'FRONTIER' $frontierResult
+        if ($replayProvider) {
+            Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff_replay' 'WRAPPER' $frontierResult
+        } else {
+            Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'FRONTIER' $frontierResult
+        }
         $synthesisReason = $null
         try {
             $r = Invoke-QwenSynthesis $Prompt $frontierResult
@@ -1554,9 +1688,42 @@ $recentContext
 }
 
 function Invoke-Qwen([string]$Prompt) {
+    $script:LfoDeliveryClock = [Diagnostics.Stopwatch]::StartNew()
+    $script:LfoFirstVisibleAnswerMs = $null
+    $script:LfoStreamPreviewEligible = $false
+    $script:LfoTurnSourceClarification = $null
     $script:LfoStreamShownPrefix=''
-    $script:LfoTurnRouteMode=if($env:LFO_RUNTIME_BATCH -eq '1'){'AUTO'}else{Get-LfoRequestedRouteMode $Prompt $script:LfoRouteMode}
+    $script:LfoTurnRouteMode=if($env:LFO_RUNTIME_BATCH -eq '1'){'AUTO'}elseif ($script:LfoIntegratedRouting) {$script:LfoRouteMode}else{Get-LfoRequestedRouteMode $Prompt $script:LfoRouteMode}
     $activeP143C = $script:LfoP143Session.p143c.mode -ceq 'ACTIVE'
+    $metaTurn = $null
+    $metaAuthority = $null
+    $activeMetaPre = $false
+    $activeMetaPost = $activeP143C
+    $scopedEvidence = $null
+    $authorizedClauses = @()
+    if ($script:LfoIntegratedRouting) {
+        $protected = Test-ExplicitMemoryIntentPrompt $Prompt
+        $routingScope = Get-LfoP143CScope $Prompt
+        $metaAuthority = Get-LfoP143CAuthorization $routingScope $script:LfoTurnRouteMode $protected -Integrated
+        if ($metaAuthority.kind -ceq 'DENIED_PROMPT_PROHIBITION') {
+            $script:LfoTurnRouteMode = 'LOCAL'
+        }
+        $original = Resolve-LfoPreRouting $Prompt $script:LfoTurnRouteMode $script:LfoRouteMode
+        if ($metaAuthority.kind -ceq 'SCOPED_PROHIBITION') {
+            $scopePolicy = Resolve-LfoPreRouting $Prompt 'AUTO' $script:LfoRouteMode
+            $scopedEvidence = Get-LfoP143CPre $script:LfoMetaRegistry $Prompt $scopePolicy $script:Config.HardGates '' $false $routingScope $metaAuthority -Integrated
+            if ($scopedEvidence.dispatch_authorized) {
+                $authorizedClauses = @($scopedEvidence.clauses | Where-Object { $_.state -ceq 'PUBLIC_EVIDENCE' -and !$_.scope_denied } |
+                    ForEach-Object { $_.text.Trim() })
+            } else {
+                $script:LfoTurnRouteMode = 'LOCAL'
+                $original = Resolve-LfoPreRouting $Prompt 'LOCAL' $script:LfoRouteMode
+            }
+        }
+        $metaTurn = New-LfoMetacognitiveTurn $script:LfoMetaRegistry $script:Config.Metacognitive $Prompt $original $script:Config.HardGates $routingScope $metaAuthority $scopedEvidence
+        $activeMetaPre = $metaTurn.pre_mode -ceq 'ACTIVE'
+        $activeMetaPost = $metaTurn.post_mode -ceq 'ACTIVE'
+    }
     if ($script:LfoP143Session.p143c) {
         $originalMode = $script:LfoTurnRouteMode
         $originalPre = Resolve-LfoPreRouting $Prompt $originalMode $script:LfoRouteMode
@@ -1615,7 +1782,10 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoTurnContext = $null
     Start-LfoTurnContext $Prompt
     $mode = $script:LfoTurnRouteMode
-    $pre = Resolve-LfoPreRouting $Prompt $mode $script:LfoRouteMode
+    $pre = if ($script:LfoIntegratedRouting) { $original } else { Resolve-LfoPreRouting $Prompt $mode $script:LfoRouteMode }
+    if ($activeMetaPre -and $mode -cne 'FRONTIER') {
+        $script:LfoTurnSourceClarification = Get-LfoSourceClarification $metaTurn.pre $script:LfoTurnContext
+    }
     if ($script:LfoP143Session) {
         $p143Turn = New-LfoP143Turn $script:LfoP143Session $Prompt $pre $script:Config.HardGates (Test-ExplicitMemoryIntentPrompt $Prompt)
         if ($script:LfoP143Session.p143b) {
@@ -1634,6 +1804,20 @@ function Invoke-Qwen([string]$Prompt) {
     if ($localLookupBlocked) { Write-Host '[LOCAL-only: external verification disabled for this request.]' -ForegroundColor DarkCyan }
     $decisions = @($pre.decision)
     $route = $pre.decision.selected_route
+    if ($activeMetaPre -and $mode -ceq 'AUTO') {
+        $adjusted = switch -CaseSensitive ($metaTurn.pre.action) {
+            'PROMOTE_FRONTIER' { 'FRONTIER' }
+            'BLOCK_BY_AUTHORITY' { 'LOCAL' }
+            'RETURN_AUTO' { 'LOCAL' }
+            default { $route }
+        }
+        if ($adjusted -cne $route) {
+            $metaTurn.pre_applied = $metaTurn.pre.action
+            $policyReason = 'l1m-' + $metaTurn.pre_applied.ToLowerInvariant()
+            $decisions += New-LfoRoutingDecision $mode 'PRE' $route $adjusted 'EPISTEMIC' $policyReason 'user'
+            $route = $adjusted
+        }
+    }
     if ($activeP143C) {
         $adjusted = switch -CaseSensitive ($metaPre.action) {
             'PROMOTE_FRONTIER' { 'FRONTIER' }
@@ -1661,6 +1845,7 @@ function Invoke-Qwen([string]$Prompt) {
         $route = 'LOCAL'
         $decisions += New-LfoRoutingDecision $mode 'PRE' 'FRONTIER' 'LOCAL' 'POLICY' 'p143b-counterfactual-model-only' 'user'
     }
+    if ($p143Turn.p143c) { $metaTurn = $p143Turn.p143c }
     $execution = [ordered]@{outcome='SUCCEEDED'; cause_category='NONE'; reason=$null; phase=$null}
     $runtimeErrors = New-Object 'System.Collections.Generic.List[object]'
     $batchError = $null
@@ -1678,6 +1863,13 @@ function Invoke-Qwen([string]$Prompt) {
     $answerRecoveryReason = $null
     $answerRecoverySuccess = $null
     $explicitMemoryIntent = Test-ExplicitMemoryIntentPrompt $Prompt
+    $script:LfoStreamExplicitMemoryIntent = $explicitMemoryIntent
+    $script:LfoStreamPreviewEligible = !$activeMetaPost -and !$localLookupBlocked
+    if ($script:LfoTurnSourceClarification -and $metaTurn.pre.external_need -ceq 'B' -and !$explicitMemoryIntent) {
+        # A known missing input cannot be acquired by a handoff. Keep the
+        # ordinary local call for any portion that can be answered now.
+        $script:LfoTurnRouteMode = 'LOCAL'
+    }
     $memoryRecoveryUsed = $false
     $memoryRecoveryReason = $null
     $memoryRecoverySuccess = $null
@@ -1716,6 +1908,11 @@ function Invoke-Qwen([string]$Prompt) {
         $memoryNoteSource='g2-p122-suppressed'
         Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p122_construct' 'WRAPPER' $finalContent 'returned'
         Write-Host '[G2 D1: typed calculation; main model bypassed.]' -ForegroundColor DarkCyan
+    } elseif ($script:LfoTurnSourceClarification -and $metaTurn.pre.external_need -ceq 'B' -and $metaTurn.pre.clauses.Count -eq 1) {
+        $route = 'LOCAL'
+        $finalContent = $script:LfoTurnSourceClarification
+        $finalPhase = 'source_clarification'
+        $decisions += New-LfoRoutingDecision $mode 'PRE' 'LOCAL' 'LOCAL' 'EPISTEMIC' 'unresolved-user-input' 'user'
     } elseif ($route -eq 'FRONTIER') {
         Write-Host ("`n[policy -> FRONTIER; reason={0}]" -f $policyReason) -ForegroundColor DarkCyan
     } else {
@@ -1798,18 +1995,35 @@ function Invoke-Qwen([string]$Prompt) {
             $complete = $structured.Success -and $r.done -eq $true -and $r.done_reason -ceq 'stop'
             $p143Turn.p143c.post = Get-LfoP143CPost $script:LfoP143Session.p143c.registry $p143Turn $structured.Route $structured.Answer $initialRef $complete
         }
-        $metaPost = $p143Turn.p143c.post
-        if ($activeP143C -and $metaPost.action -ceq 'PROMOTE_FRONTIER') {
+        if ($script:LfoIntegratedRouting -and $metaTurn) {
+            if ($structured.Success) { $metaTurn.model_route = $structured.Route }
+            if ($metaTurn.post_mode -cne 'OFF') {
+                $complete = $structured.Success -and $r.done -eq $true -and $r.done_reason -ceq 'stop'
+                if ($complete -and $metaTurn.pre_mode -ceq 'OFF') {
+                    $metaTurn.post_context = if ($scopedEvidence) { $scopedEvidence } else {
+                        Get-LfoP143CPre $script:LfoMetaRegistry $Prompt $original $script:Config.HardGates '' $false $routingScope $metaAuthority -Integrated
+                    }
+                }
+                $answerRef = $null
+                if ($initialRef -and $complete -and $structured.Answer) {
+                    Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'l1m_answer' 'LOCAL' $structured.Answer
+                    $answerRef = $stageSources[$stageSources.Count-1].stage_id
+                }
+                $metaTurn.post = Get-LfoP143CPost $script:LfoMetaRegistry $metaTurn $structured.Route $structured.Answer $answerRef $complete
+            }
+        }
+        $metaPost = $metaTurn.post
+        if ($activeMetaPost -and $metaPost.action -ceq 'PROMOTE_FRONTIER' -and $mode -ceq 'AUTO' -and !$explicitMemoryIntent) {
             $route = 'FRONTIER'
-            $p143Turn.p143c.post_applied = $metaPost.action
+            $metaTurn.post_applied = $metaPost.action
             $decisions += New-LfoRoutingDecision $mode 'POST' 'LOCAL' $route 'EPISTEMIC' $metaPost.reason $metaPost.evidence_ref
-        } elseif ($activeP143C -and $metaPost.action -cin @('USER_CLARIFICATION','LOCAL_RECOVERY') -and
-            !($structured.Route -ceq 'LOCAL' -and $explicitMemoryIntent)) {
+        } elseif ($activeMetaPost -and $metaPost.action -cin @('USER_CLARIFICATION','LOCAL_RECOVERY') -and
+            !($structured.Route -ceq 'LOCAL' -and $explicitMemoryIntent) -and $mode -cne 'FRONTIER') {
             $route = 'LOCAL'
-            $p143Turn.p143c.post_applied = $metaPost.action
+            $metaTurn.post_applied = $metaPost.action
             $cause = if ($metaPost.reason -ceq 'user-prohibition') { 'USER' } else { 'EPISTEMIC' }
             $decisions += New-LfoRoutingDecision $mode 'POST' $structured.Route $route $cause $metaPost.reason $metaPost.evidence_ref
-            $memoryNoteSource = 'p143c-superseded'
+            $memoryNoteSource = if ($activeP143C) { 'p143c-superseded' } else { 'l1m-superseded' }
             $finalPhase = 'p143c_clarification'
             if ($metaPost.action -ceq 'USER_CLARIFICATION') {
                 if ($structured.Route -ceq 'LOCAL' -or $metaPost.reason -ceq 'bound-model-clarification') {
@@ -1826,7 +2040,7 @@ function Invoke-Qwen([string]$Prompt) {
                 $answerRecoveryUsed = $true
                 $answerRecoveryReason = $metaPost.reason
                 $answerRecoverySuccess = $false
-                $p143Turn.p143c.local_recovery_calls++
+                $metaTurn.local_recovery_calls++
                 try {
                     $recovery = Invoke-QwenAnswerRecovery $Prompt
                     $raw = Get-CleanQwenContent $recovery
@@ -1841,7 +2055,7 @@ function Invoke-Qwen([string]$Prompt) {
                 } catch {
                     Add-LfoRuntimeDiagnostic $finalPhase (Get-LfoProviderFailureReason 'answer-recovery-provider' $_.Exception) $_ $runtimeErrors
                 }
-                $p143Turn.p143c.local_recovery_success = $answerRecoverySuccess
+                $metaTurn.local_recovery_success = $answerRecoverySuccess
                 $execution.outcome = if ($answerRecoverySuccess) { 'RECOVERED' } else { 'FAILED' }
                 $execution.cause_category = $cause
                 $execution.reason = $metaPost.reason
@@ -1972,8 +2186,20 @@ function Invoke-Qwen([string]$Prompt) {
     }
 
     # The benchmark adapter guards this dispatch point for LOCAL-only runs.
+    if ($route -ceq 'FRONTIER' -and $metaAuthority.kind -ceq 'SCOPED_PROHIBITION' -and !$authorizedClauses.Count) {
+        $decisions += New-LfoRoutingDecision $mode 'POST' 'FRONTIER' 'LOCAL' 'USER' 'scoped-source-prohibition' 'user'
+        $route = 'LOCAL'
+        $finalContent = 'Please identify which part of the request may use external sources.'
+        $finalPhase = 'scoped_source_clarification'
+    }
     if ($route -eq 'FRONTIER') {
-        if ($p143Turn) {
+        if ($script:LfoP144Session -and !$script:LfoP144Session.provider) {
+            $execution.outcome = 'SUPPRESSED'
+            $execution.cause_category = 'POLICY'
+            $execution.reason = 'p144-before-payload'
+            $finalContent = '[Experimental FRONTIER route selected. Dispatch suppressed.]'
+            $finalPhase = 'p144_dispatch_suppressed'
+        } elseif ($p143Turn) {
             $script:Messages = $p143PreviousMessages
             $routedAnswer = if ($r -and $structured.Success) { [string]$structured.Answer } else { '' }
             $execution.outcome = 'SUPPRESSED'
@@ -1990,8 +2216,8 @@ function Invoke-Qwen([string]$Prompt) {
             Complete-LfoP143Turn $script:LfoP143Session $p143Turn $routing $stageSources.ToArray() $null 'NONE' $null $runtimeErrors.ToArray()
             Write-Host '[P143 observed FRONTIER route. Dispatch suppressed.]' -ForegroundColor DarkCyan
             return
-        }
-        $handoff = Invoke-LfoFrontierHandoff $Prompt $recentContext $r $execution $runtimeErrors $stageSources
+        } else {
+        $handoff = Invoke-LfoFrontierHandoff $Prompt $recentContext $r $execution $runtimeErrors $stageSources $authorizedClauses
         $r = $handoff.response
         $frontierResult = $handoff.raw
         $externalEvidenceStatus = $handoff.external_evidence_status
@@ -2004,6 +2230,24 @@ function Invoke-Qwen([string]$Prompt) {
         $answerRecoveryUsed = $handoff.recovery_used
         $answerRecoveryReason = $handoff.recovery_reason
         $answerRecoverySuccess = $handoff.recovery_success
+        if ($script:LfoP144Session.provider) {
+            $finalContent = "[Deterministic provider replay; no live external verification.]`n`n$finalContent"
+        }
+        }
+    }
+
+    if ($route -ceq 'LOCAL' -and $execution.outcome -cin @('SUCCEEDED','RECOVERED')) {
+        $clarification = $script:LfoTurnSourceClarification
+        if (!$clarification -and $activeMetaPost -and $metaTurn.post_applied -ceq 'USER_CLARIFICATION') {
+            $evidence = if ($metaTurn.post_context) { $metaTurn.post_context } else { $metaTurn.pre }
+            $clarification = Get-LfoSourceClarification $evidence $script:LfoTurnContext
+        }
+        if ($clarification -and $finalContent -cne $clarification -and
+            $finalContent -notmatch '(?i)\b(?:please\s+(?:provide|share|upload|attach|paste|identify)|(?:could|can) you (?:provide|share|upload|attach|paste|specify)|which (?:place|venue|museum|entity).{0,85}\?|prosim.{0,24}(?:poskytn|priloz|posl|nahraj))') {
+            $finalContent = (@($finalContent,$clarification) | Where-Object { $_ }) -join "`n`n"
+            $finalProducer = 'WRAPPER'
+            $finalPhase = 'source_clarification'
+        }
     }
 
     if ($finalPhase -eq 'benchmark_frontier_suppressed') {
@@ -2015,7 +2259,8 @@ function Invoke-Qwen([string]$Prompt) {
     # Explicit storage requests are a wrapper-level invariant. Normal implicit
     # memory remains single-pass; only an explicit request with an empty note
     # gets one bounded memory-only extraction retry.
-    if ($execution.outcome -in @('SUCCEEDED','RECOVERED') -and $script:MemoryEnabled -and $explicitMemoryIntent -and
+    if ($execution.outcome -in @('SUCCEEDED','RECOVERED') -and !$script:LfoP144Session.provider -and
+        (!$script:LfoIntegratedRouting -or !$metaTurn.post_applied) -and $script:MemoryEnabled -and $explicitMemoryIntent -and
         ($null -eq $inlineMemoryNote -or
             [string]::IsNullOrWhiteSpace([string]$inlineMemoryNote.Text))) {
         $memoryRecoveryUsed = $true
@@ -2191,7 +2436,7 @@ function Invoke-Qwen([string]$Prompt) {
 
     if ([string]::IsNullOrWhiteSpace($finalContent)) {
         Write-Host "`n[The model did not produce final content within the token limit.]" -ForegroundColor Yellow
-    } else {
+    } elseif (!$script:LfoIntegratedRouting) {
         Write-Host ""
         Write-LfoFinalAnswer $finalContent
         $script:LfoLastExportAnswer=$finalContent
@@ -2239,15 +2484,19 @@ function Invoke-Qwen([string]$Prompt) {
         Add-LfoL0StageSource $stageSources 'FINAL' 'FINAL_RESPONSE' $finalPhase $finalProducer $finalContent 'delivered' 'assistant'
         $execution.phase = $finalPhase
         $routing = [ordered]@{schema_version=1; decisions=$decisions; execution=$execution}
-        try {
-            $protectedScope = $explicitMemoryIntent -or [bool]$script:LfoG2P120Pre.input.protected_scope
-            $routing.post_observation = Get-LfoPostRoutingObservation -Routing $routing -Prompt $Prompt -Answer $finalContent `
-                -ExternalEvidence $externalEvidenceStatus -LookupPolicyReason $pre.lookup_policy_reason `
-                -StageSources $stageSources.ToArray() -Controller $script:LfoG2Controller `
-                -G2InputReview $script:LfoG2P120Pre -G2Semantic $script:LfoG2P128Sem `
-                -ProtectedScope:$protectedScope -BatchLocalOnly:([bool]$BatchLocalOnly)
-        } catch {
-            $routing.post_observation = New-LfoPostRoutingObservation 'evaluation-unavailable'
+        if ($metaTurn -and $script:LfoIntegratedRouting) { $routing.metacognitive = $metaTurn }
+        if ($script:LfoP144Session.provider) { $routing.provider_mode = 'DETERMINISTIC_REPLAY' }
+        if (!$script:LfoIntegratedRouting -or !$metaTurn -or $metaTurn.post_mode -ceq 'OFF') {
+            try {
+                $protectedScope = $explicitMemoryIntent -or [bool]$script:LfoG2P120Pre.input.protected_scope
+                $routing.post_observation = Get-LfoPostRoutingObservation -Routing $routing -Prompt $Prompt -Answer $finalContent `
+                    -ExternalEvidence $externalEvidenceStatus -LookupPolicyReason $pre.lookup_policy_reason `
+                    -StageSources $stageSources.ToArray() -Controller $script:LfoG2Controller `
+                    -G2InputReview $script:LfoG2P120Pre -G2Semantic $script:LfoG2P128Sem `
+                    -ProtectedScope:$protectedScope -BatchLocalOnly:([bool]$BatchLocalOnly)
+            } catch {
+                $routing.post_observation = New-LfoPostRoutingObservation 'evaluation-unavailable'
+            }
         }
         if ($p143Turn) {
             $usable = $execution.outcome -cin @('SUCCEEDED','RECOVERED') -and $finalProducer -ceq 'LOCAL'
@@ -2258,7 +2507,12 @@ function Invoke-Qwen([string]$Prompt) {
             $p143Binding = [ordered]@{source_file=[IO.Path]::GetFileName((Get-MonthlyLogPath 'conversation'));
                 epoch=[int]$script:RuntimeState.epoch; turn_id=[int]$script:RuntimeState.next_turn_id}
         }
-        Persist-TurnAndMemory `
+        $persistOptions = @{}
+        if ($script:LfoIntegratedRouting) {
+            $persistOptions.Receipt = [ordered]@{}
+            $persistOptions.SuppressWrites = ($execution.outcome -cnotin @('SUCCEEDED','RECOVERED') -or [bool]$script:LfoP144Session.provider -or [bool]$metaTurn.post_applied)
+        }
+        Persist-TurnAndMemory @persistOptions `
             -Routing $routing `
             -RuntimeErrors $runtimeErrors.ToArray() `
             -PostL0 $script:LfoL4PostL0 `
@@ -2283,6 +2537,30 @@ function Invoke-Qwen([string]$Prompt) {
             -MemoryRecoveryReason $memoryRecoveryReason `
             -MemoryRecoverySuccess $memoryRecoverySuccess `
             -MemoryNoteSource $memoryNoteSource
+        if ($script:LfoIntegratedRouting) {
+            $receipt = $persistOptions.Receipt
+            $finalContent = [string]$receipt.answer
+            $contextAnswer = [string]$receipt.context_answer
+            Write-Host ''
+            Write-LfoFinalAnswer $finalContent
+            $script:LfoLastExportAnswer = $finalContent
+            $label = Get-LfoHistoricalTurnLabel ([pscustomobject]@{route=$route;external_evidence_status=$externalEvidenceStatus})
+            if (!$script:LfoP144Session.provider) {
+                $script:Messages += @{role='assistant';content="ROUTE: $route`n$label`n$contextAnswer"}
+            }
+            Trim-Messages
+            if ($script:LfoStreamEnabled -and $null -ne $script:LfoFirstVisibleAnswerMs) {
+                Write-Host ('[first visible answer {0:n2}s, turn {1:n2}s]' -f ($script:LfoFirstVisibleAnswerMs/1000),$script:LfoDeliveryClock.Elapsed.TotalSeconds) -ForegroundColor DarkGray
+            }
+        }
+        if ($script:LfoP144Session) {
+            $script:LfoP144Session.last_turn = [ordered]@{route=$route; mode=$mode; routing=$routing; execution=$execution
+                answer=$finalContent; external_evidence_status=$externalEvidenceStatus; stage_sources=$stageSources.ToArray()
+                first_visible_answer_ms=$script:LfoFirstVisibleAnswerMs; total_turn_ms=$script:LfoDeliveryClock.Elapsed.TotalMilliseconds
+                model_route=$structured.Route; context_placement=$script:LfoTurnContext.ContextPlacement
+                context_stats=$script:LfoTurnContext.Stats; receipt=$receipt; runtime_errors=$runtimeErrors.ToArray()
+                g2=$script:LfoG2Controller.InstalledCompetencies; typed_d1=$script:LfoG2P122Record; phases=@(Get-LfoTurnPhases)}
+        }
     }
     if ($p143Turn) {
         if (!$routing) { $routing = [ordered]@{schema_version=1; decisions=$decisions; execution=$execution} }
@@ -2293,6 +2571,15 @@ function Invoke-Qwen([string]$Prompt) {
 
 
 Initialize-PersistentMemory
+$script:LfoMetaRegistry = $null
+if ($script:LfoIntegratedRouting -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled -and
+    ($script:Config.Metacognitive.PreMode -cne 'OFF' -or $script:Config.Metacognitive.PostMode -cne 'OFF')) {
+    try {
+        $script:LfoMetaRegistry = Initialize-LfoMetacognitiveRegistry $script:StructuredMemoryPath (Split-Path -Parent $PSScriptRoot)
+    } catch {
+        Write-Warning 'Metacognitive registry unavailable. Shared routing and explicit user authority remain active.'
+    }
+}
 $script:LfoL4PostL0=$null
 $script:LfoL4Loaded=$false
 try {
@@ -2315,6 +2602,7 @@ $script:LfoG2Controller=$null
 try {
     . (Join-Path $PSScriptRoot 'LfoEpistemicController.ps1')
     $script:LfoG2Controller=Initialize-LfoG2Controller (Split-Path -Parent $PSScriptRoot) $env:LFO_EPISTEMIC_PROFILE
+    if($script:LfoP144Session){$script:LfoG2Controller.Mode=$script:LfoP144Session.g2_mode}
     if(-not $env:LFO_EPISTEMIC_PROFILE -and $script:LfoUserRegistry){Set-LfoEpistemicConfiguration $script:LfoG2Controller $script:LfoUserSettings}
     if($env:LFO_RUNTIME_BATCH -eq '1' -and -not $env:LFO_EPISTEMIC_PROFILE){$script:LfoG2Controller.Mode='OFF'}
     if(-not $script:MemoryEnabled -or -not $script:L0StageSourcesEnabled){$script:LfoG2Controller.Mode='OFF'}
@@ -2371,12 +2659,13 @@ $script:LfoG2P121Enabled=$false
 $script:LfoG2P120Enabled=$false
 $script:LfoG2P120ProposalEnabled=$false
 $script:LfoG2P120Pre=$null
-$script:LfoG2InstalledRequested=($env:LFO_INSTALL_ROOT -and $env:LFO_RUNTIME_BATCH -ne '1' -and $installedState.LFO.RuntimeContract -ceq 'v9.7.0')
+$script:LfoG2InstalledRequested=(($env:LFO_INSTALL_ROOT -or $script:LfoP144Session) -and $env:LFO_RUNTIME_BATCH -ne '1' -and (Test-LfoG2RuntimeContract $installedState.LFO.RuntimeContract))
 if($script:LfoG2InstalledRequested){
     $app=Split-Path -Parent $PSScriptRoot
+    $runtimeInstallRoot = if($script:LfoP144Session){$installedState.InstallRoot}else{$env:LFO_INSTALL_ROOT}
     $deterministicAdmitted=$false
     try{
-        if(!(Test-LfoG2InstalledAdmission $installedState $env:LFO_INSTALL_ROOT $app $script:DataRoot $ConfigPath $env:LFO_RUNTIME_BATCH)){throw 'Installed G2 disabled or path binding mismatch'}
+        if(!(Test-LfoG2InstalledAdmission $installedState $runtimeInstallRoot $app $script:DataRoot $ConfigPath $env:LFO_RUNTIME_BATCH)){throw 'Installed G2 disabled or path binding mismatch'}
         if(!$script:LfoG2Controller -or !$script:MemoryEnabled -or !$script:L0StageSourcesEnabled){throw 'G2 requires durable L0 provenance'}
         . (Join-Path $PSScriptRoot 'LfoG2P123Runtime.ps1')
         $deterministicAdmitted=$true
@@ -2452,10 +2741,11 @@ if($script:LfoG2InstalledRequested){
 }
 $script:PolicyFingerprint = Get-PolicyFingerprint
 
-if ($script:LfoP143Session) { return }
+if ($script:LfoP143Session -or $script:LfoP144Session) { return }
 Test-Ollama
 Write-Host ""
-Write-Host "Qwen local chat v9.7.0. Commands: /exit, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /help"
+$runtimeVersion = if ($installedState.LFO.RuntimeContract) { $installedState.LFO.RuntimeContract } elseif ($script:Config.RuntimeVersion) { $script:Config.RuntimeVersion } else { 'v9.7.0' }
+Write-Host "Qwen local chat $runtimeVersion. Commands: /exit, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /help"
 Write-Host ("Streaming: {0}; routing mode: {1}. /stream on|off; /route auto|local|frontier" -f $script:LfoStreamEnabled,$script:LfoRouteMode)
 Write-Host "Frontier action: ask_codex (read-only, max 1 call per user turn)"
 Write-Host "Routing: hard freshness/web gate + Qwen ROUTE: LOCAL/FRONTIER (no Ollama tools)"

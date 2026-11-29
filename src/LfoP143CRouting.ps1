@@ -22,8 +22,8 @@ function Get-LfoP143CHits($Registry, [string]$Text, [string]$Phase, [string]$Sou
     Get-LfoP143BHits $Registry $Text $Phase $SourceRef (Get-LfoP143CScope $Text)
 }
 
-function Get-LfoP143CAuthorization($Scope, [string]$SessionMode, [bool]$Protected) {
-    $command = '(?:do not|don''t|never|must not)\s+(?:browse(?:\s+(?:the\s+)?(?:web|internet))?|(?:search|check|look it up)(?:\s+(?:online|on the web|the web))|(?:use|consult|access|call|ask)\s+(?:(?:the|any)\s+)?(?:frontier|codex|external sources?|online sources?|the internet|the web))|(?:without\s+(?:(?:using|consulting)\s+)?(?:browsing|web search|external sources?|frontier)|no\s+(?:browsing|web lookup|external sources?))|(?:nevyhladavaj|nevyhladaj|nehladaj|nesurfuj|neprezeraj|nepozeraj)\b(?:\s+(?:(?:nic|to)\s+)?(?:(?:na|cez)\s+)?(?:web\w*|internet\w*|online))?|(?:nepouzivaj|nepouzi|nevolaj)\s+(?:frontier|codex|web\w*|internet\w*|extern\w*\s+zdroj\w*)|bez\s+(?:pouzitia\s+)?(?:frontier|extern\w*\s+zdroj\w*|vyhladavania(?:\s+na\s+webe)?|webu|internetu)'
+function Get-LfoP143CAuthorization($Scope, [string]$SessionMode, [bool]$Protected, [switch]$Integrated) {
+    $command = '(?:do not|don''t|never|must not)\s+(?:browse(?:\s+(?:the\s+)?(?:web|internet))?|(?:search|check|look it up)(?:\s+(?:online|on the web|the web))|(?:use|consult|access|call|ask)\s+(?:(?:the|any)\s+)?(?:frontier|codex|external sources?|online sources?|the internet|the web))|(?:without\s+(?:(?:using|consulting)\s+)?(?:the\s+)?(?:browsing|web search|external sources?|frontier)|no\s+(?:browsing|web lookup|external sources?))|(?:nevyhladavaj|nevyhladaj|nehladaj|nesurfuj|neprezeraj|nepozeraj)\b(?:\s+(?:(?:nic|to)\s+)?(?:(?:na|cez)\s+)?(?:web\w*|internet\w*|online))?|(?:nepouzivaj|nepouzi|nevolaj)\s+(?:frontier|codex|web\w*|internet\w*|extern\w*\s+zdroj\w*)|bez\s+(?:pouzitia\s+)?(?:frontier|extern\w*\s+zdroj\w*|vyhladavania(?:\s+na\s+webe)?|webu|internetu)'
     $directives = @(
         foreach ($match in [regex]::Matches($Scope.folded, '(?i)(?<![\p{L}\p{N}])(?:' + $command + ')(?![\p{L}\p{N}])')) {
             $context = Get-LfoP143MatchContext $Scope $match 'PRE' 'authorization'
@@ -38,6 +38,7 @@ function Get-LfoP143CAuthorization($Scope, [string]$SessionMode, [bool]$Protecte
                 '^(third|tret)' { 3 }
             }
             $where = if ($part) { 'ORDINAL' }
+                elseif ($Integrated -and $tail -match '(?i)^\s+(?:for this (?:request|turn)|pre tuto (?:ulohu|poziadavku))\b') { 'TURN' }
                 elseif ($prefix -match '(?i)^\s*(?:(?:please|prosim)[,\s]+)?$' -and
                     $tail -match '(?i)^\s*(?:(?:for this (?:request|turn)|pre tuto (?:ulohu|poziadavku))\s*)?(?:[.!?;\r\n]|$|,\s*(?:please|prosim)\b)') { 'TURN' }
                 elseif ($prefix -match '(?i)^\s*(?:please\s+|prosim[,\s]+)?$' -and
@@ -50,6 +51,8 @@ function Get-LfoP143CAuthorization($Scope, [string]$SessionMode, [bool]$Protecte
         }
     )
     $kind = if ($SessionMode -ceq 'LOCAL') { 'DENIED_EXPLICIT_LOCAL' }
+        elseif ($Integrated -and $directives.scope -ccontains 'TURN') { 'DENIED_PROMPT_PROHIBITION' }
+        elseif ($Integrated -and $directives.Count) { 'SCOPED_PROHIBITION' }
         elseif ($SessionMode -ceq 'FRONTIER') { 'EXPLICIT_FRONTIER' }
         elseif ($directives.scope -ccontains 'TURN') { 'DENIED_PROMPT_PROHIBITION' }
         elseif ($Protected) { 'DENIED_PROTECTED_SCOPE' }
@@ -58,10 +61,11 @@ function Get-LfoP143CAuthorization($Scope, [string]$SessionMode, [bool]$Protecte
     [pscustomobject]@{kind=$kind; directives=$directives}
 }
 
-function Get-LfoP143CPre($Registry, [string]$Prompt, $Original, $Gates, [string]$SessionMode, [bool]$Protected) {
+function Get-LfoP143CPre($Registry, [string]$Prompt, $Original, $Gates, [string]$SessionMode, [bool]$Protected, $Scope, $Authority, [switch]$Integrated) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $scope = Get-LfoP143CScope $Prompt
-    $authority = Get-LfoP143CAuthorization $scope $SessionMode $Protected
+    if (!$Scope) { $Scope = Get-LfoP143CScope $Prompt }
+    if (!$Authority) { $Authority = Get-LfoP143CAuthorization $Scope $SessionMode $Protected }
+    if ($Integrated) { $scope | Add-Member -NotePropertyName p144b -NotePropertyValue $true -Force }
     $hits = @(Get-LfoP143BHits $Registry $Prompt 'PRE' 'user' $scope)
     $hard = @(Get-LfoP143PolicyEvidence $scope $Gates $Original.lookup_policy_reason)
     $start = 0
@@ -86,13 +90,15 @@ function Get-LfoP143CPre($Registry, [string]$Prompt, $Original, $Gates, [string]
                 ($Original.lookup_policy_reason -ceq 'url-needs-fetch' -and $gate.Count -and
                     $clause -match '(?i)^\s*(?:please\s+|prosim\s+)?(?:open|read|fetch|visit|precitaj|otvor|nacitaj)\b') -or
                 ($Original.lookup_policy_reason -ceq 'explicit-frontier-or-web' -and $gate.Count -and
-                    $clause -match '(?i)^\s*(?:please\s+|prosim\s+)?(?:ask|use|search|browse|look|check|find|verify|consult|pouzi|opytaj|najdi|vyhladaj|zisti|over)\b')
+                    $clause -match '(?i)^\s*(?:(?:please|prosim|then|potom)\s+)?(?:ask|use|search|browse|look|check|find|verify|consult|pouzi|opytaj|najdi|vyhladaj|zisti|over)\b')
             )
+            $suppliedTransform = $Integrated -and $clause -match '(?i)^\s*(?:translate|summari[sz]e|preloz|zhrn)\b' -and
+                @($scope.quotes | Where-Object { $_.Index -ge $at -and ($_.Index + $_.Length) -le $end }).Count
             $state = if ($reference) { 'UNRESOLVED_REFERENCE' }
                 elseif (($flags -ccontains 'C') -and ($flags -ccontains 'B')) { 'UNKNOWN' }
                 elseif (($flags -ccontains 'C') -or $gateWarrant) { 'PUBLIC_EVIDENCE' }
                 elseif ($flags -ccontains 'B') { 'UNRESOLVED_REFERENCE' }
-                elseif ($flags -ccontains 'A') { 'LOCAL_SUFFICIENT' }
+                elseif ($flags -ccontains 'A' -or $suppliedTransform) { 'LOCAL_SUFFICIENT' }
                 else { 'UNKNOWN' }
             $binding = $null
             if ($reference) { $binding = 'UNBOUND' }
@@ -120,12 +126,16 @@ function Get-LfoP143CPre($Registry, [string]$Prompt, $Original, $Gates, [string]
             Measure-Object -Property complexity_prior -Maximum).Maximum
     }
     $preAction = 'ABSTAIN'
+    $unboundOrdinal = @($authority.directives | Where-Object { $_.ordinal -gt $clauses.Count })
     $dispatchAuthorized = $authority.kind -cnotlike 'DENIED*' -and
-        ($authority.kind -cne 'SCOPED_PROHIBITION' -or $allowed.Count -gt 0)
+        ($authority.kind -cne 'SCOPED_PROHIBITION' -or ($allowed.Count -gt 0 -and
+            (!$Integrated -or (!$scope.truncated -and !$unboundOrdinal.Count))))
     if ($authority.kind -ceq 'EXPLICIT_FRONTIER') { $preAction = 'RETAIN_FRONTIER' }
     elseif (!$dispatchAuthorized -and $Original.decision.selected_route -ceq 'FRONTIER') { $preAction = 'BLOCK_BY_AUTHORITY' }
     elseif (!$scope.truncated -and $dispatchAuthorized -and $allowed.Count -gt 0) {
         $preAction = if ($Original.decision.selected_route -ceq 'FRONTIER') { 'RETAIN_FRONTIER' } else { 'PROMOTE_FRONTIER' }
+    } elseif (!$scope.truncated -and $Integrated -and $need -ceq 'B' -and $Original.decision.selected_route -ceq 'FRONTIER') {
+        $preAction = 'RETURN_AUTO'
     } elseif (!$scope.truncated -and $Original.decision.cause_category -ceq 'POLICY' -and $hard.Count) {
         $material = @($clauses | Where-Object { $_.state -ceq 'UNKNOWN' -and $_.hard_gate_evidence.Count -and
             ($Original.lookup_policy_reason -cne 'named-product-specification' -or
@@ -141,11 +151,13 @@ function Get-LfoP143CPre($Registry, [string]$Prompt, $Original, $Gates, [string]
 
 function Get-LfoP143CPost($Registry, $Turn, [string]$Route, [string]$Answer, [string]$SourceRef, [bool]$Complete) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $pre = $Turn.p143c.pre
+    $integrated = $null -ne $Turn.pre_mode
+    $pre = if ($integrated -and $Turn.post_context) { $Turn.post_context } elseif ($integrated) { $Turn.pre } else { $Turn.p143c.pre }
     $proposal = 'ABSTAIN'
     $reason = 'insufficient-bound-evidence'
     $ref = $SourceRef
-    $post = Get-LfoP143BPost $Registry $Turn $Answer $SourceRef $null $Complete
+    $postScope = if ($integrated -and $Complete -and $SourceRef) { Get-LfoP143CScope $Answer }
+    $post = Get-LfoP143BPost $Registry $Turn $Answer $SourceRef $null $Complete $postScope
     $usable = $post.usable_bound_answer -and !$post.scan_truncated
     if ($Complete -and $Route -ceq 'FRONTIER') {
         if (!$pre.dispatch_authorized) {
@@ -156,7 +168,8 @@ function Get-LfoP143CPost($Registry, $Turn, [string]$Route, [string]$Answer, [st
         } elseif ($usable -and $post.proposal -ceq 'USER_CLARIFICATION' -and
             $pre.external_need -ceq 'U' -and $pre.clauses.Count -eq 1 -and !$pre.clauses[0].public_hint) {
             $proposal = 'USER_CLARIFICATION'; $reason = 'bound-model-clarification'
-        } elseif (!$pre.scan_truncated -and $pre.external_need -ceq 'A') {
+        } elseif (!$pre.scan_truncated -and $pre.external_need -ceq 'A' -and
+            (!$integrated -or !$pre.complexity -or $pre.complexity.flag -cne 'C')) {
             $proposal = 'LOCAL_RECOVERY'; $reason = 'all-requested-clauses-locally-sufficient'; $ref = 'user'
         } else { $proposal = 'RETAIN_FRONTIER' }
     } elseif ($Complete -and $Route -ceq 'LOCAL' -and $usable -and !$pre.scan_truncated) {

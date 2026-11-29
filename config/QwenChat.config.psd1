@@ -5,6 +5,10 @@
     CodexTimeoutSec = 300
     HistoryMaxMessages = 12
 
+    # P144 candidates. BASELINE retains the existing context policy.
+    RuntimeVersion = 'v9.7.1-dev'
+    Metacognitive = @{ PreMode = 'OBSERVE'; PostMode = 'OBSERVE'; ContextPolicy = 'BASELINE'; ContextCompression = $false }
+
     # Existing R1 service and current-user credential; no automatic DB bootstrap.
     # Launchers may supply LFO_L4_ENDPOINT / LFO_L4_RUNTIME_CREDENTIAL instead.
     L4 = @{ Enabled = $true; Endpoint = ''; CredentialPath = '' }

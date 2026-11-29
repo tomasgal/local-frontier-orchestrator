@@ -924,7 +924,7 @@ $state=[ordered]@{
         SurrealDB=[ordered]@{Pid=$surrealServicePid;StartedHeadlessByThisBootstrap=$surrealStartedHeadless;StdoutLog=$surrealStdoutLog;StderrLog=$surrealStderrLog}
     }
     Frontier=[ordered]@{CodexDetected=[bool]$codexPath;CodexExecutable=$codexPath;CodexVersion=$codexVersion;AdapterSelection='PENDING'}
-    LFO=[ordered]@{RuntimeContract=$RuntimeContract;G2RuntimeEnabled=$true;DefaultProfile=$Profile;DefaultPriority='High';ImportDirectory=$ImportDirectory;ExportDirectory=$ExportDirectory;ConfigPath=$installConfigPath;MemoryDirectory=$memoryDir;L0StageSourcesEnabled=$true;L4RecordingEnabled=$true;L4Acceptance=$l4Acceptance}
+    LFO=[ordered]@{RuntimeContract=$(if($parsedInstallConfig.RuntimeVersion){[string]$parsedInstallConfig.RuntimeVersion}else{$RuntimeContract});G2RuntimeEnabled=$true;DefaultProfile=$Profile;DefaultPriority='High';ImportDirectory=$ImportDirectory;ExportDirectory=$ExportDirectory;ConfigPath=$installConfigPath;MemoryDirectory=$memoryDir;L0StageSourcesEnabled=$true;L4RecordingEnabled=$true;L4Acceptance=$l4Acceptance}
 }
 $statePath=Join-Path $ConfigRoot 'install-state.json'
 [IO.File]::WriteAllText($statePath,($state|ConvertTo-Json -Depth 12),$utf8)
@@ -953,7 +953,7 @@ $umaBatText="@echo off`r`npowershell.exe -NoLogo -NoProfile -ExecutionPolicy Byp
 Step 'Bootstrap complete'
 Write-Host ('Install root:  '+$InstallRoot) -ForegroundColor Green
 Write-Host ('Source:        '+$SourceCommit) -ForegroundColor Green
-Write-Host ('Runtime:       '+$RuntimeContract) -ForegroundColor Green
+Write-Host ('Runtime:       '+$state.LFO.RuntimeContract) -ForegroundColor Green
 Write-Host ('Profile:       '+$Profile+' (default; CPU/GPU/UMA launchers installed; models provisioned per profile)') -ForegroundColor Green
 Write-Host 'Priority:      High (default production inference priority)' -ForegroundColor Green
 Write-Host ('SQLite:       PASS '+$sqliteVersion) -ForegroundColor Green
@@ -968,7 +968,7 @@ Write-Host ('Import:        '+$ImportDirectory)
 Write-Host ('Export:        '+$ExportDirectory)
 Write-Host ''
 Write-Host 'Launch options:' -ForegroundColor Cyan
-Write-Host '  .\LFO.ps1           (primary v9.7.0 entrypoint; Auto device, High priority by default)'
+Write-Host ('  .\LFO.ps1           (primary '+$state.LFO.RuntimeContract+' entrypoint; Auto device, High priority by default)')
 Write-Host '  .\lfo-config.ps1    (standalone configuration manager)'
 Write-Host '  .\LFO.ps1 -Configure (delegates to configuration manager)'
 Write-Host '  Start-LFO-CPU.bat   (double-click or Command Prompt)'

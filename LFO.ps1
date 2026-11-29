@@ -1516,8 +1516,8 @@ try {
         $env:LFO_L4_OBSERVABILITY = '1'
 
         Write-Host ''
-        Write-Host 'Local Frontier Orchestrator (LFO) 9.7.0' -ForegroundColor Cyan
-        Write-Host 'Runtime contract: v9.7.0 | G2 and configuration manager.'
+        Write-Host 'Local Frontier Orchestrator (LFO)' -ForegroundColor Cyan
+        Write-Host ('Runtime contract: '+$state.LFO.RuntimeContract+' | G2 and configuration manager.')
         Write-Host ("Install root: {0}" -f $resolvedInstallRoot)
         Write-Host ("Device:      {0} (requested: {1})" -f $resolvedDevice,$requestedDevice)
         Write-Host ("Model:       {0}" -f [string]$modelSpec.Model)

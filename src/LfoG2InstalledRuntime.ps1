@@ -3,8 +3,11 @@ function Test-LfoG2SamePath([string]$Left,[string]$Right){
     if(!$Left -or !$Right){return $false}
     try{return [string]::Equals([IO.Path]::GetFullPath($Left).TrimEnd('\','/'),[IO.Path]::GetFullPath($Right).TrimEnd('\','/'),[StringComparison]::OrdinalIgnoreCase)}catch{return $false}
 }
+function Test-LfoG2RuntimeContract([string]$Version){
+    return ($Version -cmatch '^v9\.(?:7\.[0-9]+|(?:[89]|[1-9][0-9]+)\.[0-9]+)(?:-[a-zA-Z0-9.-]+)?$')
+}
 function Test-LfoG2InstalledAdmission($State,[string]$InstallRoot,[string]$AppRoot,[string]$DataRoot,[string]$ConfigPath,[string]$Batch){
-    if($Batch -ceq '1' -or !$State -or $State.LFO.RuntimeContract -cne 'v9.7.0' -or $State.LFO.G2RuntimeEnabled -isnot [bool] -or !$State.LFO.G2RuntimeEnabled){return $false}
+    if($Batch -ceq '1' -or !$State -or !(Test-LfoG2RuntimeContract $State.LFO.RuntimeContract) -or $State.LFO.G2RuntimeEnabled -isnot [bool] -or !$State.LFO.G2RuntimeEnabled){return $false}
     return ((Test-LfoG2SamePath $State.InstallRoot $InstallRoot) -and (Test-LfoG2SamePath $State.AppRoot $AppRoot) -and (Test-LfoG2SamePath $State.LFO.MemoryDirectory $DataRoot) -and (Test-LfoG2SamePath $State.LFO.ConfigPath $ConfigPath))
 }
 function Test-LfoG2UmaProfile($State,[string]$Device){

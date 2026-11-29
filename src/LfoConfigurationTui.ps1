@@ -151,7 +151,8 @@ function Show-LfoConfigurationTui {
                     [void]$sb.Append($blue+$esc+'[2J')
                     $lastWidth=$width;$lastHeight=$height
                 }
-                [void]$sb.Append($esc+'[H'+$blue+(Fit ' LFO-CONFIG  |  Configuration Manager  |  v9.7-dev' $width)+$esc+'[K')
+                $runtimeLabel = if($Registry['Runtime.Version']){'Installed '+$Registry['Runtime.Version'].Default}else{'LFO v9.7.0 and later'}
+                [void]$sb.Append($esc+'[H'+$blue+(Fit (' LFO-CONFIG  |  '+$runtimeLabel) $width)+$esc+'[K')
                 [void]$sb.Append([Environment]::NewLine+$cyan+(Fit (' '+$sections[$si]+'  |  '+$(if($Session){'session + persistent'}else{'persistent settings'})) $width)+$esc+'[K'+$blue)
                 [void]$sb.Append([Environment]::NewLine+(Fit ($rule*$width) $width)+$esc+'[K')
                 for($i=0;$i -lt $rows;$i++){
@@ -217,7 +218,8 @@ function Show-LfoConfigurationTui {
         }
     }
     while($true){
-        Write-Host ('LFO-CONFIG | '+$sections[$si]+' | '+$status)
+        $runtimeLabel = if($Registry['Runtime.Version']){'Installed '+$Registry['Runtime.Version'].Default}else{'LFO v9.7.0 and later'}
+        Write-Host ('LFO-CONFIG | '+$runtimeLabel+' | '+$sections[$si]+' | '+$status)
         $items=@($Registry.Values|Where-Object Section -eq $sections[$si])
         for($i=0;$i -lt $items.Count;$i++){Write-Host ('{0,2} {1} = {2} [{3}]' -f ($i+1),$items[$i].DisplayLabel,(Label (Get-LfoConfigurationValue $Registry $work $items[$i].Id)),$items[$i].Apply) -ForegroundColor $(if($items[$i].Dimmed){'DarkGray'}else{'Gray'})}
         Write-Host 'n/p section | number edit | h<number> help | s save | f profiles | v validate | q exit | x cancel'

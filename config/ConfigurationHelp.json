@@ -1,4 +1,24 @@
 {
+  "Chat.Metacognitive.PreMode": [
+    "Evaluate routing before the first local model request.",
+    "OFF skips PRE classification. OBSERVE records the match and proposal. ACTIVE can apply supported proposals in AUTO. Explicit route and source instructions retain authority in every mode."
+  ],
+  "Chat.Metacognitive.PostMode": [
+    "Evaluate the completed original model answer before any handoff.",
+    "OFF skips POST classification. OBSERVE records the proposal without changing the turn. ACTIVE can apply a supported route change or one bounded local recovery. Inherited PRE evidence does not count as a new POST warrant."
+  ],
+  "Chat.Metacognitive.ContextPolicy": [
+    "Select SEC-03 framing for eligible LOCAL turns.",
+    "BASELINE retains installed behavior. SEPARATED sends historical context as quoted evidence and keeps the existing response schema. FULL, COMPACT and VALIDATED retain their P144 behavior."
+  ],
+  "Chat.Metacognitive.ContextCompression": [
+    "Optionally prune eligible bounded continuity data with SEPARATED context.",
+    "When applicability is unknown, retain the full bounded context."
+  ],
+  "Runtime.L1MCalibration": [
+    "Complexity and ExternalNeed are independent, revisioned observations.",
+    "Frozen P143C calibration keeps engineering priors and empirical uncertainty separate. Sparse or prior-only evidence cannot authorize escalation. Explicit authority and supported qualitative policy govern routing."
+  ],
   "Runtime.Device": [
     "Selects the execution profile for the next LFO launch.",
     "Auto resolves the device using the launcher policy and installed profile. CPU uses the CPU profile; GPU uses the discrete GPU profile; UMA uses the shared-memory accelerator profile (e.g. Strix Halo). Each selects the corresponding provisioned model alias and context. An explicit -Device parameter overrides this setting."
