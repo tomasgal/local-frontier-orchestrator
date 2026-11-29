@@ -1053,13 +1053,10 @@ function Get-LfoPartialJsonAnswer([string]$Content,[string]$Field='answer',[swit
     return ''
 }
 
-function Invoke-QwenLocalApi {
-    # Distinguish PowerShell prompt/schema construction from the HTTP model
-    # request. Both FULL and COMPACT share identical instrumentation.
-    $prepareSw = [Diagnostics.Stopwatch]::StartNew()
+function New-QwenLocalRequest([ValidateSet('Default','A','B','C')][string]$MemoryPlacement = 'Default') {
     $bodyObj = @{
         model      = $Model
-        messages   = @(Get-QwenConversationMessages)
+        messages   = @(Get-QwenConversationMessages -MemoryPlacement $MemoryPlacement)
         think      = $script:ThinkEnabled
         stream     = $false
         keep_alive = '5m'
@@ -1074,6 +1071,14 @@ function Invoke-QwenLocalApi {
     }
 
     $bodyObj.options.num_predict = Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
+    return $bodyObj
+}
+
+function Invoke-QwenLocalApi {
+    # Distinguish PowerShell prompt/schema construction from the HTTP model
+    # request. Both FULL and COMPACT share identical instrumentation.
+    $prepareSw = [Diagnostics.Stopwatch]::StartNew()
+    $bodyObj = New-QwenLocalRequest
     if($script:LfoG2ComputeRecord){
         $script:LfoG2ComputeRecord.baseline_num_predict=$bodyObj.options.num_predict
         $script:LfoG2ComputeRecord.request_message_count=@($bodyObj.messages).Count
