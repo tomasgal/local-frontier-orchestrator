@@ -84,21 +84,42 @@ function Get-P132Stats([double[]]$Values){
     $median=if($n%2){$a[[int][math]::Floor($n/2)]}else{($a[$n/2-1]+$a[$n/2])/2}
     [pscustomobject]@{n=$n;sum=$sum;mean=$sum/$n;median=$median;p95=$a[[int][math]::Ceiling(0.95*$n)-1]}
 }
+function Test-P132D1NoInference($Trace){
+    # New trace schema records CPU retrieval, preparation and storage as well
+    # as model calls. Allow only the known CPU phases for the typed D1 route.
+    if(!$Trace -or $Trace.local_raw -or $Trace.frontier_raw){return $false}
+    $allowed=@('retrieval','prepare','store')
+    return (@($Trace.dev4_phases|Where-Object {$_ -and ($_.kind -cnotin $allowed -or $null -ne $_.prompt_eval_count -or $null -ne $_.eval_count)}).Count -eq 0)
+}
 function New-P132Diagnostics($Traces,$Rows,[string]$Data){
+    
     $phases=@($Traces|ForEach-Object {$_.dev4_phases}|Where-Object {$_})
-    $byPhase=@(foreach($g in ($phases|Group-Object phase)){
+    $byPhase=@(foreach($g in ($phases|Group-Object kind,phase)){
         $v=@($g.Group|Where-Object {$null -ne $_.wall_seconds}|ForEach-Object {[double]$_.wall_seconds})
-        [pscustomobject]@{phase=$g.Name;calls=$g.Count;wall=Get-P132Stats $v;input_tokens=($g.Group|Measure-Object -Property prompt_eval_count -Sum -ErrorAction SilentlyContinue).Sum;output_tokens=($g.Group|Measure-Object -Property eval_count -Sum -ErrorAction SilentlyContinue).Sum}
+        [pscustomobject]@{phase=$g.Group[0].phase;kind=$g.Group[0].kind;calls=$g.Count;wall=Get-P132Stats $v;input_tokens=($g.Group|Measure-Object -Property prompt_eval_count -Sum -ErrorAction SilentlyContinue).Sum;output_tokens=($g.Group|Measure-Object -Property eval_count -Sum -ErrorAction SilentlyContinue).Sum}
     })
     $sem=@($Rows|Where-Object {$_.payload.scope_id -like 'p128:*'}|ForEach-Object payload)
     $evals=@($sem|ForEach-Object {$_.phases}|ForEach-Object evaluation)
     $secondary=@($evals|ForEach-Object secondary|Where-Object {$_})
     $nano=@($evals|ForEach-Object nano|Where-Object {$_})
+    $validEvals=@($evals|Where-Object {$_.nano -and @($_.nano.rows|Where-Object status -ceq 'INVALID').Count -eq 0})
+    $normalSem=@($sem|Where-Object {$_.phases.Count -eq 2 -and @($_.phases|Where-Object {@($_.evaluation.nano.rows|Where-Object status -ceq 'INVALID').Count -gt 0}).Count -eq 0})
+    $npuByPhase=@(foreach($phaseName in @('PRE','POST')){
+        $subset=@($validEvals|Where-Object phase -ceq $phaseName)
+        $tokens=@(foreach($e in $subset){
+            try{$v=ConvertFrom-Json -InputObject $e.nano.raw -ErrorAction Stop;if($null -ne $v.usage.input_tokens){[double]$v.usage.input_tokens}}catch{}
+        })
+        [pscustomobject]@{phase=$phaseName;valid_nano_calls=$subset.Count;nano_ms=Get-P132Stats @($subset|ForEach-Object {[double]$_.nano.ms});nano_input_tokens=Get-P132Stats $tokens;secondary_calls=@($subset|ForEach-Object secondary|Where-Object {$_}).Count;gpu_adjudications=@($subset|Where-Object {$_.gpu -and $_.gpu.calls -gt 0}).Count}
+    })
     $sizes=@(if(Test-Path -LiteralPath $Data){Get-ChildItem -LiteralPath $Data -Recurse -File|Group-Object Extension|ForEach-Object {[pscustomobject]@{extension=$_.Name;files=$_.Count;bytes=($_.Group|Measure-Object Length -Sum).Sum}}})
     [pscustomobject]@{
-        schema='p132-passive-diagnostics-v1';scope='MIXED_RUNTIME_ONLY';extra_model_calls=0
+        schema='p132-passive-diagnostics-v2';scope='MIXED_RUNTIME_ONLY';extra_model_calls=0
         answer_seconds=Get-P132Stats @($Traces|Where-Object {$null -ne $_.answer_seconds}|ForEach-Object {[double]$_.answer_seconds})
-        gpu_phases=@($byPhase|Sort-Object {$_.wall.sum} -Descending)
+        gpu_phases=@($byPhase|Where-Object kind -ceq 'model'|Sort-Object {$_.wall.sum} -Descending)
+        non_model_phases=@($byPhase|Where-Object kind -cne 'model'|Sort-Object {$_.wall.sum} -Descending)
+        npu_by_phase=$npuByPhase
+        invalid_nano_phases=$evals.Count-$validEvals.Count
+        valid_nano_main_overlap_ms=Get-P132Stats @($normalSem|Where-Object {$null -ne $_.parallel_pre.overlap_ms}|ForEach-Object {[double]$_.parallel_pre.overlap_ms})
         nano_ms=Get-P132Stats @($nano|ForEach-Object {[double]$_.ms})
         secondary_ms=Get-P132Stats @($secondary|ForEach-Object {[double]$_.ms})
         nano_main_overlap_ms=Get-P132Stats @($sem|ForEach-Object {[double]$_.parallel_pre.overlap_ms})
@@ -126,9 +147,19 @@ if($Mode -ceq 'Unit'){
         foreach($i in @(0,3,4,11)){Assert-P132 (!(Test-LfoG2P131BEligible $bank[$i].prompt $bank[$i].mode)) ('Protected scope: '+$bank[$i].id)}
         $v=Get-P132Stats @(1,2,3,4)
         Assert-P132 ($v.median -eq 2.5 -and $v.sum -eq 10 -and $v.p95 -eq 4 -and (Get-P132Stats @()).n -eq 0) 'Diagnostic statistics'
-        $t=@([pscustomobject]@{answer_seconds=2;dev4_phases=@([pscustomobject]@{phase='local_generation';wall_seconds=1;prompt_eval_count=10;eval_count=4});l2_applied_count=0;memory_compacted=$false})
+        $cpu=[pscustomobject]@{phase='l2_retrieval';kind='retrieval';wall_seconds=0.01;prompt_eval_count=$null;eval_count=$null}
+        $gpu=[pscustomobject]@{phase='local_generation';kind='model';wall_seconds=1;prompt_eval_count=10;eval_count=4}
+        $d1Trace=[pscustomobject]@{local_raw='';frontier_raw='';dev4_phases=@($cpu,[pscustomobject]@{phase='l1_persistence';kind='store';prompt_eval_count=$null;eval_count=$null})}
+        Assert-P132 (Test-P132D1NoInference $d1Trace) 'D1 CPU telemetry permitted'
+        $d1Trace.dev4_phases+=@($gpu)
+        Assert-P132 (!(Test-P132D1NoInference $d1Trace)) 'D1 model telemetry forbidden'
+        $d1Trace.dev4_phases=@([pscustomobject]@{phase='frontier';kind='frontier'})
+        Assert-P132 (!(Test-P132D1NoInference $d1Trace)) 'D1 frontier telemetry forbidden'
+        $d1Trace.dev4_phases=@($cpu);$d1Trace.local_raw='unexpected response'
+        Assert-P132 (!(Test-P132D1NoInference $d1Trace)) 'D1 raw model response forbidden'
+        $t=@([pscustomobject]@{answer_seconds=2;dev4_phases=@($gpu,$cpu);l2_applied_count=0;memory_compacted=$false})
         $diag=New-P132Diagnostics $t @() $tmp
-        Assert-P132 ($diag.extra_model_calls -eq 0 -and $diag.gpu_phases[0].calls -eq 1 -and $diag.gpu_phases[0].input_tokens -eq 10) 'Passive diagnostics'
+        Assert-P132 ($diag.extra_model_calls -eq 0 -and $diag.gpu_phases[0].calls -eq 1 -and $diag.gpu_phases[0].input_tokens -eq 10 -and $diag.gpu_phases.Count -eq 1 -and $diag.non_model_phases.Count -eq 1 -and $diag.non_model_phases[0].phase -ceq 'l2_retrieval') 'Passive diagnostics'
         Write-Host 'P132 unit fixture, generated config, model policy, diagnostics and scope PASS'
     }finally{Remove-Item -LiteralPath $tmp -Recurse -Force}
     return
@@ -320,7 +351,7 @@ try{
     }
     $gates.all_modes=$true
     $d1=@($rows|Where-Object {$_.payload.user.turn_id -eq 4 -and $_.payload.effective_g2_route -ceq 'D1'})
-    Assert-P132 ($d1.Count -eq 1 -and $logs[3].assistant -ceq '$$23 + 9 = 32$$' -and @($traces[3].dev4_phases|Where-Object {$_}).Count -eq 0 -and $logs[4].assistant -ceq '$$5+9=17$$') 'D1/protection integration'
+    Assert-P132 ($d1.Count -eq 1 -and $logs[3].assistant -ceq '$$23 + 9 = 32$$' -and (Test-P132D1NoInference $traces[3]) -and $logs[4].assistant -ceq '$$5+9=17$$') 'D1/protection integration'
     $gates.integrated_d1_protected=$true
     Assert-P132 (@($index[7].history|Where-Object {$_.locator.turn_id -eq 6 -and $_.text -ceq $bank[5].prompt}).Count -eq 1) 'Prior user source unavailable after restart'
     $gates.history_restart=$true
