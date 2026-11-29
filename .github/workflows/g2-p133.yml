@@ -20,7 +20,7 @@ jobs:
       - name: Parse installed runtime and migration scripts
         shell: powershell
         run: |
-          foreach($path in @('LFO.ps1','src/QwenChat.ps1','src/LfoG2InstalledRuntime.ps1','install/Install-LFO.ps1','research/g2/Invoke-G2P132.ps1','tests/Test-LfoG2InstalledRuntime.ps1')){
+          foreach($path in @('LFO.ps1','src/QwenChat.ps1','src/LfoG2InstalledRuntime.ps1','install/Install-LFO.ps1','install/Invoke-Lfo970Promotion.ps1','research/g2/Invoke-G2P132.ps1','tests/Test-LfoG2InstalledRuntime.ps1')){
             $tokens=$null;$errors=$null
             $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path $path).Path,[ref]$tokens,[ref]$errors)
             if($errors.Count){$errors|Format-List|Out-Host;throw "Parse failed: $path"}
