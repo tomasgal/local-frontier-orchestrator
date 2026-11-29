@@ -44,6 +44,23 @@ UMA requires existing compatible native Ollama, the 35B base model and FastFlowL
 - **Service lifecycle:** reuse compatible running Ollama, SurrealDB and reference FLM services; launch missing owned services where supported and clean up only owned processes.
 - **Deployment:** reversible P133 side-by-side promotion with cold backup; three fresh-install profiles share one pinned wrapper. CPU/GPU disable the installed G2 adapter pending separate development.
 
+## Version history (newest first)
+
+| Release | Principal contribution |
+|---|---|
+| **[v9.7.0](docs/RELEASE_V9.7.0.md)** | Installed generic G2, CPU/NPU/GPU reference, configuration manager, reversible migration, three bootstrap profiles |
+| [v9.6.8](docs/RELEASE_V9.6.8.md) | Runtime-owned epistemic provenance, forced LOCAL policy, separated annotations and progress |
+| [v9.6.7](docs/RELEASE_V9.6.7.md) | Interactive streaming, routing and transport |
+| [v9.6.6](docs/RELEASE_V9.6.6.md) | Windows UMA profile |
+| [v9.6.5](docs/RELEASE_V9.6.5.md) | Mediator sweeps, frozen-response/replay and paired audit tooling |
+| [v9.6.4](docs/RELEASE_V9.6.4.md) | Installer security and dependency integrity |
+| [v9.6.3](docs/RELEASE_V9.6.3.md) | Controlled Windows runtime, unattended experiments, priority study |
+| [v9.6.2](https://github.com/tomasgal/local-frontier-orchestrator/tree/v9.6.2) | Operational Windows L0–L4 bootstrap; Zenodo [10.5281/zenodo.23373391](https://doi.org/10.5281/zenodo.23373391) |
+| v9.6.1 | Conservative L4 recording and manual analysis |
+| v9.5 / v9.4 | Frozen L3 retrieval / L2 structured memory milestones |
+
+Detailed historical implementation notes remain in versioned release documents and frozen research records, rather than in this entry page.
+
 ## Architecture and G2
 
 ~~~text
@@ -184,23 +201,6 @@ In reference INTERVENE mode, `G2-CALC/1 SUM 41 16` returns 57 without calling th
 - **Windows CI:** [runtime contracts](https://github.com/tomasgal/local-frontier-orchestrator/actions/runs/46214319894) and [bootstrap packaging](https://github.com/tomasgal/local-frontier-orchestrator/actions/runs/46214319992) passed. Fresh-host wrapper live acceptance and CPU/GPU G2 calibration remain untested.
 
 These establish bounded engineering feasibility, not general detector accuracy, causal human debiasing, cross-model transfer or long-term reliability. See the [complete research report](research/g2/G2_IMPLEMENTATION_REPORT.md).
-
-## Version history (newest first)
-
-| Release | Principal contribution |
-|---|---|
-| **[v9.7.0](docs/RELEASE_V9.7.0.md)** | Installed generic G2, CPU/NPU/GPU reference, configuration manager, reversible migration, three bootstrap profiles |
-| [v9.6.8](docs/RELEASE_V9.6.8.md) | Runtime-owned epistemic provenance, forced LOCAL policy, separated annotations and progress |
-| [v9.6.7](docs/RELEASE_V9.6.7.md) | Interactive streaming, routing and transport |
-| [v9.6.6](docs/RELEASE_V9.6.6.md) | Windows UMA profile |
-| [v9.6.5](docs/RELEASE_V9.6.5.md) | Mediator sweeps, frozen-response/replay and paired audit tooling |
-| [v9.6.4](docs/RELEASE_V9.6.4.md) | Installer security and dependency integrity |
-| [v9.6.3](docs/RELEASE_V9.6.3.md) | Controlled Windows runtime, unattended experiments, priority study |
-| [v9.6.2](https://github.com/tomasgal/local-frontier-orchestrator/tree/v9.6.2) | Operational Windows L0–L4 bootstrap; Zenodo [10.5281/zenodo.23373391](https://doi.org/10.5281/zenodo.23373391) |
-| v9.6.1 | Conservative L4 recording and manual analysis |
-| v9.5 / v9.4 | Frozen L3 retrieval / L2 structured memory milestones |
-
-Detailed historical implementation notes remain in versioned release documents and frozen research records, rather than in this entry page.
 
 ## Roadmap
 
