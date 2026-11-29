@@ -6,7 +6,7 @@
     HistoryMaxMessages = 12
 
     # P144 candidates. BASELINE retains the existing context policy.
-    RuntimeVersion = 'v9.7.1-dev'
+    RuntimeVersion = 'v9.7.1'
     Metacognitive = @{ PreMode = 'OBSERVE'; PostMode = 'OBSERVE'; ContextPolicy = 'BASELINE'; ContextCompression = $false }
 
     # Existing R1 service and current-user credential; no automatic DB bootstrap.

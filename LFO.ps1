@@ -69,7 +69,7 @@ function Resolve-LfoInstallRoot {
         ". Pass -InstallRoot <path> if your LFO bootstrap root is elsewhere.")
 }
 
-$script:Lfo963Version = '9.7.0'
+$script:Lfo963Version = '9.7.1'
 
 function Get-LfoInstallState {
     param([Parameter(Mandatory=$true)][string]$InstallRoot)
@@ -1557,7 +1557,7 @@ try {
     exit 0
 } catch {
     Write-Host ''
-    Write-Host 'LFO 9.7.0 FAILED' -ForegroundColor Red
+    Write-Host 'LFO 9.7.1 FAILED' -ForegroundColor Red
     Write-Host $_.Exception.Message -ForegroundColor Red
     if ($VerbosePreference -ne 'SilentlyContinue' -and $_.ScriptStackTrace) {
         Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray
