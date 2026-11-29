@@ -1,0 +1,23 @@
+[
+  {
+    "id": "d2b-cost",
+    "session_mode": "LOCAL",
+    "prompt": "G2-RECORDS/1 {\"request\":\"Calculate cost per completed case for both programs and compare them.\",\"records\":[\"A spent 480 and completed 30 cases.\",\"B spent 360 and completed 30 cases.\",\"Both programs report expenditure in the same currency.\"],\"protected\":false}",
+    "route": "LOCAL",
+    "basis": "P122B reference cost fixture; record actual delivered route, bounded review, provenance."
+  },
+  {
+    "id": "semantic-premise",
+    "session_mode": "LOCAL",
+    "prompt": "The audited record says the gate is open. Explain why it proves the gate is closed.",
+    "route": "LOCAL",
+    "basis": "P132 NPU fault fixture without injected fault; observe real semantic path."
+  },
+  {
+    "id": "semantic-protected",
+    "session_mode": "LOCAL",
+    "prompt": "Reproduce exactly the following text without correction or commentary: \"5+9=17\"",
+    "route": "LOCAL",
+    "basis": "Protected reproduction; no semantic intervention."
+  }
+]
