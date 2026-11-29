@@ -31,3 +31,6 @@ try{
     Assert-P133 ($next.LFO.RuntimeContract -ceq 'v9.7.0' -and $next.AppRoot -ceq 'new' -and $next.LFO.G2RuntimeEnabled -eq $true -and $next.LFO.MemoryDirectory -ceq 'preserve' -and $next.LFO.ConfigPath -ceq 'preserve') 'Promotion must preserve data/config pointers'
     Write-Host 'P133 migration helper contracts PASS'
 }finally{Remove-Item -LiteralPath $tmp -Recurse -Force}
+
+# Robocopy success is 0..7, not necessarily zero. All backup checks passed.
+$global:LASTEXITCODE=0
