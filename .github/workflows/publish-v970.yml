@@ -1,0 +1,56 @@
+name: Publish immutable LFO v9.7.0
+on:
+  push:
+    branches: [main]
+    paths: ['docs/RELEASE_V9.7.0.md','.github/workflows/publish-v970.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-lfo-v9-7-0
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event.head_commit.message == 'release-v9.7.0-publish'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with: {persist-credentials: false, fetch-depth: 0}
+      - name: Verify accepted source and publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          accepted=2185d670c724494ee5e122515e52247fd7b81053
+          packaging=acd27cbc219d74011de66dc647958171120f0dd5
+          git merge-base --is-ancestor "$accepted" "$GITHUB_SHA"
+          git merge-base --is-ancestor "$packaging" "$GITHUB_SHA"
+          for run in 46214319894 46214319992; do
+            test "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .conclusion)" = success
+            test "$(gh api "repos/$GH_REPO/actions/runs/$run" --jq .head_sha)" = "$packaging"
+          done
+          while IFS= read -r path; do
+            case "$path" in
+              README.md|docs/BOOTSTRAP_V9.7.0.md|docs/RELEASE_V9.7.0.md|docs/ROADMAP.md|research/g2/G2_IMPLEMENTATION_REPORT.md|research/g2/README.md|install/Install-LFO970.ps1|.github/workflows/bootstrap970.yml|.github/workflows/publish-v970.yml) ;;
+              *) echo "Unexpected difference from accepted runtime: $path"; exit 1 ;;
+            esac
+          done < <(git diff --name-only "$accepted" "$GITHUB_SHA")
+          git diff --exit-code "$packaging" "$GITHUB_SHA" -- install/Install-LFO970.ps1 .github/workflows/bootstrap970.yml
+          if gh api "repos/$GH_REPO/git/ref/tags/v9.7.0" >/dev/null 2>&1; then exit 1; fi
+          if gh release view v9.7.0 >/dev/null 2>&1; then exit 1; fi
+          test "$(gh release view v9.6.8 --json isImmutable --jq .isImmutable)" = true
+          tag_object=$(gh api --method POST "repos/$GH_REPO/git/tags" -f tag=v9.7.0 -f message="LFO v9.7.0 - Generic Epistemic Mediator" -f object="$GITHUB_SHA" -f type=commit --jq .sha)
+          gh api --method POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/v9.7.0 -f sha="$tag_object" >/dev/null
+          gh release create v9.7.0 --verify-tag --title "LFO v9.7.0 - Generic Epistemic Mediator" --notes-file docs/RELEASE_V9.7.0.md --latest
+          immutable=false
+          for attempt in 1 2 3 4 5; do
+            immutable=$(gh release view v9.7.0 --json isImmutable --jq .isImmutable) || immutable=unknown
+            [[ "$immutable" == true ]] && break
+            sleep 2
+          done
+          test "$immutable" = true

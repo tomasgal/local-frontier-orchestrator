@@ -1,4 +1,8 @@
-# G2 pilot 01
+# G2 research programme — P01–P133
+
+Reference P133 installed production acceptance passed on 2026-11-29 (operator console). See the [consolidated implementation and research report](G2_IMPLEMENTATION_REPORT.md), [v9.7.0 release notes](../../docs/RELEASE_V9.7.0.md), and [CES specification](../../docs/COUPLED_EPISTEMIC_SHAPING.md). The following pilot notes are historical evidence, not instructions to restart accepted milestones.
+
+## G2 pilot 01
 
 Exploratory engineering pilot only. Offline corpus has 42 author-labelled cases, evaluated at LOW/MEDIUM/HIGH (126 classifications). It deliberately contains paraphrases, multi-line answers, legitimate quotations, historical statements and ambiguous scope. Labels are working semantic judgments, not independent blinded annotation. E1 evaluates contradiction and insufficient evidence separately. E4 distinguishes explicit asymmetric evidence requests from explicit framing. ABSTAIN is not proof of no phenomenon: report missed positives, false flags on NO_TARGET, and ambiguous cases separately. No threshold selection based on this corpus may be described as confirmatory.
 

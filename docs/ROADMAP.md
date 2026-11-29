@@ -1,8 +1,13 @@
 # Roadmap
 
-## v9.7.0 G2 release candidate — 2026-11-29
+## v9.7.0 G2 — 2026-11-29
 
-P132C DEV technical acceptance passed 13/13 gates and 25 live turns. P133 installed-runtime admission, on-demand reference NPU service and reversible promotion are prepared; actual installed acceptance and immutable publication are pending. Stable v9.6.8 remains the published reference until closure. See [candidate notes](RELEASE_V9.7.0.md) and [G2 report](../research/g2/G2_IMPLEMENTATION_REPORT.md). G4/v10 frontier/OS adapters remain separate.
+P132C DEV technical acceptance passed 13/13 gates and 25 live turns. P133 reference installed smoke, reversible production promotion and production OBSERVE confirmation passed (`P133_PRODUCTION_PASS`, operator console); receipt JSON not independently inspected. See [release notes](RELEASE_V9.7.0.md), [bootstraps](BOOTSTRAP_V9.7.0.md) and [G2 report](../research/g2/G2_IMPLEMENTATION_REPORT.md). G4/v10 remains separate.
+
+### Planned v9.7.1 and v9.7.2
+
+- v9.7.1: preserve deterministic G2 competencies without NPU; explicit detector-free CPU/GPU profiles.
+- v9.7.2: experimentally evaluate single-model G2 on CPU and GPU, with separate calibration and acceptance. No auxiliary model or serial swapping of different GPU models.
 
 ## Current programme — L2 CLOSED → L3 CLOSED → L4 operational recording / frozen research milestones
 

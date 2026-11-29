@@ -2,12 +2,12 @@
 
 **Project:** Local Frontier Orchestrator (LFO), generic epistemic mediator G2, v9.7.0 series  
 **Checkpoint date:** 2026-11-29  
-**Status:** Construction and DEV technical acceptance (P132C) complete. P133 release candidate prepared; installed-host smoke, production promotion and immutable publication pending.  
+**Status:** Construction and DEV technical acceptance (P132C) complete. P133 reference installed smoke and production promotion passed on 2026-11-29 (operator console); immutable publication is the release boundary.  
 **Reference DEV checkpoint:** `18e00fbb48c24239b6fafa973c1f5e2c90fb9429`.
 
 ## Executive summary
 
-G2 is a local, non-personalizing epistemic mediator for the coupled human–AI cognitive system. It separates evidence provenance, deterministic computation, bounded semantic detection and authorization of interventions. Across the numbered P01–P133 engineering programme, exploratory prompt-shaping experiments gave way to a heterogeneous CPU/NPU/GPU architecture. P131 produced a negative result: no active correction and no measured quality improvement in 24 paired dialogues. P131B added source-bound conversational history, analytical passage handling, selective escalation and bounded revision; in 36 paired dialogues (100 turns), three material corrections were attributed to the revision mechanism with no observed material regression in the blinded review. P132C passed 13 technical gates across 25 live turns. These results establish bounded engineering feasibility, not population-level debiasing, universal detector accuracy or cross-model validity. P133 prepares the installed runtime and reversible deployment; installed-host acceptance is a distinct release condition.
+G2 is a local, non-personalizing epistemic mediator for the coupled human–AI cognitive system. It separates evidence provenance, deterministic computation, bounded semantic detection and authorization of interventions. Across the numbered P01–P133 engineering programme, exploratory prompt-shaping experiments gave way to a heterogeneous CPU/NPU/GPU architecture. P131 produced a negative result: no active correction and no measured quality improvement in 24 paired dialogues. P131B added source-bound conversational history, analytical passage handling, selective escalation and bounded revision; in 36 paired dialogues (100 turns), three material corrections were attributed to the revision mechanism with no observed material regression in the blinded review. P132C passed 13 technical gates across 25 live turns. These results establish bounded engineering feasibility, not population-level debiasing, universal detector accuracy or cross-model validity. P133 completed the installed runtime and reversible deployment on the reference host; installed-host acceptance is distinct from general efficacy.
 
 ## 1. Subject and research question
 
@@ -50,7 +50,7 @@ The reference environment for the final live pilots was Windows PowerShell 5.1, 
 | P129–P131 | Configurable model roles, external corpora and a negative paired experiment. |
 | P131B | Historical L0 evidence, analytical quotations, more selective escalation, new POST_SOURCE_CONFLICT predicate and actual bounded revision. |
 | P132–P132C | Technical acceptance, verifier corrections, parametric contracts, natural-language metamorphic inputs and passive diagnostics. |
-| P133 | Installed-runtime admission, on-demand lifecycle, isolated installed smoke, cold backup, pointer promotion, rollback and immutable release gate. Live production acceptance remains pending. |
+| P133 | Installed-runtime admission, on-demand lifecycle, isolated installed smoke, cold backup, pointer promotion, rollback and immutable release gate. Reference production acceptance passed. |
 
 Documentation and runners: [G2 research directory](./), [NPU research P32–P55](NPU_EVALUATION_P32_P55.md), [P90](P90_CONSTRUCT_OUTPUT.md), [P108](P108_INTEGRATED_ORCHESTRATOR.md), [P118–P119](P118_P119_CONSOLIDATION.md).
 
@@ -172,7 +172,7 @@ The production candidate has explicit installed-state admission bound to runtime
 
 The promotion script prepares a side-by-side application and an empty isolated smoke store. Following successful verification, it creates a cold backup of existing production memory, configuration, launchers and RocksDB, verifies every file's hash and switches the application pointer. The original application remains available. The production OBSERVE smoke requires new source-bound records. Rollback restores the application pointer and launchers while preserving new conversations; old databases are not restored automatically. No experimental log or credential is published.
 
-**P133 has not yet passed live installed acceptance.** Preparation succeeded on the reference host, but the promotion gate rejected an incomplete or absent four-turn smoke sequence before production changes. This report does not establish successful migration or the existence of the v9.7.0 tag. The immutable release is conditional on the P133 receipt; accepted runtime code must remain unchanged after smoke, with any closing commit limited to documentation. The v10/G4 flexible frontier provider/client and OS runtime adapters remain a separate objective.
+**P133 reference production acceptance passed on 2026-11-29.** Two earlier smoke attempts contained extra turns and were rejected by the fixed four-turn gate before production changes; they were retained as separate diagnostics. The accepted sequence demonstrated OFF, OBSERVE, typed D1 INTERVENE (41 + 16 = 57 in 0.12 s), and ADVISE with one reported provisional observation. PRE overlaps were 617.1 and 611.8 ms. Promotion reported `P133_PROMOTED_PENDING_SMOKE`; the normal installed LOCAL/OBSERVE turn reported a 740.4 ms PRE overlap and a stored semantic processing record; Confirm returned `P133_PRODUCTION_PASS`. These are operator-console observations, not an independently inspected receipt JSON or authenticated production L4 readback. The tested application commit is unchanged; the subsequent release closure adds documentation, bootstrap packaging and publication workflow. v10/G4 remains separate.
 
 ## 11. Reproducibility and reference checkpoints
 
@@ -182,12 +182,12 @@ The promotion script prepares a side-by-side application and an empty isolated s
 | P131 | commit `38c8a0f382855c07d81f27bf1a5bcf4a5fcecd58` |
 | P131B | commit `42c297b01e8f7d81ca9fdba8c68668ee7ad117fa`; export SHA-256 `d6a63ec7e9c87f8ae22e451a729323ae5839a5c4c3f40c02be19b4c6ca9b2b32` |
 | P132C | commit `18e00fbb48c24239b6fafa973c1f5e2c90fb9429`; export SHA-256 `5ed5fe048b14be41932a4f3a3d715d297e4d3e3c7768c5a3b4dee8e2b0e3f8cc`; seed 13203 |
-| P133 | candidate commit `2185d670c724494ee5e122515e52247fd7b81053`; [Windows CI](https://github.com/tomasgal/local-frontier-orchestrator/actions/runs/46212240378) passed; installed receipt and final release commit pending |
+| P133 | candidate commit `2185d670c724494ee5e122515e52247fd7b81053`; [Windows CI](https://github.com/tomasgal/local-frontier-orchestrator/actions/runs/46212240378) passed; operator console PASS; receipt JSON not independently inspected; subsequent publication boundary |
 
 An export hash identifies the specific original local artefact, not a public copy. Raw conversations, host-specific paths, credentials and private sources are excluded from this public report. A future formal research publication requires a sanitized reproducibility dataset and independent annotation; this report itself is not a peer-reviewed article.
 
-Detailed protocols: [P120](P120_DEV_RUNTIME_OBSERVE.md), [P122A](P122A.md), [P122B](P122B.md), [P123](P123.md), [P124–P128](P124-P128.md), [P129–P131](P129-P131.md), [P131B](P131B.md), [P132](P132.md), [release candidate notes](../../docs/RELEASE_V9.7.0.md). Previous immutable releases remain unchanged.
+Detailed protocols: [P120](P120_DEV_RUNTIME_OBSERVE.md), [P122A](P122A.md), [P122B](P122B.md), [P123](P123.md), [P124–P128](P124-P128.md), [P129–P131](P129-P131.md), [P131B](P131B.md), [P132](P132.md), [release notes](../../docs/RELEASE_V9.7.0.md). Previous immutable releases remain unchanged.
 
 ## 12. Conclusion
 
-The engineering hypothesis underlying G2 is supported within the tested scope: a heterogeneous local architecture can preserve source integrity, selectively assess a semantic defect and, in specific cases, materially correct an output without an observed unauthorized change to factual memory. Negative results identify the limits of the mechanism. The recommendation is to close the foundational construction phase, complete P133 on the reference host and develop v9.7.x through a monitored backlog, separate experiments and preservation of an immutable reference checkpoint.
+The engineering hypothesis underlying G2 is supported within the tested scope: a heterogeneous local architecture can preserve source integrity, selectively assess a semantic defect and, in specific cases, materially correct an output without an observed unauthorized change to factual memory. Negative results identify the limits of the mechanism. The recommendation is to close the foundational construction phase, preserve the accepted P133 reference host baseline and develop v9.7.x through a monitored backlog, separate experiments and preservation of an immutable reference checkpoint.
