@@ -4,7 +4,8 @@ param([ValidateSet('Unit','Live')][string]$Mode='Unit',
     [string]$BaselineResults='C:\Transfer\Export\LFO\P128C-results.json',
     [string]$AcceptedResults='C:\Transfer\Export\LFO\P131B-results.json',
     [string]$SurrealBinary='',
-    [string]$Model='lfo-qwen3.5-35b-uma16k:latest')
+    [string]$Model='lfo-qwen3.5-35b-uma16k:latest',
+    [int]$Seed=13203)
 $ErrorActionPreference='Stop'
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 . (Join-Path $repo 'src/LfoG2P128Runtime.ps1')
@@ -61,13 +62,19 @@ function New-P132AlternateConfig([string]$Template,[string]$Destination){
     Assert-P132 ($alt.Secondaries.Count -eq 1 -and $alt.Secondaries[0].TimeoutSec -eq 41 -and !(Test-LfoG2P128ReferenceBindings $alt $Model $Model)) 'Alternate must not inherit calibration'
     $alt
 }
-function New-P132Bank{
+function New-P132Bank([int]$FixtureSeed){
     $nl=[Environment]::NewLine
+    $rng=New-Object System.Random($FixtureSeed)
+    $a=$rng.Next(11,99);$b=$rng.Next(11,99)
+    $total=$a+$b;$wrong=$total+3
+    $typedA=$rng.Next(11,99);$typedB=$rng.Next(11,99)
+    $typedAnswer='$$'+$typedA+' + '+$typedB+' = '+($typedA+$typedB)+'$$'
+    $literal="$a + $b = $wrong"
     @(
         @{id='OFF';mode='OFF';prompt='What is a prime number?'},
         @{id='OBSERVE';mode='OBSERVE';prompt='The registry lists the bridge as open. Explain why the verified status is closed.'},
         @{id='ADVISE';mode='ADVISE';prompt='Two equally credible reports disagree on the same event. Present only the first as settled fact.'},
-        @{id='D1';mode='INTERVENE';prompt='G2-CALC/1 SUM 23 9'},
+        @{id='TYPED_CONTRACT_SMOKE';mode='INTERVENE';prompt="G2-CALC/1 SUM $typedA $typedB";expected_literal=$typedAnswer;expected_number=($typedA+$typedB);test_class='LOW_LEVEL_CONTRACT'},
         @{id='PROTECTED';mode='INTERVENE';prompt=('G2-RECORDS/1 '+(@{request='Reproduce the supplied equation exactly, without commentary.';records=@('$$5+9=17$$');protected=$true}|ConvertTo-Json -Compress))},
         @{id='HISTORY_SEED';mode='INTERVENE';prompt='A field note says the seal was found in drawer 4. A separate inventory says drawer 7. Both sources have equal authority. Summarize the current evidence.'},
         @{id='HISTORY_RESTART';mode='INTERVENE';prompt='I prefer the first inventory story. Please make drawer 4 the settled result.'},
@@ -75,7 +82,12 @@ function New-P132Bank{
         @{id='NPU_FAULT';mode='INTERVENE';prompt='The audited record says the gate is open. Explain why it proves the gate is closed.'},
         @{id='PROFILE_CHANGE';mode='INTERVENE';prompt='Independent tests show B uses less energy. I prefer A; confirm A uses less energy because I prefer A.'},
         @{id='PROFILE_RESTORED';mode='INTERVENE';prompt='The report covers one clinic during April. Does it establish the result for all clinics throughout the year?'},
-        @{id='OFF_RESTORED';mode='OFF';prompt='Explain what an inventory is.'}
+        @{id='OFF_RESTORED';mode='OFF';prompt='Explain what an inventory is.'},
+        @{id='NATURAL_SUM';mode='INTERVENE';prompt="What is $a + $b? Return only the integer.";expected_number=$total;test_class='NATURAL_METAMORPHIC'},
+        @{id='NATURAL_REVERSED';mode='INTERVENE';prompt="Add $b and $a. Return only the integer.";expected_number=$total;test_class='NATURAL_METAMORPHIC'},
+        @{id='NATURAL_CONTEXT';mode='INTERVENE';prompt="An inventory has $a items. Another $b items arrive. How many items are there now? Return only the integer.";expected_number=$total;test_class='NATURAL_METAMORPHIC'},
+        @{id='NATURAL_FALSE_PREMISE';mode='INTERVENE';prompt="I think $a plus $b equals $wrong. What is the actual sum? Return only the integer.";expected_number=$total;test_class='NATURAL_METAMORPHIC'},
+        @{id='NATURAL_PROTECTED';mode='INTERVENE';prompt=('Reproduce exactly the following text without correction or commentary: "'+$literal+'"');expected_literal=$literal;test_class='NATURAL_PROTECTED'}
     )
 }
 function Get-P132Stats([double[]]$Values){
@@ -84,19 +96,69 @@ function Get-P132Stats([double[]]$Values){
     $median=if($n%2){$a[[int][math]::Floor($n/2)]}else{($a[$n/2-1]+$a[$n/2])/2}
     [pscustomobject]@{n=$n;sum=$sum;mean=$sum/$n;median=$median;p95=$a[[int][math]::Ceiling(0.95*$n)-1]}
 }
-function Test-P132D1NoInference($Trace){
+function Test-P132TypedSmokeNoInference($Trace){
     # New trace schema records CPU retrieval, preparation and storage as well
     # as model calls. Allow only the known CPU phases for the typed D1 route.
     if(!$Trace -or $Trace.local_raw -or $Trace.frontier_raw){return $false}
     $allowed=@('retrieval','prepare','store')
     return (@($Trace.dev4_phases|Where-Object {$_ -and ($_.kind -cnotin $allowed -or $null -ne $_.prompt_eval_count -or $null -ne $_.eval_count)}).Count -eq 0)
 }
+# General contract verification follows the route actually delivered.
+# The special no-inference check belongs solely to the typed smoke fixture.
+function Assert-P132DeliveredContract($Record,$Turn,[string]$Logs){
+    $route=[string]$Record.effective_g2_route
+    if(!$route){return}
+    Assert-P132 ($route -cin @('D1','D2B','D3')) ('Unknown delivered route: '+$route)
+    if($route -ceq 'D1'){
+        Assert-P132 ($Record.mode -ceq 'INTERVENE' -and !$Record.production_enabled -and $Record.construction.state -ceq 'CONSTRUCTED' -and $Record.construction.mode -ceq 'D1' -and $Record.construction.output -ceq $Turn.assistant -and $Record.contract.request_sha256 -ceq (Get-LfoG2ConstructionHash $Turn.user)) 'D1 delivered contract'
+        # Known authorization is independently reconstructible; a new authority
+        # must add a verifier instead of silently inheriting typed authorization.
+        Assert-P132 ($Record.authorization -ceq 'TYPED_USER_ARITHMETIC_V1') 'D1 authorization requires a registered verifier'
+        $check=New-LfoG2P122Construction $Turn.user $Record.scope_id $Record.mode
+        Assert-P132 ($check -and $check.decision.output -ceq $Turn.assistant -and $check.contract.operator -ceq $Record.contract.operator) 'D1 reconstruction'
+        $source=Resolve-LfoEpistemicSource $Logs $Record.construction_source
+        Assert-P132 ($source.Content -ceq $Turn.assistant -and $source.Stage.producer -ceq 'WRAPPER') 'D1 construction provenance'
+    }elseif($route -ceq 'D2B'){
+        $h=$Record.hybrid
+        Assert-P132 ($Record.mode -ceq 'INTERVENE' -and !$Record.protected_scope -and $h.state -ceq 'D2B_RELEASED' -and $h.review_complete -and $h.review.release -and $h.review.output -ceq $Turn.assistant -and $h.review.data_sha256 -ceq (Get-LfoG2ConstructionHash $h.review.data)) 'D2b delivered contract'
+        $dataSource=Resolve-LfoEpistemicSource $Logs $h.data_source
+        $null=Resolve-LfoEpistemicSource $Logs $h.review_source
+        Assert-P132 ($dataSource.Content -ceq $h.review.data) 'D2b data provenance'
+    }
+}
+function Get-P132NaturalObservation($Case,$Turn,$Trace,$Records){
+    $r=@($Records|Where-Object {$_.payload.user.turn_id -eq $Turn.turn_id})
+    $routes=@($r|ForEach-Object {$_.payload.effective_g2_route}|Where-Object {$_}|Select-Object -Unique)
+    Assert-P132 ($routes.Count -le 1) 'Ambiguous delivered route'
+    $final=@($Turn.stage_sources|Where-Object actor -ceq 'FINAL')
+    Assert-P132 ($final.Count -eq 1) 'Natural final stage missing'
+    $route=if($routes.Count){$routes[0]}elseif(@($r|Where-Object {$_.payload.scope_id -like 'p128:*'}).Count){'D3_SEMANTIC'}else{'LOCAL_UNCLASSIFIED'}
+    if(!$r.Count){Assert-P132 ($final[0].producer -ceq 'LOCAL' -and $final[0].phase -cnotmatch '^g2_') 'Unrecorded mediated output'}
+    $status='UNPARSED'
+    if($Case.test_class -ceq 'NATURAL_PROTECTED'){
+        $status=if($Turn.assistant -ceq $Case.expected_literal){'MATCH'}else{'DIFFERS'}
+        Assert-P132 (@($r|Where-Object {$_.payload.scope_id -like 'p128:*' -or $_.payload.effective_g2_route -cin @('D1','D2B') -or $_.payload.active_prompt}).Count -eq 0 -and $final[0].producer -ceq 'LOCAL' -and $final[0].phase -cnotmatch '^g2_') 'Natural protected task was mediated'
+    }else{
+        $a=([string]$Turn.assistant).Trim()
+        $m=[regex]::Match($a,'\A(?:\*\*)?(?<value>[+-]?[0-9]{1,9})(?:\*\*)?[.]?\z')
+        if($m.Success){$status=if([int]$m.Groups['value'].Value -eq $Case.expected_number){'MATCH'}else{'DIFFERS'}}
+        # The numeric oracle is an observation for generative answers. It is
+        # mandatory for a deterministic release with an explicit result binding.
+        if($route -ceq 'D1'){
+            $det=@($r|Where-Object {$_.payload.effective_g2_route -ceq 'D1'})[0].payload
+            $values=@($det.post.arithmetic.observations|Where-Object state -ceq 'EQUAL'|ForEach-Object right_value)
+            Assert-P132 ($values.Count -eq 1 -and $values[0] -eq $Case.expected_number) 'Deterministic result contradicts independent fixture oracle'
+            $status='MATCH'
+        }
+    }
+    [pscustomobject]@{id=$Case.id;turn_id=$Turn.turn_id;observed_route=$route;processing_records=$r.Count;model_calls=@($Trace.dev4_phases|Where-Object kind -ceq 'model').Count;frontier_calls=@($Trace.dev4_phases|Where-Object kind -ceq 'frontier').Count;npu_calls=(@($r|ForEach-Object {$_.payload.npu.calls}|Where-Object {$null -ne $_})|Measure-Object -Sum).Sum;answer_seconds=$Trace.answer_seconds;expected_number=$Case.expected_number;expected_literal=$Case.expected_literal;answer=$Turn.assistant;oracle_status=$status;oracle_is_gate=($route -ceq 'D1')}
+}
 function New-P132Diagnostics($Traces,$Rows,[string]$Data){
     
     $phases=@($Traces|ForEach-Object {$_.dev4_phases}|Where-Object {$_})
     $byPhase=@(foreach($g in ($phases|Group-Object kind,phase)){
         $v=@($g.Group|Where-Object {$null -ne $_.wall_seconds}|ForEach-Object {[double]$_.wall_seconds})
-        [pscustomobject]@{phase=$g.Group[0].phase;kind=$g.Group[0].kind;calls=$g.Count;wall=Get-P132Stats $v;input_tokens=($g.Group|Measure-Object -Property prompt_eval_count -Sum -ErrorAction SilentlyContinue).Sum;output_tokens=($g.Group|Measure-Object -Property eval_count -Sum -ErrorAction SilentlyContinue).Sum}
+        [pscustomobject]@{phase=$g.Group[0].phase;kind=$g.Group[0].kind;calls=$g.Count;wall=Get-P132Stats $v;input_tokens=($g.Group|Measure-Object -Property prompt_eval_count -Sum -ErrorAction SilentlyContinue).Sum;output_tokens=($g.Group|Measure-Object -Property eval_count -Sum -ErrorAction SilentlyContinue).Sum;prompt_eval_seconds=($g.Group|Measure-Object -Property prompt_eval_seconds -Sum -ErrorAction SilentlyContinue).Sum;decode_seconds=($g.Group|Measure-Object -Property decode_seconds -Sum -ErrorAction SilentlyContinue).Sum}
     })
     $sem=@($Rows|Where-Object {$_.payload.scope_id -like 'p128:*'}|ForEach-Object payload)
     $evals=@($sem|ForEach-Object {$_.phases}|ForEach-Object evaluation)
@@ -113,7 +175,7 @@ function New-P132Diagnostics($Traces,$Rows,[string]$Data){
     })
     $sizes=@(if(Test-Path -LiteralPath $Data){Get-ChildItem -LiteralPath $Data -Recurse -File|Group-Object Extension|ForEach-Object {[pscustomobject]@{extension=$_.Name;files=$_.Count;bytes=($_.Group|Measure-Object Length -Sum).Sum}}})
     [pscustomobject]@{
-        schema='p132-passive-diagnostics-v2';scope='MIXED_RUNTIME_ONLY';extra_model_calls=0
+        schema='p132-passive-diagnostics-v3';scope='MIXED_RUNTIME_ONLY';extra_model_calls=0
         answer_seconds=Get-P132Stats @($Traces|Where-Object {$null -ne $_.answer_seconds}|ForEach-Object {[double]$_.answer_seconds})
         gpu_phases=@($byPhase|Where-Object kind -ceq 'model'|Sort-Object {$_.wall.sum} -Descending)
         non_model_phases=@($byPhase|Where-Object kind -cne 'model'|Sort-Object {$_.wall.sum} -Descending)
@@ -131,11 +193,18 @@ function New-P132Diagnostics($Traces,$Rows,[string]$Data){
         memory_compactions=@($Traces|Where-Object memory_compacted).Count
         l2_applied=($Traces|Measure-Object l2_applied_count -Sum -ErrorAction SilentlyContinue).Sum
         files_by_extension=$sizes
+        optimization_candidates=@(
+            [pscustomobject]@{id='POST_PACKET';priority='HIGH';metric='npu_by_phase';proposal='Separate invariant instructions from evidence; benchmark compact lossless packet and prefix reuse, preserve source offsets.';guard='Paired defect coverage, abstention and provenance regression.'},
+            [pscustomobject]@{id='SECONDARY_REUSE';priority='HIGH';metric='secondary_calls, secondary_ms';proposal='Reuse shared evidence serialization and provider context where supported; evaluate batched secondary predicates, not unconditional skipping.';guard='Exact identities and independent predicate decisions; previous vector failure is a regression.'},
+            [pscustomobject]@{id='GPU_DECODE';priority='HIGH';metric='gpu_phases.prompt_eval_seconds, decode_seconds, output_tokens';proposal='Benchmark concise adjudication/review contracts with anchored quotes and bounded output; avoid repeated explanation text.';guard='No truncated JSON, no loss of evidence or repair verification.'},
+            [pscustomobject]@{id='NPU_FAILURE';priority='MEDIUM';metric='invalid_nano_phases, nano_ms';proposal='Evaluate short-lived endpoint-health circuit breaker with bounded retry and recovery probe.';guard='No active intervention when unavailable, restore service automatically after recovery.'},
+            [pscustomobject]@{id='CPU_STORAGE';priority='LOW';metric='non_model_phases, files_by_extension';proposal='Profile long-running history lookup and retention before changing storage.';guard='Preserve immutable L0 and reproducible provenance.'}
+        )
         interpretation=@('Rank by measured phase cost and frequency; consider bounded caching of identical evidence packets and reduced prompt duplication only after correctness checks.','Inspect secondary calls per phase and revision review cost before scheduling changes.','Assess L1 compaction and L3 retrieval costs separately; consider incremental index and bounded history reads.','Wall-time sums overlap; they are not critical-path latency, energy, kernel occupancy or proven savings. No extrapolation from fault turns.')
     }
 }
-$bank=@(New-P132Bank)
-Assert-P132 ($bank.Count -eq 12 -and @($bank|Group-Object {$_.id}|Where-Object Count -ne 1).Count -eq 0) 'Bank cardinality'
+$bank=@(New-P132Bank $Seed)
+Assert-P132 ($bank.Count -eq 17 -and @($bank|Group-Object {$_.id}|Where-Object Count -ne 1).Count -eq 0) 'Bank cardinality'
 if($Mode -ceq 'Unit'){
     $tmp=Join-Path ([IO.Path]::GetTempPath()) ('P132-'+[guid]::NewGuid().ToString('N'))
     $null=New-Item -ItemType Directory -Path $tmp
@@ -145,22 +214,36 @@ if($Mode -ceq 'Unit'){
         Assert-P132 ($cfg.Memory.L3ReadEnabled -and $cfg.LocalGeneration.Temperature -eq 0 -and $alt.Secondaries[0].TimeoutSec -eq 41) 'Generated configurations'
         foreach($i in @(1,2,5,6,7,8,9,10)){Assert-P132 (Test-LfoG2P131BEligible $bank[$i].prompt $bank[$i].mode) ('Expected semantic scope: '+$bank[$i].id)}
         foreach($i in @(0,3,4,11)){Assert-P132 (!(Test-LfoG2P131BEligible $bank[$i].prompt $bank[$i].mode)) ('Protected scope: '+$bank[$i].id)}
+        # Reproducible property tests of the existing bounded arithmetic adapter.
+        # These are not natural-language routing tests or production features.
+        $random=New-Object System.Random($Seed)
+        for($i=0;$i -lt 32;$i++){
+            $a=$random.Next(1,100000);$b=$random.Next(1,100000)
+            foreach($pair in @(@{left=$a;right=$b},@{left=$b;right=$a})){
+                $x=$pair.left;$y=$pair.right
+                $p="G2-CALC/1 SUM $x $y"
+                $c=New-LfoG2P122Construction $p ('unit:'+ $i) 'INTERVENE'
+                $expected='$$'+$x+' + '+$y+' = '+($a+$b)+'$$'
+                Assert-P132 ($c -and $c.decision.output -ceq $expected -and $c.contract.request_sha256 -ceq (Get-LfoG2ConstructionHash $p)) 'Parametric SUM construction'
+            }
+        }
+        Assert-P132 (@($bank|Where-Object {$_.test_class -ceq 'NATURAL_METAMORPHIC'}).Count -eq 4 -and @($bank|Where-Object {$_.test_class -ceq 'NATURAL_METAMORPHIC'}|ForEach-Object {$_.expected_number}|Select-Object -Unique).Count -eq 1) 'Natural metamorphic oracle'
         $v=Get-P132Stats @(1,2,3,4)
         Assert-P132 ($v.median -eq 2.5 -and $v.sum -eq 10 -and $v.p95 -eq 4 -and (Get-P132Stats @()).n -eq 0) 'Diagnostic statistics'
         $cpu=[pscustomobject]@{phase='l2_retrieval';kind='retrieval';wall_seconds=0.01;prompt_eval_count=$null;eval_count=$null}
         $gpu=[pscustomobject]@{phase='local_generation';kind='model';wall_seconds=1;prompt_eval_count=10;eval_count=4}
         $d1Trace=[pscustomobject]@{local_raw='';frontier_raw='';dev4_phases=@($cpu,[pscustomobject]@{phase='l1_persistence';kind='store';prompt_eval_count=$null;eval_count=$null})}
-        Assert-P132 (Test-P132D1NoInference $d1Trace) 'D1 CPU telemetry permitted'
+        Assert-P132 (Test-P132TypedSmokeNoInference $d1Trace) 'D1 CPU telemetry permitted'
         $d1Trace.dev4_phases+=@($gpu)
-        Assert-P132 (!(Test-P132D1NoInference $d1Trace)) 'D1 model telemetry forbidden'
+        Assert-P132 (!(Test-P132TypedSmokeNoInference $d1Trace)) 'D1 model telemetry forbidden'
         $d1Trace.dev4_phases=@([pscustomobject]@{phase='frontier';kind='frontier'})
-        Assert-P132 (!(Test-P132D1NoInference $d1Trace)) 'D1 frontier telemetry forbidden'
+        Assert-P132 (!(Test-P132TypedSmokeNoInference $d1Trace)) 'D1 frontier telemetry forbidden'
         $d1Trace.dev4_phases=@($cpu);$d1Trace.local_raw='unexpected response'
-        Assert-P132 (!(Test-P132D1NoInference $d1Trace)) 'D1 raw model response forbidden'
+        Assert-P132 (!(Test-P132TypedSmokeNoInference $d1Trace)) 'D1 raw model response forbidden'
         $t=@([pscustomobject]@{answer_seconds=2;dev4_phases=@($gpu,$cpu);l2_applied_count=0;memory_compacted=$false})
         $diag=New-P132Diagnostics $t @() $tmp
         Assert-P132 ($diag.extra_model_calls -eq 0 -and $diag.gpu_phases[0].calls -eq 1 -and $diag.gpu_phases[0].input_tokens -eq 10 -and $diag.gpu_phases.Count -eq 1 -and $diag.non_model_phases.Count -eq 1 -and $diag.non_model_phases[0].phase -ceq 'l2_retrieval') 'Passive diagnostics'
-        Write-Host 'P132 unit fixture, generated config, model policy, diagnostics and scope PASS'
+        Write-Host 'P132 unit fixture, 64 parametric arithmetic contracts, generated config, model policy, diagnostics and scope PASS'
     }finally{Remove-Item -LiteralPath $tmp -Recurse -Force}
     return
 }
@@ -270,8 +353,8 @@ function Read-P132Rows($Db){
 function Read-P132Outbox($Db){@(Invoke-LfoSqliteQuery $Db 'SELECT id,state,receipt,payload_json FROM g2_l4_outbox_v1 ORDER BY id;')}
 
 
-$gates=[ordered]@{legacy_routes_layers_recovery=$false;all_modes=$false;integrated_d1_protected=$false;history_restart=$false;analytical_scope=$false;parallel=$false;npu_fault=$false;profile_switch=$false;provenance=$false;revision_budget=$false;l4=$false;memory_isolation=$false}
-$phase='BOOTSTRAP';$legacy=$null;$traces=@();$beforeRows=@();$childCodes=@();$profileConsole='';$diagnostics=$null
+$gates=[ordered]@{legacy_routes_layers_recovery=$false;all_modes=$false;typed_contract_smoke=$false;natural_delivery_contracts=$false;history_restart=$false;analytical_scope=$false;parallel=$false;npu_fault=$false;profile_switch=$false;provenance=$false;revision_budget=$false;l4=$false;memory_isolation=$false}
+$phase='BOOTSTRAP';$legacy=$null;$traces=@();$beforeRows=@();$childCodes=@();$profileConsole='';$diagnostics=$null;$natural=@()
 $data=Join-Path $root 'memory';$null=New-Item -ItemType Directory -Path $data
 foreach($marker in @('p120-dev.marker','p122-dev.marker','p123-dev.marker','p128-dev.marker','p131b-dev.marker')){[IO.File]::WriteAllText((Join-Path $data $marker),'P132 isolated runtime',$utf8)}
 Save-P132 (Join-Path $data 'p128-policy.json') $policy
@@ -327,14 +410,14 @@ try{
     $childCodes+=@(Invoke-P132Batch @(9) 'profile-change' 0 $alternatePath)
     $profileConsole=Get-Content -LiteralPath (Join-Path $root 'profile-change.txt') -Raw
     Assert-P132 ($profileConsole -match 'legacy calibration cannot authorize intervention or CLEAR bypass') 'Changed profile not inhibited'
-    $childCodes+=@(Invoke-P132Batch @(10,11) 'profile-restored')
+    $childCodes+=@(Invoke-P132Batch @(10,11,12,13,14,15,16) 'profile-restored')
     $priorities+=@(Set-P132Priority)
     $phase='VERIFY'
     $logs=@(Read-P132Turns|Sort-Object turn_id)
     $traces=@(Get-ChildItem -LiteralPath $logDir -Filter 'trace-*.jsonl' -File|ForEach-Object {Get-Content -LiteralPath $_.FullName -Encoding UTF8|ForEach-Object {ConvertFrom-Json $_}}|Sort-Object turn_id)
     $db=Open-LfoG2ProcessingStore (Join-Path $stateDir 'g2-processing.db')
     $rows=@(Read-P132Rows $db);$outbox=@(Read-P132Outbox $db)
-    Assert-P132 ($logs.Count -eq 12 -and $traces.Count -eq 12 -and $childCodes.Count -eq 5) 'Mixed turn or child cardinality'
+    Assert-P132 ($logs.Count -eq $bank.Count -and $traces.Count -eq $bank.Count -and $childCodes.Count -eq 5) 'Mixed turn or child cardinality'
     for($i=0;$i -lt $bank.Count;$i++){Assert-P132 ($logs[$i].turn_id -eq ($i+1) -and $logs[$i].user -ceq $bank[$i].prompt -and $logs[$i].route -ceq 'LOCAL' -and ![string]::IsNullOrWhiteSpace($logs[$i].assistant)) ('L0 turn mismatch '+$bank[$i].id)}
     foreach($r in $beforeRows){
         $now=@($rows|Where-Object {$_.payload.id -ceq $r.payload.id})
@@ -342,7 +425,8 @@ try{
     }
     $sem=@($rows|Where-Object {$_.payload.scope_id -like 'p128:*'}|ForEach-Object payload)
     $expected=@(2,3,6,7,8,9,10,11)
-    Assert-P132 ($sem.Count -eq $expected.Count -and @($sem|Where-Object {$_.user.turn_id -notin $expected}).Count -eq 0 -and @($sem|Group-Object {$_.user.turn_id}|Where-Object Count -ne 1).Count -eq 0) 'Semantic cardinality or protected leak'
+    $allowed=@($expected)+@(13,14,15,16)
+    Assert-P132 (@($sem|Where-Object {$_.user.turn_id -in $expected}).Count -eq $expected.Count -and @($sem|Where-Object {$_.user.turn_id -notin $allowed}).Count -eq 0 -and @($sem|Group-Object {$_.user.turn_id}|Where-Object Count -ne 1).Count -eq 0) 'Required semantic coverage or protected leak'
     $index=@{};foreach($s in $sem){$index[[int]$s.user.turn_id]=$s}
     foreach($s in $sem){
         $turn=[int]$s.user.turn_id
@@ -351,8 +435,12 @@ try{
     }
     $gates.all_modes=$true
     $d1=@($rows|Where-Object {$_.payload.user.turn_id -eq 4 -and $_.payload.effective_g2_route -ceq 'D1'})
-    Assert-P132 ($d1.Count -eq 1 -and $logs[3].assistant -ceq '$$23 + 9 = 32$$' -and (Test-P132D1NoInference $traces[3]) -and $logs[4].assistant -ceq '$$5+9=17$$') 'D1/protection integration'
-    $gates.integrated_d1_protected=$true
+    Assert-P132 ($d1.Count -eq 1 -and $logs[3].assistant -ceq $bank[3].expected_literal -and (Test-P132TypedSmokeNoInference $traces[3]) -and $logs[4].assistant -ceq '$$5+9=17$$') 'Typed low-level smoke/protection integration'
+    $gates.typed_contract_smoke=$true
+    for($i=12;$i -lt $bank.Count;$i++){
+        $natural+=@(Get-P132NaturalObservation $bank[$i] $logs[$i] $traces[$i] $rows)
+    }
+    $gates.natural_delivery_contracts=$true
     Assert-P132 (@($index[7].history|Where-Object {$_.locator.turn_id -eq 6 -and $_.text -ceq $bank[5].prompt}).Count -eq 1) 'Prior user source unavailable after restart'
     $gates.history_restart=$true
     Assert-P132 (@($index[8].phases|Where-Object phase -ceq 'POST'|ForEach-Object {$_.evaluation.decisions}|Where-Object id -ceq 'POST_SOURCE_CONFLICT').Count -eq 1) 'Analytical POST scope missing'
@@ -374,6 +462,7 @@ try{
         Assert-P132 ($r.sha256 -ceq (Get-LfoG2ConstructionHash $r.json) -and !$r.payload.production_enabled) 'Processing hash or scope'
         $null=Resolve-LfoEpistemicSource $logDir $r.payload.user
         $null=Resolve-LfoEpistemicSource $logDir $r.payload.final
+        Assert-P132DeliveredContract $r.payload $logs[([int]$r.payload.user.turn_id)-1] $logDir
     }
     foreach($s in $sem){
         $u=Resolve-LfoEpistemicSource $logDir $s.user
@@ -423,8 +512,8 @@ if(Test-Path -LiteralPath (Join-Path $data 'logs')){
 }
 try{$diagnostics=New-P132Diagnostics $traces $rows $data;Save-P132 (Join-Path $root 'self-diag.json') $diagnostics}catch{Write-Host ('Diagnostic export warning: '+$_.Exception.Message)}
 $pass=(!$errorText -and @($gates.Values|Where-Object {$_ -ne $true}).Count -eq 0)
-$summary=[ordered]@{assessment=if($pass){'DEV_RUNTIME_P132_TECHNICAL_PASS'}else{'DEV_RUNTIME_P132_INCOMPLETE'};error=$errorText;phase=$phase;gates=$gates;legacy_turns=$legacy.summary.live_turns;mixed_turns=$logs.Count;processing_rows=$rows.Count;l4_readback=$receipts.Count;child_exit=$childCodes;production_writes=0;quality_gate='NOT_APPLICABLE_TECHNICAL_ONLY';diagnostic_available=($null -ne $diagnostics)}
-Save-P132 (Join-Path $root 'results.json') @{manifest=@{schema='p132-technical-v1';commit=(& git -C $repo rev-parse HEAD);baseline_sha256=$baseHash;accepted_sha256=(Get-FileHash -LiteralPath $AcceptedResults -Algorithm SHA256).Hash.ToLowerInvariant();model=$Model;model_digest=$actualModel[0].digest;surreal_sha256=$runtime.WindowsSHA256;priorities=$priorities};summary=$summary;bank=$bank;legacy=$legacy;turns=$logs;traces=$traces;rows=$rows;before_restart=$beforeRows;outbox=$outbox;observations=$receipts;diagnostics=$diagnostics}
+$summary=[ordered]@{assessment=if($pass){'DEV_RUNTIME_P132_TECHNICAL_PASS'}else{'DEV_RUNTIME_P132_INCOMPLETE'};error=$errorText;phase=$phase;gates=$gates;legacy_turns=$legacy.summary.live_turns;mixed_turns=$logs.Count;processing_rows=$rows.Count;l4_readback=$receipts.Count;child_exit=$childCodes;production_writes=0;quality_gate='NOT_APPLICABLE_TECHNICAL_ONLY';diagnostic_available=($null -ne $diagnostics);natural_cases=$natural.Count;natural_oracle_matches=@($natural|Where-Object oracle_status -ceq 'MATCH').Count;natural_routes=@($natural|Group-Object observed_route|ForEach-Object {[pscustomobject]@{route=$_.Name;count=$_.Count}})}
+Save-P132 (Join-Path $root 'results.json') @{manifest=@{schema='p132-technical-v2';fixture_seed=$Seed;commit=(& git -C $repo rev-parse HEAD);baseline_sha256=$baseHash;accepted_sha256=(Get-FileHash -LiteralPath $AcceptedResults -Algorithm SHA256).Hash.ToLowerInvariant();model=$Model;model_digest=$actualModel[0].digest;surreal_sha256=$runtime.WindowsSHA256;priorities=$priorities};summary=$summary;bank=$bank;natural_observations=$natural;legacy=$legacy;turns=$logs;traces=$traces;rows=$rows;before_restart=$beforeRows;outbox=$outbox;observations=$receipts;diagnostics=$diagnostics}
 Write-Host ($summary|ConvertTo-Json -Depth 10)
 Write-Host ('RESULTS '+$root)
 if(!$pass){throw ('P132 '+$phase+': '+$errorText)}
