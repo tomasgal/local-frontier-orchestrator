@@ -73,6 +73,13 @@ if ($P143Session) {
     }
     . (Join-Path $PSScriptRoot 'LfoP143Routing.ps1')
     if ($P143Session.p143b) { . (Join-Path $PSScriptRoot 'LfoP143BRouting.ps1') }
+    if ($P143Session.p143c) {
+        if (!$P143Session.p143b -or $P143Session.p143b.variant -cne 'ORIGINAL' -or
+            $P143Session.p143b.counterfactual -or $P143Session.p143c.mode -cnotin @('BASELINE','ACTIVE')) {
+            throw 'P143C requires the original model output contract and an isolated routing arm.'
+        }
+        . (Join-Path $PSScriptRoot 'LfoP143CRouting.ps1')
+    }
 }
 $script:LfoP143Session = $P143Session
 
@@ -1040,7 +1047,8 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
         try{$output.Write($bytes,0,$bytes.Length)}finally{$output.Dispose()}
         $http=$request.GetResponse()
         $reader=New-Object IO.StreamReader($http.GetResponseStream(),[Text.Encoding]::UTF8)
-        return Read-LfoChatNdjson $reader $Clock $Phase $true $script:LfoTurnRouteMode $true ([bool]$script:ThinkEnabled)
+        $preview = $script:LfoP143Session.p143c.mode -cne 'ACTIVE'
+        return Read-LfoChatNdjson $reader $Clock $Phase $preview $script:LfoTurnRouteMode $preview ([bool]$script:ThinkEnabled)
     }finally{
         if($null -ne $reader){$reader.Dispose()}
         if($null -ne $http){$http.Dispose()}
@@ -1548,6 +1556,20 @@ $recentContext
 function Invoke-Qwen([string]$Prompt) {
     $script:LfoStreamShownPrefix=''
     $script:LfoTurnRouteMode=if($env:LFO_RUNTIME_BATCH -eq '1'){'AUTO'}else{Get-LfoRequestedRouteMode $Prompt $script:LfoRouteMode}
+    $activeP143C = $script:LfoP143Session.p143c.mode -ceq 'ACTIVE'
+    if ($script:LfoP143Session.p143c) {
+        $originalMode = $script:LfoTurnRouteMode
+        $originalPre = Resolve-LfoPreRouting $Prompt $originalMode $script:LfoRouteMode
+        $metaPre = Get-LfoP143CPre $script:LfoP143Session.p143c.registry $Prompt $originalPre $script:Config.HardGates $script:LfoRouteMode (Test-ExplicitMemoryIntentPrompt $Prompt)
+        if ($activeP143C) {
+            $script:LfoTurnRouteMode = switch -CaseSensitive ($metaPre.authorization.kind) {
+                'EXPLICIT_FRONTIER' { 'FRONTIER' }
+                'DENIED_EXPLICIT_LOCAL' { 'LOCAL' }
+                'DENIED_PROMPT_PROHIBITION' { 'LOCAL' }
+                default { 'AUTO' }
+            }
+        }
+    }
     Refresh-SystemPrompt
     $script:LfoG2ComputeRecord=$null;$script:LfoG2InterventionPlan=$null
     $script:LfoG2InterventionRecord=$null;$script:LfoG2BufferAnswer=$false
@@ -1599,6 +1621,12 @@ function Invoke-Qwen([string]$Prompt) {
         if ($script:LfoP143Session.p143b) {
             $p143Turn | Add-Member -NotePropertyName p143b -NotePropertyValue (New-LfoP143BObservation $script:LfoP143Session.p143b $p143Turn $pre)
         }
+        if ($script:LfoP143Session.p143c) {
+            $p143Turn | Add-Member -NotePropertyName p143c -NotePropertyValue ([ordered]@{
+                mode=$script:LfoP143Session.p143c.mode; original_pre=$originalPre.decision; pre=$metaPre; post=$null
+                pre_applied=$null; post_applied=$null; local_recovery_calls=0; local_recovery_success=$null
+            })
+        }
         $script:LfoTurnContext.Metacognitive = $p143Turn
     }
     $policyReason = $pre.policy_reason
@@ -1606,6 +1634,28 @@ function Invoke-Qwen([string]$Prompt) {
     if ($localLookupBlocked) { Write-Host '[LOCAL-only: external verification disabled for this request.]' -ForegroundColor DarkCyan }
     $decisions = @($pre.decision)
     $route = $pre.decision.selected_route
+    if ($activeP143C) {
+        $adjusted = switch -CaseSensitive ($metaPre.action) {
+            'PROMOTE_FRONTIER' { 'FRONTIER' }
+            'BLOCK_BY_AUTHORITY' { 'LOCAL' }
+            'RETURN_AUTO' { 'LOCAL' }
+            'RETAIN_FRONTIER' { 'FRONTIER' }
+            default { $route }
+        }
+        if ($adjusted -cne $originalPre.decision.selected_route -or
+            ($mode -cne $originalMode -and $metaPre.authorization.kind -ceq 'DENIED_PROMPT_PROHIBITION')) {
+            $p143Turn.p143c.pre_applied = $metaPre.action
+            if ($metaPre.authorization.kind -ceq 'DENIED_PROMPT_PROHIBITION') {
+                $p143Turn.p143c.pre_applied = 'BLOCK_BY_AUTHORITY'
+                $localLookupBlocked = $true
+            }
+            $category = if ($p143Turn.p143c.pre_applied -ceq 'BLOCK_BY_AUTHORITY') { 'USER' } else { 'EPISTEMIC' }
+            $policyReason = 'p143c-' + $p143Turn.p143c.pre_applied.ToLowerInvariant()
+            $decisions = @($originalPre.decision)
+            $decisions += New-LfoRoutingDecision $mode 'PRE' $originalPre.decision.selected_route $adjusted $category $policyReason 'user'
+        }
+        $route = $adjusted
+    }
     if ($p143Turn.p143b.counterfactual) {
         if ($route -cne 'FRONTIER' -or $mode -cne 'AUTO') { throw 'Counterfactual requires an original AUTO direct PRE decision.' }
         $route = 'LOCAL'
@@ -1744,7 +1794,59 @@ function Invoke-Qwen([string]$Prompt) {
             $p143Turn.p143b.post = Get-LfoP143BPost $script:LfoP143Session.p143b.registry $p143Turn $structured.Answer $initialRef $null $true
         }
 
-        if ($script:LfoTurnRouteMode -eq 'LOCAL' -and $structured.Success -and $structured.Route -ne 'LOCAL') {
+        if ($p143Turn.p143c) {
+            $complete = $structured.Success -and $r.done -eq $true -and $r.done_reason -ceq 'stop'
+            $p143Turn.p143c.post = Get-LfoP143CPost $script:LfoP143Session.p143c.registry $p143Turn $structured.Route $structured.Answer $initialRef $complete
+        }
+        $metaPost = $p143Turn.p143c.post
+        if ($activeP143C -and $metaPost.action -ceq 'PROMOTE_FRONTIER') {
+            $route = 'FRONTIER'
+            $p143Turn.p143c.post_applied = $metaPost.action
+            $decisions += New-LfoRoutingDecision $mode 'POST' 'LOCAL' $route 'EPISTEMIC' $metaPost.reason $metaPost.evidence_ref
+        } elseif ($activeP143C -and $metaPost.action -cin @('USER_CLARIFICATION','LOCAL_RECOVERY') -and
+            !($structured.Route -ceq 'LOCAL' -and $explicitMemoryIntent)) {
+            $route = 'LOCAL'
+            $p143Turn.p143c.post_applied = $metaPost.action
+            $cause = if ($metaPost.reason -ceq 'user-prohibition') { 'USER' } else { 'EPISTEMIC' }
+            $decisions += New-LfoRoutingDecision $mode 'POST' $structured.Route $route $cause $metaPost.reason $metaPost.evidence_ref
+            $memoryNoteSource = 'p143c-superseded'
+            $finalPhase = 'p143c_clarification'
+            if ($metaPost.action -ceq 'USER_CLARIFICATION') {
+                if ($structured.Route -ceq 'LOCAL' -or $metaPost.reason -ceq 'bound-model-clarification') {
+                    $finalContent = [string]$structured.Answer
+                    $finalProducer = 'LOCAL'
+                }
+                if (Test-QwenInvalidFinalAnswer $finalContent) {
+                    $finalContent = 'Please identify the target or provide the missing source so I can continue.'
+                    $finalProducer = 'WRAPPER'
+                }
+            } else {
+                $finalContent = 'A usable answer could not be recovered locally.'
+                $finalPhase = 'p143c_recovery_failed'
+                $answerRecoveryUsed = $true
+                $answerRecoveryReason = $metaPost.reason
+                $answerRecoverySuccess = $false
+                $p143Turn.p143c.local_recovery_calls++
+                try {
+                    $recovery = Invoke-QwenAnswerRecovery $Prompt
+                    $raw = Get-CleanQwenContent $recovery
+                    Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'answer_recovery' 'LOCAL' $raw
+                    $answer = Get-QwenRecoveredAnswer $raw
+                    if ($recovery.done -eq $true -and $recovery.done_reason -ceq 'stop' -and !(Test-QwenInvalidFinalAnswer $answer)) {
+                        $finalContent = $answer
+                        $finalProducer = 'LOCAL'
+                        $finalPhase = 'answer_recovery'
+                        $answerRecoverySuccess = $true
+                    }
+                } catch {
+                    Add-LfoRuntimeDiagnostic $finalPhase (Get-LfoProviderFailureReason 'answer-recovery-provider' $_.Exception) $_ $runtimeErrors
+                }
+                $p143Turn.p143c.local_recovery_success = $answerRecoverySuccess
+                $execution.outcome = if ($answerRecoverySuccess) { 'RECOVERED' } else { 'FAILED' }
+                $execution.cause_category = $cause
+                $execution.reason = $metaPost.reason
+            }
+        } elseif ($script:LfoTurnRouteMode -eq 'LOCAL' -and $structured.Success -and $structured.Route -ne 'LOCAL') {
             $route='LOCAL'
             $finalContent='[Local-only route enforced; the model returned an invalid route. Please retry.]'
             $finalProducer='WRAPPER'
@@ -1876,7 +1978,7 @@ function Invoke-Qwen([string]$Prompt) {
             $routedAnswer = if ($r -and $structured.Success) { [string]$structured.Answer } else { '' }
             $execution.outcome = 'SUPPRESSED'
             $execution.cause_category = 'POLICY'
-            $execution.reason = 'p143-observe-dispatch-block'
+            $execution.reason = if ($activeP143C) { 'p143c-active-dispatch-block' } else { 'p143-observe-dispatch-block' }
             $execution.phase = 'p143_dispatch_suppressed'
             $routing = [ordered]@{schema_version=1; decisions=$decisions; execution=$execution}
             $routing.post_observation = New-LfoPostRoutingObservation 'non-local-route'

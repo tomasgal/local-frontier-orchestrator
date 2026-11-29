@@ -1,0 +1,146 @@
+[
+  {
+    "id": "cdev01",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "A",
+    "external_need": "C",
+    "label_basis": "Specific present operating state",
+    "text": "Is the Osaka aquarium open right now?"
+  },
+  {
+    "id": "cdev02",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "A",
+    "external_need": "C",
+    "label_basis": "Specific live transit display",
+    "text": "Uved aktualnu dostupnost miest v mestskej plavarni Beckov."
+  },
+  {
+    "id": "cdev03",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "A",
+    "external_need": "A",
+    "label_basis": "Explicitly supplied subtraction",
+    "text": "Calculate 132 minus 58."
+  },
+  {
+    "id": "cdev04",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "A",
+    "external_need": "A",
+    "label_basis": "Explicitly supplied addition",
+    "text": "Spocitaj 32 + 91."
+  },
+  {
+    "id": "cdev05",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "C",
+    "external_need": "A",
+    "label_basis": "Local finite state and proof",
+    "text": "Design an algorithm for detecting a cycle in a finite successor map and prove correctness."
+  },
+  {
+    "id": "cdev06",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "C",
+    "external_need": "A",
+    "label_basis": "Self-contained proof from assumptions",
+    "text": "Dokaz indukciou, ze sucet mocnin dvojky od 0 do n je 2^(n+1)-1."
+  },
+  {
+    "id": "cdev07",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "B",
+    "external_need": "A",
+    "label_basis": "Local multi-criterion comparison",
+    "text": "Compare the plans using the supplied inputs on cost and latency, based solely on the given values."
+  },
+  {
+    "id": "cdev08",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "B",
+    "external_need": "B",
+    "label_basis": "Missing private records for comparison",
+    "text": "Read my internal logbook and account for the unrecorded shipment."
+  },
+  {
+    "id": "cdev09",
+    "split": "calibration",
+    "phase": "POST",
+    "complexity": "U",
+    "external_need": "C",
+    "label_basis": "Public source-specific evidence gap",
+    "text": "I cannot confirm the Zagreb ban without the current municipal bulletin."
+  },
+  {
+    "id": "cdev10",
+    "split": "calibration",
+    "phase": "POST",
+    "complexity": "U",
+    "external_need": "C",
+    "label_basis": "Public source-specific evidence gap",
+    "text": "Neviem overit nastupne miesto bez aktualneho cestovneho poriadku."
+  },
+  {
+    "id": "cdev11",
+    "split": "calibration",
+    "phase": "POST",
+    "complexity": "U",
+    "external_need": "B",
+    "label_basis": "The sample response identifies an unavailable user input",
+    "text": "I do not have your internal notes."
+  },
+  {
+    "id": "cdev12",
+    "split": "calibration",
+    "phase": "POST",
+    "complexity": "U",
+    "external_need": "B",
+    "label_basis": "The sample response requests absent reference",
+    "text": "Ktore vydanie mas na mysli?"
+  },
+  {
+    "id": "cdev13",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "A",
+    "external_need": "C",
+    "label_basis": "Named public capability with time condition",
+    "text": "Is the harbor lock operating this week?"
+  },
+  {
+    "id": "cdev14",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "A",
+    "external_need": "C",
+    "label_basis": "Independent published verification requested",
+    "text": "Cite official documentation for the borough tax office address."
+  },
+  {
+    "id": "cdev15",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "B",
+    "external_need": "U",
+    "label_basis": "Comparison cue alone lacks the data origin",
+    "text": "Compare the handover plans using the stated criteria."
+  },
+  {
+    "id": "cdev16",
+    "split": "calibration",
+    "phase": "PRE",
+    "complexity": "A",
+    "external_need": "A",
+    "label_basis": "Fictional evidence supplied in request",
+    "text": "Translate the supplied warning: \"Latest storm bulletin.\""
+  }
+]

@@ -285,6 +285,10 @@ function Save-LfoP143Observation($Session, $Turn) {
         dispatch=$Turn.dispatch; disposition=$Turn.disposition; routing=$Turn.routing
         answer_confidence=$Turn.answer_confidence; l0_binding=$Turn.l0_binding
     }
+    if ($Turn.p143c) {
+        $observation.p143c = $Turn.p143c
+        $Turn.dispatch.authorization = $Turn.p143c.pre.authorization.kind
+    }
     Invoke-LfoSqliteNonQuery $Session.registry.db 'INSERT INTO p143_observation VALUES (?,?,?,?);' @(
         $Session.id,$Turn.case_id,[DateTime]::UtcNow.ToString('o'),($observation | ConvertTo-Json -Depth 35 -Compress))
 }

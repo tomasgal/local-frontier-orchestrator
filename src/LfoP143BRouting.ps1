@@ -1,8 +1,11 @@
 # Experimental extension of the isolated P143 observer. No policy writes or provider calls.
-function Initialize-LfoP143BRegistry($Baseline, [string]$RepoRoot) {
+function Initialize-LfoP143BRegistry($Baseline, [string]$RepoRoot, [string]$ExtensionPath) {
     $db = $Baseline.db
     $path = Join-Path $RepoRoot 'config/p143b-routing-patterns.json'
     $changes = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($ExtensionPath) {
+        $changes += (Get-Content -LiteralPath $ExtensionPath -Raw -Encoding UTF8 | ConvertFrom-Json)
+    }
     $latest = @{}
     foreach ($entry in $Baseline.active) { $latest[$entry.rule.rule_id] = $entry.rule }
     Invoke-LfoSqliteExec $db 'PRAGMA foreign_keys=ON; BEGIN IMMEDIATE;'
@@ -16,7 +19,7 @@ function Initialize-LfoP143BRegistry($Baseline, [string]$RepoRoot) {
                 polarity=$change.polarity; pattern=$change.pattern; match_type='bounded-token-regex'
                 complexity=$complexity; external_need=$change.external_need; complexity_prior=$weight
                 external_need_prior=$change.weight; semantic_reason=$change.reason; evidence_group=$change.group
-                provenance='P143B P143-only development, rulebook v1'; enabled=1
+                provenance=$(if ($change.provenance) { $change.provenance } else { 'P143B P143-only development, rulebook v1' }); enabled=1
             }
             $sql = 'INSERT OR IGNORE INTO p143_rule VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);'
             Invoke-LfoSqliteNonQuery $db $sql @($rule.PSObject.Properties | ForEach-Object Value)
@@ -41,7 +44,7 @@ function Initialize-LfoP143BRegistry($Baseline, [string]$RepoRoot) {
     [pscustomobject]@{db=$db; active=$active; rows=@($active | ForEach-Object rule)}
 }
 
-function Add-LfoP143BCalibration($Registry, $Cases, [string]$CorpusHash) {
+function Add-LfoP143BCalibration($Registry, $Cases, [string]$CorpusHash, [scriptblock]$GetHits = ${function:Get-LfoP143BHits}) {
     if ($CorpusHash -cnotmatch '^[0-9a-f]{64}$') { throw 'Expected a calibration corpus digest.' }
     $db = $Registry.db
     Invoke-LfoSqliteExec $db 'BEGIN IMMEDIATE;'
@@ -49,7 +52,7 @@ function Add-LfoP143BCalibration($Registry, $Cases, [string]$CorpusHash) {
         foreach ($case in $Cases) {
             if ($case.split -cne 'calibration' -or !$case.label_basis) { throw 'Only separately labeled calibration fixtures may be imported.' }
             $source = if ($case.phase -ceq 'PRE') { 'user' } else { 'calibration-answer' }
-            $hits = @(Get-LfoP143BHits $Registry $case.text $case.phase $source)
+            $hits = @(& $GetHits $Registry $case.text $case.phase $source)
             foreach ($dimension in @('complexity','external_need')) {
                 if ($case.$dimension -cnotin @('A','B','C')) { continue }
                 foreach ($hit in (Get-LfoP143Dimension $hits $dimension $null).evidence) {
@@ -102,8 +105,8 @@ function Get-LfoP143BCalibrationSnapshot($Registry, [string]$SessionId) {
     $snapshot
 }
 
-function Get-LfoP143BHits($Registry, [string]$Text, [string]$Phase, [string]$SourceRef) {
-    $scope = Get-LfoP143TextScope $Text
+function Get-LfoP143BHits($Registry, [string]$Text, [string]$Phase, [string]$SourceRef, $Scope) {
+    if (!$Scope) { $Scope = Get-LfoP143TextScope $Text }
     # Split task transitions outside quoted data. Keep offsets tied to the original string.
     $extraBreaks = @([regex]::Matches($scope.folded,
         '(?i)\b(?:and\s+(?:also\s+)?then|and\s+(?=(?:find|verify|check|cite|tell|calculate|compare|who|what)\b)|a\s+(?=(?:najdi|over|zisti|cituj|spocitaj|povedz|kto|kolko)\b))') |
