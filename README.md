@@ -230,9 +230,29 @@ Independent automated repository scans using AI Scan v1.7.8 awarded LFO **grade 
 
 **Scope:** 72 checks (15 pass, 56 not applicable, 1 fail — the false-positive secret rule). The scanner did not record an exact scanned commit SHA. These results concern the repository around the v9.6.4 release; they do not attest the immutable tag or v9.7.0 and are not a penetration test or security certification.
 
-### Operational security and privacy
+## Security and privacy
 
-Research logging retains raw interactions, traces and memory snapshots. Protect local data. LOCAL routing prevents ordinary frontier escalation; AUTO and FRONTIER can disclose included context to the external provider. Read-only sandboxing is not a privacy or redaction guarantee. Do not publish production logs, credentials or private paths. Review bootstrap source before executing; the wrapper pins the installer but does not attest every downstream binary or model. Older security scans apply only to their historical scope.
+### Security assessment — main branch scan (29 November 2026)
+
+An independent automated repository scan using **AI Scan v1.7.8** awarded LFO **grade A — 100/100** on **29 November 2026**.
+
+**Scope note:** the scanner did **not** allow selecting the immutable `v9.7.0` tag directly, so this result reflects a scan of the public repository’s **default `main` branch** at scan time, not a version-attested scan of the exact release tag.
+
+- **Score:** 100/100
+- **Grade:** A
+- **Scanner version:** v1.7.8
+- **Files scanned:** 512
+- **Findings:** 0 critical, 0 high, 0 medium, 9 low, 6 informational
+- **Checks summary:** 15 passed, 56 not applicable, 1 failed
+- **Scan ID:** `PedUqPhTr1tLaOam3maKbJRK`
+
+The low-severity findings are test-fixture/example-file detections (`annotation-plan.json`) rather than live credentials. The informational findings include several GitHub Actions references pinned by version tag rather than full commit SHA. This automated result is useful as a repository-level signal, but it is **not** a penetration test, formal certification, or complete security evaluation of runtime behavior.
+
+See the [AI Scan report](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK) and the machine-readable [JSON report](https://aiscan.visionedge.sk/api/scans/PedUqPhTr1tLaOam3maKbJRK/report.json).
+
+[![AI Scan security report: grade A, 100/100 (main branch scan, 512 files)](docs/assets/aiscan-100-2026-11-29.png)](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK)
+
+*Screenshot of the 29 November 2026 AI Scan summary for the public `main` branch scan of the repository.*
 
 ## License
 
