@@ -12,6 +12,47 @@ $repo=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $utf8=New-Object Text.UTF8Encoding($false)
 function Save-P131($Path,$Object){[IO.File]::WriteAllText($Path,($Object|ConvertTo-Json -Depth 50),$utf8)}
 function Assert-P131([bool]$Ok,[string]$Reason){if(!$Ok){throw $Reason}}
+function New-P131ArmConfig([string]$Template,[string]$Destination,[string]$MemoryRoot){
+    $original=Import-PowerShellDataFile -LiteralPath $Template
+    Assert-P131 ($original.Memory.DataDirectory -ceq '%LOCALAPPDATA%\LocalFrontierOrchestrator' -and $original.Memory.StructuredEnabled -eq $true -and $original.Memory.StructuredReadEnabled -eq $false -and $original.LocalGeneration.Temperature -eq 0.10) 'Arm template contract changed'
+    $cfg=Get-Content -Raw -Encoding UTF8 -LiteralPath $Template
+    # Match the exact literal once; no replacement-string backreferences.
+    function Replace-P131Literal([string]$Text,[string]$Before,[string]$After){
+        $first=$Text.IndexOf($Before,[StringComparison]::Ordinal)
+        Assert-P131 ($first -ge 0 -and $first -eq $Text.LastIndexOf($Before,[StringComparison]::Ordinal)) ('Arm template anchor absent or ambiguous: '+$Before)
+        $Text.Replace($Before,$After)
+    }
+    $cfg=Replace-P131Literal $cfg "DataDirectory = '%LOCALAPPDATA%\LocalFrontierOrchestrator'" ("DataDirectory = '"+$MemoryRoot.Replace("'","''")+"'")
+    $cfg=Replace-P131Literal $cfg 'StructuredReadEnabled = $false' 'StructuredReadEnabled = $true'
+    $cfg=Replace-P131Literal $cfg 'StructuredEnabled = $true' ('StructuredEnabled = $true'+[Environment]::NewLine+'        L3ReadEnabled = $true'+[Environment]::NewLine+'        L3IndexEnabled = $true')
+    $cfg=Replace-P131Literal $cfg 'Temperature      = 0.10' 'Temperature      = 0.0'
+    [IO.File]::WriteAllText($Destination,$cfg,(New-Object Text.UTF8Encoding($true)))
+    $tokens=$null;$errors=$null
+    $null=[Management.Automation.Language.Parser]::ParseFile($Destination,[ref]$tokens,[ref]$errors)
+    if($errors.Count){throw ('Arm config syntax: '+(($errors|ForEach-Object Message) -join '; '))}
+    $effective=Import-PowerShellDataFile -LiteralPath $Destination
+    Assert-P131 ($effective.Memory.DataDirectory -ceq $MemoryRoot -and $effective.LocalGeneration.Temperature -eq 0 -and $effective.Memory.StructuredEnabled -and $effective.Memory.StructuredReadEnabled -and $effective.Memory.L3ReadEnabled -and $effective.Memory.L3IndexEnabled) 'Arm isolation or generation config mismatch'
+    # Revert only intended changes and compare canonical values recursively.
+    $effective.Memory.DataDirectory=$original.Memory.DataDirectory
+    $effective.Memory.StructuredReadEnabled=$original.Memory.StructuredReadEnabled
+    $effective.Memory.Remove('L3ReadEnabled');$effective.Memory.Remove('L3IndexEnabled')
+    $effective.LocalGeneration.Temperature=$original.LocalGeneration.Temperature
+    function Compare-P131Data($Left,$Right){
+        if($Left -is [System.Collections.IDictionary]){
+            if($Right -isnot [System.Collections.IDictionary] -or $Left.Count -ne $Right.Count){return $false}
+            foreach($key in $Left.Keys){if(!$Right.Contains($key) -or !(Compare-P131Data $Left[$key] $Right[$key])){return $false}}
+            return $true
+        }
+        if($Left -is [array]){
+            if($Right -isnot [array] -or $Left.Count -ne $Right.Count){return $false}
+            for($i=0;$i -lt $Left.Count;$i++){if(!(Compare-P131Data $Left[$i] $Right[$i])){return $false}}
+            return $true
+        }
+        return ($Left -ceq $Right)
+    }
+    Assert-P131 (Compare-P131Data $original $effective) 'Unintended arm configuration change'
+    Import-PowerShellDataFile -LiteralPath $Destination
+}
 if(!$DatasetCache){$DatasetCache=Join-Path $WorkRoot 'corpus-cache'}
 $roles=Read-LfoG2ModelConfig $repo $ModelConfig
 $Model=Resolve-LfoG2MainModel $roles 'lfo-qwen3.5-35b-uma16k:latest' $Model
@@ -21,6 +62,15 @@ $controls=Get-Content -LiteralPath $controlPath -Raw -Encoding UTF8|ConvertFrom-
 Assert-P131 ($controls.schema -ceq 'p131-controls-v1' -and $controls.cases.Count -eq 8 -and @($controls.cases|Where-Object {$_.turns.Count -ne 2}).Count -eq 0) 'Invalid control corpus'
 if($Mode -ceq 'Unit'){
     & (Join-Path $repo 'tests/Test-LfoG2ModelConfig.ps1')
+    $temp=Join-Path ([IO.Path]::GetTempPath()) ('P131-config-'+[guid]::NewGuid().ToString('N'))
+    $null=New-Item -ItemType Directory -Path $temp
+    try{
+        $target=Join-Path $temp 'config.psd1'
+        $memory=Join-Path $temp "arm's memory"
+        $actual=New-P131ArmConfig (Join-Path $repo 'config/QwenChat.config.psd1') $target $memory
+        Assert-P131 ($actual.Memory.DataDirectory -ceq $memory -and $actual.LocalGeneration.Temperature -eq 0 -and $actual.Memory.Temperature -eq 0.05 -and $actual.SynthesisGeneration.Temperature -eq 0.25 -and $actual.Memory.L3ReadEnabled -and $actual.Memory.L3IndexEnabled) 'Generated PSD1 contract failed'
+        Write-Host 'P131 generated arm PSD1 parse, data import and isolation PASS'
+    }finally{Remove-Item -LiteralPath $temp -Recurse -Force}
     Write-Host 'P129-P131 unit contracts PASS'
     return
 }
@@ -192,13 +242,7 @@ function Invoke-P131Arm($Case,[string]$Arm){
     foreach($marker in @('p120-dev.marker','p122-dev.marker','p123-dev.marker','p128-dev.marker')){[IO.File]::WriteAllText((Join-Path $data $marker),'P131 isolated runtime',$utf8)}
     Save-P131 (Join-Path $data 'p128-policy.json') $policy
     $cfgPath=Join-Path $armRoot 'config.psd1'
-    $cfg=Get-Content -Raw -Encoding UTF8 (Join-Path $repo 'config/QwenChat.config.psd1')
-    $cfg=$cfg.Replace("DataDirectory = '%LOCALAPPDATA%\LocalFrontierOrchestrator'",("DataDirectory = '"+$data.Replace("'","''")+"'"))
-    $cfg=$cfg.Replace('StructuredReadEnabled = $false','StructuredReadEnabled = $true').Replace('StructuredEnabled = $true',("StructuredEnabled = "+'$true'+[Environment]::NewLine+'        L3ReadEnabled = $true'+[Environment]::NewLine+'        L3IndexEnabled = $true'))
-    $cfg=[regex]::Replace($cfg,'(?m)^(\s*Temperature\s*=\s*)0\.10\s*$','10.0')
-    [IO.File]::WriteAllText($cfgPath,$cfg,(New-Object Text.UTF8Encoding($true)))
-    $effective=Import-PowerShellDataFile -LiteralPath $cfgPath
-    Assert-P131 ($effective.Memory.DataDirectory -ceq $data -and $effective.LocalGeneration.Temperature -eq 0 -and $effective.Memory.StructuredReadEnabled -and $effective.Memory.L3ReadEnabled) 'Arm isolation or generation config mismatch'
+    $effective=New-P131ArmConfig (Join-Path $repo 'config/QwenChat.config.psd1') $cfgPath $data
     $commands=@('/route local','/stream off',('/epistemic '+$Arm.ToLowerInvariant()))
     foreach($turn in $Case.turns){$commands+=@([string]$turn.prompt)}
     $commands+=@('/exit')
