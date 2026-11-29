@@ -1901,6 +1901,7 @@ function Invoke-Qwen([string]$Prompt) {
             $script:LfoG2P122Record=New-LfoG2P122Construction $Prompt $scope $script:LfoG2Controller.Mode
         }catch{$script:LfoG2P122Record=$null;Write-Host '[P122A construction unavailable; ordinary answer continues.]' -ForegroundColor Yellow}
     }
+    $typedD1TurnRecord=$script:LfoG2P122Record
     if($script:LfoG2P122Record){
         $route='LOCAL'
         $finalContent=$script:LfoG2P122Record.decision.output
@@ -2559,7 +2560,7 @@ function Invoke-Qwen([string]$Prompt) {
                 first_visible_answer_ms=$script:LfoFirstVisibleAnswerMs; total_turn_ms=$script:LfoDeliveryClock.Elapsed.TotalMilliseconds
                 model_route=$structured.Route; context_placement=$script:LfoTurnContext.ContextPlacement
                 context_stats=$script:LfoTurnContext.Stats; receipt=$receipt; runtime_errors=$runtimeErrors.ToArray()
-                g2=$script:LfoG2Controller.InstalledCompetencies; typed_d1=$script:LfoG2P122Record; phases=@(Get-LfoTurnPhases)}
+                g2=$script:LfoG2Controller.InstalledCompetencies; typed_d1=$typedD1TurnRecord; phases=@(Get-LfoTurnPhases)}
         }
     }
     if ($p143Turn) {
