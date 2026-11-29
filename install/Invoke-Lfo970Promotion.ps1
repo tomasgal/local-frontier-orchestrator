@@ -15,7 +15,7 @@ function Read-P133Json([string]$Path){Get-Content -LiteralPath $Path -Raw -Encod
 function Save-P133Json([string]$Path,$Object){
     $tmp=$Path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
     [IO.File]::WriteAllText($tmp,($Object|ConvertTo-Json -Depth 40),$utf8)
-    if(Test-Path -LiteralPath $Path){[IO.File]::Replace($tmp,$Path,$null)}else{[IO.File]::Move($tmp,$Path)}
+    if(Test-Path -LiteralPath $Path){$old=$Path+'.'+[guid]::NewGuid().ToString('N')+'.old';[IO.File]::Replace($tmp,$Path,$old);Remove-Item -LiteralPath $old -Force}else{[IO.File]::Move($tmp,$Path)}
 }
 function Get-P133Hash([string]$Path){(Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()}
 function Get-P133GitHead([string]$Path){
@@ -148,7 +148,7 @@ function Test-P133Smoke($Plan){
         }
     }
     $trace=@(Get-ChildItem -LiteralPath $logDir -Filter 'trace-*.jsonl' -File|ForEach-Object {Get-Content -LiteralPath $_.FullName -Encoding UTF8|ForEach-Object {ConvertFrom-Json $_}})
-    Assert-P133 ($trace.Count -eq 4 -and @($trace|Where-Object {$_.l2_applied_count -ne 0}).Count -eq 0) 'Smoke memory isolation'
+    Assert-P133 ($trace.Count -eq 4 -and @($trace|Where-Object {$_.l2_applied_count -ne 0 -or $_.model -cne 'lfo-qwen3.5-35b-uma16k:latest' -or $_.context_length_hint -ne 16384}).Count -eq 0) 'Smoke memory isolation'
     [pscustomobject]@{turns=4;processing_records=$rows.Count;semantic_turns=2;d1=1;unauthorized_l2=0;reference_npu=$true;assessment='INSTALLED_SMOKE_PASS'}
 }
 Assert-P133 (Test-Path -LiteralPath $statePath -PathType Leaf) 'Existing production install-state required'
