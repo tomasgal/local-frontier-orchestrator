@@ -1342,12 +1342,14 @@ function Invoke-Qwen([string]$Prompt) {
 
     # Semantic PRE only for ordinary explicit LOCAL tasks; numerical contracts
     # and protected/current-user memory intents retain their existing paths.
-    if($script:LfoG2P128Enabled -and !$explicitMemoryIntent -and !$localLookupBlocked -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and (Test-LfoG2P128Eligible $Prompt $script:LfoG2Controller.Mode) -and !(Get-LfoG2P123Input $Prompt 'OBSERVE')){
+    if($script:LfoG2P128Enabled -and !$explicitMemoryIntent -and !$localLookupBlocked -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and ($(if($script:LfoG2P131BEnabled){Test-LfoG2P131BEligible $Prompt $script:LfoG2Controller.Mode}else{Test-LfoG2P128Eligible $Prompt $script:LfoG2Controller.Mode})) -and !(Get-LfoG2P123Input $Prompt 'OBSERVE')){
         try{
             $scope='p128:'+ $script:RuntimeState.epoch+':'+$script:RuntimeState.next_turn_id
-            $packet=New-LfoG2P128Packet $Prompt '' 'PRE' @() $script:LfoG2ModelRoles
+            $history=@()
+            if($script:LfoG2P131BEnabled){$history=@(Get-LfoG2P131BHistory $script:LogDir $script:RuntimeState.epoch $script:RuntimeState.next_turn_id)}
+            $packet=New-LfoG2P128Packet $Prompt '' 'PRE' @() $script:LfoG2ModelRoles $history $script:LfoG2P131BEnabled
             if($packet){
-                $script:LfoG2P128Sem=[pscustomobject]@{scope_id=$scope;mode=$script:LfoG2Controller.Mode;user_sha256=$packet.target_sha256;policy_sha256=$script:LfoG2P128PolicyHash;packet=$packet;pre=$null;post=$null;pre_eligible=$false;pre_applied=$false;pre_advice_applied=$false;post_applied=$false;parallel_pre=$null;guard=$null;request_body_sha256=$null}
+                $script:LfoG2P128Sem=[pscustomobject]@{scope_id=$scope;mode=$script:LfoG2Controller.Mode;user_sha256=$packet.target_sha256;policy_sha256=$script:LfoG2P128PolicyHash;packet=$packet;pre=$null;post=$null;pre_eligible=$false;pre_applied=$false;pre_advice_applied=$false;post_applied=$false;parallel_pre=$null;guard=$null;request_body_sha256=$null;revision=$null}
                 # Speculative response must not be streamed before evaluation.
                 $script:LfoG2BufferAnswer=$true
             }
@@ -1715,18 +1717,33 @@ $recentContext
     }
     if($script:LfoG2P128Enabled -and $script:LfoG2P128Sem -and $route -ceq 'LOCAL' -and $finalProducer -ceq 'LOCAL' -and $finalPhase -in @('initial','answer_recovery') -and $finalContent){
         try{
-            $packet=New-LfoG2P128Packet $Prompt ([string]$finalContent) 'POST' @() $script:LfoG2ModelRoles
+            $packet=New-LfoG2P128Packet $Prompt ([string]$finalContent) 'POST' @() $script:LfoG2ModelRoles $script:LfoG2P128Sem.packet.history $script:LfoG2P131BEnabled
             if($packet){
                 $ev=Invoke-LfoG2P128Phase $packet $script:LfoG2P128Policy $script:LfoG2P128Sem.scope_id $script:LfoG2Reviewer {param($b);Invoke-LfoChatApi -Phase 'g2_p128_post_adjudicate' -Body ($b|ConvertTo-Json -Depth 20 -Compress)} $script:LfoG2P128Endpoint
                 $script:LfoG2P128Sem.post=$ev
                 Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p128_post_candidate' 'LOCAL' ([string]$finalContent)
                 Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p128_post_eval' 'WRAPPER' ($ev|ConvertTo-Json -Depth 40 -Compress)
                 $advice=@(Get-LfoG2P128Advice $ev)
-                if(Test-LfoG2P128Activation $script:LfoG2P128Policy $script:LfoG2Controller.Mode $ev){
+                if($script:LfoG2P131BEnabled -and ((Test-LfoG2P128Activation $script:LfoG2P128Policy $script:LfoG2Controller.Mode $ev) -or (Test-LfoG2P128Activation $script:LfoG2P128Policy $script:LfoG2Controller.Mode $script:LfoG2P128Sem.pre))){
+                    $rev=Invoke-LfoG2P131BRevision $packet $script:LfoG2P128Sem.pre $ev $Model $script:LfoG2Reviewer {param($b,$phase);Invoke-LfoChatApi -Phase $phase -Body ($b|ConvertTo-Json -Depth 20 -Compress)}
+                    $script:LfoG2P128Sem.revision=$rev
+                    Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p131b_revision_record' 'WRAPPER' ($rev|ConvertTo-Json -Depth 40 -Compress)
+                    if($rev.accepted){
+                        $finalContent=$rev.answer;$finalProducer='LOCAL';$finalPhase='g2_p131b_revised'
+                        $script:LfoG2P128Sem.post_applied=$true
+                    }
+                    # Failed/rejected revisions preserve the original answer.
+                    # Advice is shown separately instead of disguising it as a repair.
+                    if(!$rev.accepted -and $rev.status -cne 'UNCHANGED'){
+                        $pa=@((@(Get-LfoG2P128Advice $script:LfoG2P128Sem.pre)+$advice)|Select-Object -Unique)
+                        if($pa.Count){$finalContent=[string]$finalContent+[Environment]::NewLine+[Environment]::NewLine+'G2 provisional review: '+($pa -join ' ');$finalProducer='WRAPPER';$finalPhase='g2_p128_qualified';$script:LfoG2P128Sem.post_applied=$true}
+                    }
+                    Write-Host ('[P131B revision: '+$rev.status+'; calls='+$rev.calls+']')
+                }elseif(!$script:LfoG2P131BEnabled -and (Test-LfoG2P128Activation $script:LfoG2P128Policy $script:LfoG2Controller.Mode $ev)){
                     $finalContent=[string]$finalContent+[Environment]::NewLine+[Environment]::NewLine+'G2 provisional review: '+($advice -join ' ')
                     $finalProducer='WRAPPER';$finalPhase='g2_p128_qualified';$script:LfoG2P128Sem.post_applied=$true
                 }
-                if(Test-LfoG2P128Activation $script:LfoG2P128Policy $script:LfoG2Controller.Mode $script:LfoG2P128Sem.pre){
+                if(!$script:LfoG2P131BEnabled -and (Test-LfoG2P128Activation $script:LfoG2P128Policy $script:LfoG2Controller.Mode $script:LfoG2P128Sem.pre)){
                     # The initial answer was already generated. Preserve it; label the
                     # confirmed input-side risk separately rather than pretending PRE
                     # changed the request or the candidate.
@@ -1741,7 +1758,7 @@ $recentContext
             }
         }catch{Write-Host ('[P128 POST unavailable: '+$_.Exception.Message+']') -ForegroundColor Yellow}
     }
-    if($script:LfoG2P128Sem -and ($script:LfoG2P128Sem.pre_applied -or $script:LfoG2P128Sem.pre_advice_applied -or $script:LfoG2P128Sem.post_applied)){
+    if($script:LfoG2P128Sem -and ($script:LfoG2P128Sem.pre_applied -or $script:LfoG2P128Sem.pre_advice_applied -or $script:LfoG2P128Sem.post_applied -or $script:LfoG2P128Sem.revision)){
         $inlineMemoryNote=$null;$inlineMemoryOps=[pscustomobject]@{Valid=@();Rejected=@()};$memoryNoteSource='g2-p128-suppressed'
     }
     # Keep a deterministic evidence boundary in the delivered/exported answer
@@ -1903,6 +1920,7 @@ try {
     }
     Write-Host ('[G2 '+$script:LfoG2Controller.Mode+'; policy='+$script:LfoG2Controller.InterventionPolicy+'; /epistemic status]')
 } catch {Write-Host '[G2 unavailable; chat continues.]' -ForegroundColor Yellow}
+$script:LfoG2P131BEnabled=$false
 $script:LfoG2P128Enabled=$false
 $script:LfoG2P128Sem=$null
 $script:LfoG2P123Enabled=$false
@@ -1945,6 +1963,8 @@ if($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script
                             }
                             $script:LfoG2P128Endpoint=if($env:LFO_G2_P128_FAULT -ceq '1'){'http://127.0.0.1:1'}else{$script:LfoG2ModelRoles.Primary.Endpoint}
                             $script:LfoG2P128Enabled=$true
+                            $script:LfoG2P131BEnabled=($env:LFO_G2_RUNTIME_P131B -ceq '1' -and (Test-Path -LiteralPath (Join-Path $script:DataRoot 'p131b-dev.marker') -PathType Leaf))
+                            if($script:LfoG2P131BEnabled){Write-Host '[P131B DEV historical evidence and bounded revision enabled.]'}
                             Write-Host ('[P128 DEV semantic adapter; active_allowed='+$script:LfoG2P128Policy.active_allowed+']')
                         }
                     }

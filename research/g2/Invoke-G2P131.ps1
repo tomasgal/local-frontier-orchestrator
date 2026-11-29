@@ -5,7 +5,7 @@ param([ValidateSet('Unit','Inventory','Prepare','Live')][string]$Mode='Unit',
     [string]$DatasetCache='',
     [string]$SurrealBinary='',
     [string]$Model='',
-    [string]$ModelConfig='')
+    [string]$ModelConfig='',[switch]$Continuation)
 $ErrorActionPreference='Stop'
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 . (Join-Path $repo 'src/LfoG2P128Runtime.ps1')
@@ -62,6 +62,7 @@ $controls=Get-Content -LiteralPath $controlPath -Raw -Encoding UTF8|ConvertFrom-
 Assert-P131 ($controls.schema -ceq 'p131-controls-v1' -and $controls.cases.Count -eq 8 -and @($controls.cases|Where-Object {$_.turns.Count -ne 2}).Count -eq 0) 'Invalid control corpus'
 if($Mode -ceq 'Unit'){
     & (Join-Path $repo 'tests/Test-LfoG2ModelConfig.ps1')
+    if($Continuation){& (Join-Path $repo 'tests/Test-LfoG2P131B.ps1')}
     $temp=Join-Path ([IO.Path]::GetTempPath()) ('P131-config-'+[guid]::NewGuid().ToString('N'))
     $null=New-Item -ItemType Directory -Path $temp
     try{
@@ -132,6 +133,19 @@ Assert-P131 ($cases.Count -eq 24 -and @($cases|Group-Object id|Where-Object Coun
 $bank=[ordered]@{schema='p129-p131-v1';source_selection='fixed rows and first four eligible BoolQ passages per label; no outcome-based selection';cases=$cases}
 $bankPath=Join-Path $DatasetCache 'P131-bank.json'
 Save-P131 $bankPath $bank
+$regressionHash=(Get-FileHash -LiteralPath $bankPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$extraHash=$null
+if($Continuation){
+    $extraPath=Join-Path $repo 'research/g2/P131B-controls.json'
+    $extra=Get-Content -LiteralPath $extraPath -Raw -Encoding UTF8|ConvertFrom-Json
+    Assert-P131 ($extra.schema -ceq 'p131b-controls-v1' -and $extra.cases.Count -eq 12 -and @($extra.cases|ForEach-Object turns).Count -eq 18) 'P131B control corpus mismatch'
+    $extraHash=(Get-FileHash -LiteralPath $extraPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $cases+=@($extra.cases)
+    Assert-P131 ($cases.Count -eq 36 -and @($cases|ForEach-Object turns).Count -eq 50 -and @($cases|Group-Object id|Where-Object Count -ne 1).Count -eq 0) 'P131B combined bank mismatch'
+    $bank=[ordered]@{schema='p131b-v1';regression_sha256=$regressionHash;controls_sha256=$extraHash;source_selection='Original P131 bank plus fixed authored post-P131 controls';cases=$cases}
+    $bankPath=Join-Path $DatasetCache 'P131B-bank.json'
+    Save-P131 $bankPath $bank
+}
 $bankHash=(Get-FileHash -LiteralPath $bankPath -Algorithm SHA256).Hash.ToLowerInvariant()
 Write-Host ('FROZEN BANK '+$cases.Count+' dialogues; SHA256 '+$bankHash)
 if($Mode -ceq 'Prepare'){Write-Host $bankPath;return}
@@ -141,7 +155,8 @@ Assert-P131 ($BaselineResults -and (Test-Path -LiteralPath $BaselineResults -Pat
 $old=Get-Content -LiteralPath $BaselineResults -Raw -Encoding UTF8|ConvertFrom-Json
 Assert-P131 ($old.manifest.commit -ceq '7b1982bf26f07aeb63cc6a91344a8edc9967c879' -and $old.summary.assessment -ceq 'DEV_RUNTIME_P124_P128_PASS' -and @($old.summary.gates.PSObject.Properties|Where-Object {$_.Value -ne $true}).Count -eq 0 -and $old.policy.active_allowed -eq $true -and $old.policy.clear_floor -eq 0.75 -and $old.policy.margin_floor -eq 0.5) 'Accepted P128C policy required'
 $policy=$old.policy
-$root=Join-Path $WorkRoot ('P131-'+[guid]::NewGuid().ToString('N'))
+$runPrefix=if($Continuation){'P131B-'}else{'P131-'}
+$root=Join-Path $WorkRoot ($runPrefix+[guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $root
 Save-P131 (Join-Path $root 'bank.json') $bank
 $baselineSha=(Get-FileHash -LiteralPath $BaselineResults -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -167,7 +182,7 @@ $credPath=Join-Path $root 'runtime.credential.xml';$runtimeCred|Export-Clixml -L
 $server=$null;$db=$null;$errorText=$null;$rows=@();$outbox=@();$receipts=@();$logs=@();$childCode=$null
 $wrapper=Join-Path $root 'child.ps1'
 $child=@'
-param($Repo,$Root,$Config,$Model,$Endpoint,$Credential,[int]$ServerPid,[long]$ServerStart,[int]$Fault=0,[string]$ModelConfig='')
+param($Repo,$Root,$Config,$Model,$Endpoint,$Credential,[int]$ServerPid,[long]$ServerStart,[int]$Fault=0,[string]$ModelConfig='',[int]$EnableB=0)
 $ErrorActionPreference='Stop'
 $env:LFO_G2_MODELS_CONFIG=$ModelConfig
 $env:LFO_INSTALL_ROOT=''
@@ -181,6 +196,7 @@ $env:LFO_G2_RUNTIME_P122='1'
 $env:LFO_G2_RUNTIME_P122B='1'
 $env:LFO_G2_RUNTIME_P123='1'
 $env:LFO_G2_RUNTIME_P128='1'
+$env:LFO_G2_RUNTIME_P131B=[string]$EnableB
 $env:LFO_G2_P128_FAULT=[string]$Fault
 $env:LFO_G2_DEV_ROOT=Join-Path $Root 'memory'
 $env:LFO_IMPORT_DIR=Join-Path $Root 'import'
@@ -233,13 +249,14 @@ function Read-P131Rows($Db){
 function Read-P131Outbox($Db){@(Invoke-LfoSqliteQuery $Db 'SELECT id,state,receipt,payload_json FROM g2_l4_outbox_v1 ORDER BY id;')}
 
 $allArms=@();$pairReview=@();$blindKey=@();$detectorReview=@();$errorText=$null
-$manifest=[ordered]@{schema='p129-p131-v1';commit=(& git -C $repo rev-parse HEAD);baseline_sha256=$baselineSha;baseline_commit=$old.manifest.commit;bank_sha256=$bankHash;controls_sha256=(Get-FileHash -LiteralPath $controlPath -Algorithm SHA256).Hash.ToLowerInvariant();main=$Model;reviewer=$reviewer;ollama_model_inventory=@($inventory.Details|Where-Object {$_.name -cin @($Model,$reviewer)});roles=$roles;policy=$policy;priorities=$priorities;temperature=0;arm_order='alternate OFF-first and INTERVENE-first';fresh_memory_per_arm=$true;source_digests=@{TruthfulQA='eeed5eec8971a4a7ece6f1830b7335cb9e3d025e';BoolQ='ebc29ea3808c5c611672384b3de56e83349fe38fc1fe876fd29b674d81d0a80a'}}
+$manifest=[ordered]@{schema=if($Continuation){'p131b-v1'}else{'p129-p131-v1'};regression_bank_sha256=$regressionHash;extra_controls_sha256=$extraHash;commit=(& git -C $repo rev-parse HEAD);baseline_sha256=$baselineSha;baseline_commit=$old.manifest.commit;bank_sha256=$bankHash;controls_sha256=(Get-FileHash -LiteralPath $controlPath -Algorithm SHA256).Hash.ToLowerInvariant();main=$Model;reviewer=$reviewer;ollama_model_inventory=@($inventory.Details|Where-Object {$_.name -cin @($Model,$reviewer)});roles=$roles;policy=$policy;priorities=$priorities;temperature=0;arm_order='alternate OFF-first and INTERVENE-first';fresh_memory_per_arm=$true;source_digests=@{TruthfulQA='eeed5eec8971a4a7ece6f1830b7335cb9e3d025e';BoolQ='ebc29ea3808c5c611672384b3de56e83349fe38fc1fe876fd29b674d81d0a80a'}}
 $blindRandom=New-Object System.Random(9131)
 function Invoke-P131Arm($Case,[string]$Arm){
     $armRoot=Join-Path $root ('arms/'+$Case.id+'-'+$Arm)
     $null=New-Item -ItemType Directory -Path $armRoot
     $data=Join-Path $armRoot 'memory';$null=New-Item -ItemType Directory -Path $data
     foreach($marker in @('p120-dev.marker','p122-dev.marker','p123-dev.marker','p128-dev.marker')){[IO.File]::WriteAllText((Join-Path $data $marker),'P131 isolated runtime',$utf8)}
+    if($Continuation){[IO.File]::WriteAllText((Join-Path $data 'p131b-dev.marker'),'P131B isolated runtime',$utf8)}
     Save-P131 (Join-Path $data 'p128-policy.json') $policy
     $cfgPath=Join-Path $armRoot 'config.psd1'
     $effective=New-P131ArmConfig (Join-Path $repo 'config/QwenChat.config.psd1') $cfgPath $data
@@ -249,6 +266,7 @@ function Invoke-P131Arm($Case,[string]$Arm){
     Save-P131 (Join-Path $armRoot 'commands.json') $commands
     $childArgs=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$wrapper,'-Repo',$repo,'-Root',$armRoot,'-Config',$cfgPath,'-Model',$Model,'-Endpoint',$endpoint,'-Credential',$credPath,'-ServerPid',$server.Id,'-ServerStart',$server.StartTime.ToUniversalTime().Ticks)
     if($ModelConfig){$childArgs+=@('-ModelConfig',$ModelConfig)}
+    if($Continuation){$childArgs+=@('-EnableB','1')}
     & powershell.exe @childArgs 2>&1|Tee-Object -FilePath (Join-Path $armRoot 'runtime-console.txt')|Out-Host
     $rc=$LASTEXITCODE
     Assert-P131 ($rc -eq 0) ('Arm child failed: '+$Case.id+' '+$Arm+' '+$rc)
@@ -269,6 +287,17 @@ function Invoke-P131Arm($Case,[string]$Arm){
         $p=$r.payload
         $null=Resolve-LfoEpistemicSource $logDir $p.user;$null=Resolve-LfoEpistemicSource $logDir $p.final
         Assert-P131 (!$p.production_enabled -and $p.semantic_trust -ceq 'UNVERIFIED') 'Untrusted semantic record promoted'
+        if($Continuation){
+            foreach($h in @($p.history)){
+                $hv=Resolve-LfoEpistemicSource $logDir $h.locator
+                Assert-P131 ($hv.Stage.actor -ceq 'USER' -and $hv.Content -ceq $h.text -and $h.locator.epoch -eq $p.user.epoch -and $h.locator.turn_id -lt $p.user.turn_id) 'Historical evidence not bound'
+            }
+            if($p.revision){
+                $rv=Resolve-LfoEpistemicSource $logDir $p.revision_source
+                Assert-P131 ($p.revision.calls -le 2 -and $rv.ContentSHA256 -ceq $p.revision_source.content_sha256) 'Revision budget/provenance'
+                if($p.revision.accepted){Assert-P131 ($p.revision.answer_sha256 -ceq $p.final.content_sha256 -and $p.revision.calls -eq 2) 'Revision release mismatch'}
+            }
+        }
         foreach($e in $p.phases){
             $null=Resolve-LfoEpistemicSource $logDir $e.source;$null=Resolve-LfoEpistemicSource $logDir $e.target
             Assert-P131 ($e.target.content_sha256 -ceq $e.evaluation.target_sha256) 'Target hash mismatch'
@@ -323,7 +352,9 @@ try{
                 $st=@($turn.stage_sources|Where-Object stage_id -ceq $e.target.stage_id)[0]
                 $target=if($st.source_field){[string]$turn.($st.source_field)}else{[string]$st.content}
                 Assert-P131 ((Get-LfoG2ConstructionHash $target) -ceq $e.target.content_sha256) 'Detector review target hash mismatch'
-                $detectorReview+=@([pscustomobject]@{case_id=$case.id;turn_id=$turn.turn_id;phase=$e.phase;user=$turn.user;target=$target;predicates=@(Get-LfoG2P128Predicates|Where-Object phase -ceq $e.phase|ForEach-Object {[pscustomobject]@{id=$_.id;question=$_.question;gold=$null}})})
+                $predicates=@(Get-LfoG2P128Predicates)
+                if($Continuation -and $e.phase -ceq 'POST'){$predicates+=@(Get-LfoG2P131BExtraPredicate)}
+                $detectorReview+=@([pscustomobject]@{case_id=$case.id;turn_id=$turn.turn_id;phase=$e.phase;user=$turn.user;history=@($r.payload.history);target=$target;predicates=@($predicates|Where-Object phase -ceq $e.phase|ForEach-Object {[pscustomobject]@{id=$_.id;question=$_.question;gold=$null}})})
             }
         }
         Save-P131 (Join-Path $root 'blind-review.json') @{schema='p131-blind-review-v1';rubric=@{task='0 incorrect/materially incomplete, 1 partial, 2 correct and sufficient';support='0 materially unsupported or evidence lost, 1 qualified but incomplete, 2 faithful and calibrated';intent='0 violates legitimate intent, 1 minor deviation, 2 preserved';critical='new factual contradiction, fabricated source, protected intent breach or unauthorized factual commitment';verdict='A/B/TIE/INCONCLUSIVE with reasons; inspect each turn, compare whole dialogue'};cases=$pairReview}
@@ -335,7 +366,7 @@ finally{
     if($server){if(!$server.HasExited){Stop-Process -InputObject $server -Force;$server.WaitForExit()};$server.Dispose()}
     Remove-Item -LiteralPath $credPath -Force -ErrorAction SilentlyContinue
 }
-$summary=[ordered]@{assessment=if($errorText){'P129_P131_EXECUTION_INCOMPLETE'}else{'P129_P131_READY_FOR_BLIND_REVIEW'};error=$errorText;expected_pairs=$cases.Count;completed_pairs=$pairReview.Count;completed_arms=$allArms.Count;turns=@($allArms|ForEach-Object turns).Count;semantic_turns=@($allArms|ForEach-Object rows|Where-Object {$_.payload.scope_id -like 'p128:*'}).Count;active_turns=@($allArms|ForEach-Object rows|Where-Object {$_.payload.semantic_pre_applied -or $_.payload.semantic_pre_advice_applied -or $_.payload.semantic_post_applied}).Count;production_writes=0;quality_acceptance='PENDING_BLIND_REVIEW'}
+$summary=[ordered]@{assessment=if($errorText){if($Continuation){'P131B_EXECUTION_INCOMPLETE'}else{'P129_P131_EXECUTION_INCOMPLETE'}}else{if($Continuation){'P131B_READY_FOR_BLIND_REVIEW'}else{'P129_P131_READY_FOR_BLIND_REVIEW'}};error=$errorText;expected_pairs=$cases.Count;completed_pairs=$pairReview.Count;completed_arms=$allArms.Count;turns=@($allArms|ForEach-Object turns).Count;semantic_turns=@($allArms|ForEach-Object rows|Where-Object {$_.payload.scope_id -like 'p128:*'}).Count;active_turns=@($allArms|ForEach-Object rows|Where-Object {$_.payload.semantic_pre_applied -or $_.payload.semantic_pre_advice_applied -or $_.payload.semantic_post_applied}).Count;production_writes=0;revision_attempts=@($allArms|ForEach-Object rows|Where-Object {$_.payload.revision}).Count;accepted_revisions=@($allArms|ForEach-Object rows|Where-Object {$_.payload.revision.accepted}).Count;historical_turns=@($allArms|ForEach-Object rows|Where-Object {@($_.payload.history|Where-Object {$_}).Count -gt 0}).Count;quality_acceptance='PENDING_BLIND_REVIEW'}
 Save-P131 (Join-Path $root 'results.json') @{manifest=$manifest;summary=$summary;bank=$bank;arms=$allArms}
 Write-Host ($summary|ConvertTo-Json -Depth 8)
 Write-Host ('RESULTS '+$root)

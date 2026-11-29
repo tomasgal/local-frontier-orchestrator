@@ -13,6 +13,9 @@ on:
       - 'config/G2Hybrid.config.psd1'
       - 'research/g2/Invoke-G2P131.ps1'
       - 'research/g2/P131-interaction-controls.json'
+      - 'research/g2/Invoke-G2P131B.ps1'
+      - 'research/g2/P131B-controls.json'
+      - 'tests/Test-LfoG2P131B.ps1'
       - 'tests/Test-LfoG2ModelConfig.ps1'
   workflow_dispatch:
 jobs:
@@ -23,7 +26,7 @@ jobs:
       - name: Parse modified PowerShell
         shell: powershell
         run: |
-          foreach($p in @('LFO.ps1','src/QwenChat.ps1','src/LfoG2ModelConfig.ps1','src/LfoG2P128Runtime.ps1','src/LfoConfiguration.ps1','src/LfoConfigurationTui.ps1','research/g2/Invoke-G2P131.ps1','tests/Test-LfoG2ModelConfig.ps1')){
+          foreach($p in @('LFO.ps1','src/QwenChat.ps1','src/LfoG2ModelConfig.ps1','src/LfoG2P128Runtime.ps1','src/LfoConfiguration.ps1','src/LfoConfigurationTui.ps1','research/g2/Invoke-G2P131.ps1','tests/Test-LfoG2ModelConfig.ps1','tests/Test-LfoG2P131B.ps1','research/g2/Invoke-G2P131B.ps1')){
             $tokens=$null;$errors=$null
             $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path $p).Path,[ref]$tokens,[ref]$errors)
             if($errors.Count){$errors|Format-List|Out-Host;throw "Parse failed: $p"}
@@ -32,11 +35,11 @@ jobs:
         shell: powershell
         run: |
           & .\tests\Test-LfoConfiguration.ps1
-          & .\research\g2\Invoke-G2P131.ps1 -Mode Unit
+          & .\research\g2\Invoke-G2P131B.ps1 -Mode Unit
       - name: Verify pinned external corpus preparation
         shell: powershell
         run: |
-          & .\research\g2\Invoke-G2P131.ps1 -Mode Prepare -WorkRoot (Join-Path $env:RUNNER_TEMP 'P131-corpus')
+          & .\research\g2\Invoke-G2P131B.ps1 -Mode Prepare -DatasetCache (Join-Path $env:RUNNER_TEMP 'P131-corpus-cache') -WorkRoot (Join-Path $env:RUNNER_TEMP 'P131-corpus')
       - name: P120-P128 regressions
         shell: powershell
         run: |
