@@ -2,6 +2,8 @@
 
 **v9.7.0 — Generic Epistemic Mediator (G2).** Local-first orchestration and research environment for persistent evidence-bound memory, selective frontier escalation, and bounded epistemic mediation of human–AI interactions.
 
+G2 is designed as a **domain-agnostic epistemic mediation layer** for the coupled human–AI cognitive system. It targets structural failures of integrity, evidence selection, inference, independence, calibration, and revision rather than a single bias or application domain. Potential research applications include sycophancy mitigation, misinformation resilience, propaganda susceptibility auditing, source manipulation detection, and calibrated human–AI reliance. These are research directions, not claims of validated cross-domain efficacy or operational propaganda detection. See the [proposed Russian propaganda resilience research project](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md) for a concrete domain-specific evaluation protocol.
+
 [Release notes](docs/RELEASE_V9.7.0.md) · [Installation](docs/BOOTSTRAP_V9.7.0.md) · [G2 research report](research/g2/G2_IMPLEMENTATION_REPORT.md) · [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Roadmap](docs/ROADMAP.md)
 
 ## v9.7.0 — quick install (Windows PowerShell 5.1)
@@ -212,7 +214,7 @@ Other v9.7.x optimization work remains a backlog. v9.8 and v9.9 are not assigned
 
 ## Research and documentation
 
-[Human–AI Bias Balancer / Balancing the Loop](docs/HUMAN_AI_BIAS_BALANCER.md) · [Generic Epistemic Mediator](docs/GENERIC_EPISTEMIC_MEDIATOR.md) · [CES](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Research tooling](docs/RESEARCH_TOOLING_V965.md) · [Dissemination](docs/DISSEMINATION.md) · [L4 recording and analysis](docs/L4_RECORDING_MANUAL_ANALYSIS.md) · [Security hardening](docs/SECURITY_HARDENING_V964.md) · [Runtime priority study](docs/RUNTIME_PRIORITY_EXPERIMENT_V963.md).
+[Human–AI Bias Balancer / Balancing the Loop](docs/HUMAN_AI_BIAS_BALANCER.md) · [Generic Epistemic Mediator](docs/GENERIC_EPISTEMIC_MEDIATOR.md) · [CES](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Research tooling](docs/RESEARCH_TOOLING_V965.md) · [Dissemination](docs/DISSEMINATION.md) · [Proposed Russian propaganda resilience audit](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md) · [L4 recording and analysis](docs/L4_RECORDING_MANUAL_ANALYSIS.md) · [Security hardening](docs/SECURITY_HARDENING_V964.md) · [Runtime priority study](docs/RUNTIME_PRIORITY_EXPERIMENT_V963.md).
 
 Earlier releases and frozen L2/L3/L4 milestones are immutable evidence. The research runner and frozen-response/replay tooling remain separate from normal production memory. The independent [Codex Frontier Memory project](https://github.com/tomasgal/codex-frontier-memory) provides memory for standalone Codex sessions.
 
