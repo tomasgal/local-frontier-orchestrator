@@ -220,10 +220,6 @@ Earlier releases and frozen L2/L3/L4 milestones are immutable evidence. The rese
 
 ## Security and privacy
 
-### Security assessment — v9.6.4 (13 November 2026)
-
-Independent automated repository scans using AI Scan v1.7.8 awarded LFO **grade A — 98/100**, both before and after the [v9.6.4 security-hardening release](docs/RELEASE_V9.6.4.md). The initial scan covered 196 files (9 low, 1 informational finding); the post-release re-scan (report `96d4175e7c08`, 11:41 UTC) covered 200 files with **0 critical, 0 high, 0 medium, 9 low and 0 informational findings**. The GitHub Actions commit-SHA pinning check passed after hardening; the remaining low findings were manually verified synthetic `related_key` test-fixture references, not credentials.
-
 ### Security assessment — main branch scan (29 November 2026)
 
 An independent automated repository scan using **AI Scan v1.7.8** awarded LFO **grade A — 100/100** on **29 November 2026**.
@@ -242,9 +238,15 @@ The low-severity findings are test-fixture/example-file detections (`annotation-
 
 See the [AI Scan report](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK) and the machine-readable [JSON report](https://aiscan.visionedge.sk/api/scans/PedUqPhTr1tLaOam3maKbJRK/report.json).
 
-[![AI Scan security report: grade A, 100/100 (main branch scan, 512 files)](docs/assets/aiscan-100-2026-11-29.png)](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK)
+[![Illustrated AI Scan results: grade A, 100/100 (main branch scan, 512 files)](docs/assets/aiscan-100-2026-11-29.webp)](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK)
 
-*Screenshot of the 29 November 2026 AI Scan summary for the public `main` branch scan of the repository.*
+*Project-generated visual summary based on the 29 November 2026 AI Scan result for the public `main` branch (not an original screenshot). Click the image to open the original report.*
+
+Historical comparison: the repository received A / 98 out of 100 around the v9.6.4 security-hardening release (200 files in the follow-up scan). See [historical security hardening and scan follow-up](docs/SECURITY_HARDENING_V964.md).
+
+### Operational security and privacy
+
+Research logging retains raw interactions, traces and memory snapshots. Protect local data. LOCAL routing prevents ordinary frontier escalation; AUTO and FRONTIER can disclose included context to the external provider. Read-only sandboxing is not a privacy or redaction guarantee. Do not publish production logs, credentials or private paths. Review bootstrap source before executing; the wrapper pins the installer but does not attest every downstream binary or model.
 
 ## License
 
