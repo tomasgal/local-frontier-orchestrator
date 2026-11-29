@@ -1313,6 +1313,7 @@ function Invoke-QwenLocalApi {
         catch{Write-Host ('[P128 worker start failed: '+$_.Exception.Message+']');$script:LfoG2P128Sem=$null}
     }
     try{
+        if($env:LFO_RUNTIME_BATCH -ne '1' -and !($script:LfoP144Session -and $script:LfoP144Session.responses)){Write-Host '[Qwen: local inference; awaiting Ollama response]' -ForegroundColor DarkGray}
         $gs=[Diagnostics.Stopwatch]::GetTimestamp()
         $response=Invoke-LfoChatApi -Phase 'local_generation' -Body $body
         $ge=[Diagnostics.Stopwatch]::GetTimestamp()
@@ -1688,6 +1689,7 @@ $recentContext
 }
 
 function Invoke-Qwen([string]$Prompt) {
+    if($env:LFO_RUNTIME_BATCH -ne '1'){Write-Host '[Request received; preparing context and routing]' -ForegroundColor DarkGray}
     $script:LfoDeliveryClock = [Diagnostics.Stopwatch]::StartNew()
     $script:LfoFirstVisibleAnswerMs = $null
     $script:LfoStreamPreviewEligible = $false
