@@ -72,6 +72,7 @@ if ($P143Session) {
         throw 'P143 requires its isolated memory directory, disabled L4 transport, and loopback Ollama.'
     }
     . (Join-Path $PSScriptRoot 'LfoP143Routing.ps1')
+    if ($P143Session.p143b) { . (Join-Path $PSScriptRoot 'LfoP143BRouting.ps1') }
 }
 $script:LfoP143Session = $P143Session
 
@@ -825,6 +826,10 @@ function ConvertFrom-QwenStructuredContent(
         $names = @($obj.PSObject.Properties.Name)
         $allowed = @('answer', 'memory_note', 'memory_ops')
         if ($ExpectRoute) { $allowed += 'route' }
+        if ($ExpectRoute -and $script:LfoP143Session.p143b.variant -ceq 'RATIONALE') {
+            $allowed += @('routing_reason', 'routing_rationale')
+            $script:LfoTurnContext.Metacognitive.p143b.model_rationale = Get-LfoP143BModelRationale $obj
+        }
         if ($Content -notmatch '^\s*\{' -or $obj.answer -isnot [string] -or
             @($names | Where-Object { $_ -cnotin $allowed }).Count) {
             throw 'Expected an answer object with the declared fields and a string answer.'
@@ -1055,6 +1060,9 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body) {
         $request = ConvertFrom-Json -InputObject $Body
         $request.options | Add-Member -NotePropertyName num_ctx -NotePropertyValue $script:LfoP143Session.gpu_context -Force
         $request.options | Add-Member -NotePropertyName num_gpu -NotePropertyValue $script:LfoP143Session.gpu_layers -Force
+        if ($script:LfoP143Session.p143b) {
+            $request.options | Add-Member -NotePropertyName seed -NotePropertyValue $script:LfoP143Session.p143b.seed -Force
+        }
         $Body = ConvertTo-Json -InputObject $request -Depth 20 -Compress
         $p143Call = [ordered]@{phase=$Phase; request_json=$Body; response=$null; success=$false}
         $script:LfoTurnContext.Metacognitive.local_calls.Add($p143Call)
@@ -1128,6 +1136,7 @@ function New-QwenLocalRequest(
     [ref]$ContextAudit
 ) {
     $format = Get-QwenLocalOutputFormat
+    if ($script:LfoP143Session.p143b.variant -ceq 'RATIONALE') { Add-LfoP143BRationaleFormat $format }
     $messageArgs = @{ MemoryPlacement = $MemoryPlacement; Format = $format }
     if ($PSBoundParameters.ContainsKey('ContextAudit')) { $messageArgs.ContextAudit = $ContextAudit }
     $bodyObj = @{
@@ -1147,6 +1156,9 @@ function New-QwenLocalRequest(
     }
 
     $bodyObj.options.num_predict = Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
+    if ($script:LfoP143Session.p143b.variant -ceq 'RATIONALE') {
+        $bodyObj.messages = @(Add-LfoP143BRationaleInstruction $bodyObj.messages)
+    }
     return $bodyObj
 }
 
@@ -1584,6 +1596,9 @@ function Invoke-Qwen([string]$Prompt) {
     $pre = Resolve-LfoPreRouting $Prompt $mode $script:LfoRouteMode
     if ($script:LfoP143Session) {
         $p143Turn = New-LfoP143Turn $script:LfoP143Session $Prompt $pre $script:Config.HardGates (Test-ExplicitMemoryIntentPrompt $Prompt)
+        if ($script:LfoP143Session.p143b) {
+            $p143Turn | Add-Member -NotePropertyName p143b -NotePropertyValue (New-LfoP143BObservation $script:LfoP143Session.p143b $p143Turn $pre)
+        }
         $script:LfoTurnContext.Metacognitive = $p143Turn
     }
     $policyReason = $pre.policy_reason
@@ -1591,6 +1606,11 @@ function Invoke-Qwen([string]$Prompt) {
     if ($localLookupBlocked) { Write-Host '[LOCAL-only: external verification disabled for this request.]' -ForegroundColor DarkCyan }
     $decisions = @($pre.decision)
     $route = $pre.decision.selected_route
+    if ($p143Turn.p143b.counterfactual) {
+        if ($route -cne 'FRONTIER' -or $mode -cne 'AUTO') { throw 'Counterfactual requires an original AUTO direct PRE decision.' }
+        $route = 'LOCAL'
+        $decisions += New-LfoRoutingDecision $mode 'PRE' 'FRONTIER' 'LOCAL' 'POLICY' 'p143b-counterfactual-model-only' 'user'
+    }
     $execution = [ordered]@{outcome='SUCCEEDED'; cause_category='NONE'; reason=$null; phase=$null}
     $runtimeErrors = New-Object 'System.Collections.Generic.List[object]'
     $batchError = $null
@@ -1720,6 +1740,9 @@ function Invoke-Qwen([string]$Prompt) {
         $initialRef = if ($script:L0StageSourcesEnabled) { $stageSources[$stageSources.Count - 1].stage_id }
         $structured = ConvertFrom-QwenStructuredContent $candidate -ExpectRoute
         if ($p143Turn -and $structured.Success) { $p143Turn.model_route = $structured.Route }
+        if ($p143Turn.p143b -and $structured.Success -and $r.done_reason -cne 'length' -and $structured.Route -ceq 'FRONTIER') {
+            $p143Turn.p143b.post = Get-LfoP143BPost $script:LfoP143Session.p143b.registry $p143Turn $structured.Answer $initialRef $null $true
+        }
 
         if ($script:LfoTurnRouteMode -eq 'LOCAL' -and $structured.Success -and $structured.Route -ne 'LOCAL') {
             $route='LOCAL'
@@ -1859,6 +1882,9 @@ function Invoke-Qwen([string]$Prompt) {
             $routing.post_observation = New-LfoPostRoutingObservation 'non-local-route'
             $sourceRef = $decisions[-1].evidence_ref
             $p143Turn.post = Get-LfoP143Post $script:LfoP143Session.registry $p143Turn $routedAnswer $sourceRef $routing.post_observation ([bool]$r)
+            if ($p143Turn.p143b -and !$p143Turn.p143b.post) {
+                $p143Turn.p143b.post = Get-LfoP143BPost $script:LfoP143Session.p143b.registry $p143Turn '' $null $null $false
+            }
             Complete-LfoP143Turn $script:LfoP143Session $p143Turn $routing $stageSources.ToArray() $null 'NONE' $null $runtimeErrors.ToArray()
             Write-Host '[P143 observed FRONTIER route. Dispatch suppressed.]' -ForegroundColor DarkCyan
             return
@@ -2124,6 +2150,9 @@ function Invoke-Qwen([string]$Prompt) {
         if ($p143Turn) {
             $usable = $execution.outcome -cin @('SUCCEEDED','RECOVERED') -and $finalProducer -ceq 'LOCAL'
             $p143Turn.post = Get-LfoP143Post $script:LfoP143Session.registry $p143Turn $contextAnswer 'assistant' $routing.post_observation $usable
+            if ($p143Turn.p143b -and !$p143Turn.p143b.post) {
+                $p143Turn.p143b.post = Get-LfoP143BPost $script:LfoP143Session.p143b.registry $p143Turn $contextAnswer 'assistant' $routing.post_observation $usable
+            }
             $p143Binding = [ordered]@{source_file=[IO.Path]::GetFileName((Get-MonthlyLogPath 'conversation'));
                 epoch=[int]$script:RuntimeState.epoch; turn_id=[int]$script:RuntimeState.next_turn_id}
         }
