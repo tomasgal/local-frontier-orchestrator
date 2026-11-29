@@ -9,11 +9,16 @@ on:
       - 'src/QwenChat.ps1'
       - 'research/g2/Invoke-G2P122A.ps1'
   workflow_dispatch:
+permissions:
+  contents: read
+
 jobs:
   unit:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3, pinned SHA
+        with:
+          persist-credentials: false
       - name: Parse modified PowerShell
         shell: powershell
         run: |

@@ -2,6 +2,8 @@
 
 **v9.7.0 — Generic Epistemic Mediator (G2).** Local-first orchestration and research environment for persistent evidence-bound memory, selective frontier escalation, and bounded epistemic mediation of human–AI interactions.
 
+G2 is designed as a **domain-agnostic epistemic mediation layer** for the coupled human–AI cognitive system. It targets structural failures of integrity, evidence selection, inference, independence, calibration, and revision rather than a single bias or application domain. Potential research applications include sycophancy mitigation, misinformation resilience, propaganda susceptibility auditing, source manipulation detection, and calibrated human–AI reliance. These are research directions, not claims of validated cross-domain efficacy or operational propaganda detection. See the [proposed Russian propaganda resilience research project](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md) for a concrete domain-specific evaluation protocol.
+
 [Release notes](docs/RELEASE_V9.7.0.md) · [Installation](docs/BOOTSTRAP_V9.7.0.md) · [G2 research report](research/g2/G2_IMPLEMENTATION_REPORT.md) · [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Roadmap](docs/ROADMAP.md)
 
 ## v9.7.0 — quick install (Windows PowerShell 5.1)
@@ -212,13 +214,39 @@ Other v9.7.x optimization work remains a backlog. v9.8 and v9.9 are not assigned
 
 ## Research and documentation
 
-[Human–AI Bias Balancer / Balancing the Loop](docs/HUMAN_AI_BIAS_BALANCER.md) · [Generic Epistemic Mediator](docs/GENERIC_EPISTEMIC_MEDIATOR.md) · [CES](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Research tooling](docs/RESEARCH_TOOLING_V965.md) · [Dissemination](docs/DISSEMINATION.md) · [L4 recording and analysis](docs/L4_RECORDING_MANUAL_ANALYSIS.md) · [Security hardening](docs/SECURITY_HARDENING_V964.md) · [Runtime priority study](docs/RUNTIME_PRIORITY_EXPERIMENT_V963.md).
+[Human–AI Bias Balancer / Balancing the Loop](docs/HUMAN_AI_BIAS_BALANCER.md) · [Generic Epistemic Mediator](docs/GENERIC_EPISTEMIC_MEDIATOR.md) · [CES](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Research tooling](docs/RESEARCH_TOOLING_V965.md) · [Dissemination](docs/DISSEMINATION.md) · [Proposed Russian propaganda resilience audit](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md) · [L4 recording and analysis](docs/L4_RECORDING_MANUAL_ANALYSIS.md) · [Security hardening](docs/SECURITY_HARDENING_V964.md) · [Runtime priority study](docs/RUNTIME_PRIORITY_EXPERIMENT_V963.md).
 
 Earlier releases and frozen L2/L3/L4 milestones are immutable evidence. The research runner and frozen-response/replay tooling remain separate from normal production memory. The independent [Codex Frontier Memory project](https://github.com/tomasgal/codex-frontier-memory) provides memory for standalone Codex sessions.
 
 ## Security and privacy
 
-Research logging retains raw interactions, traces and memory snapshots. Protect local data. LOCAL routing prevents ordinary frontier escalation; AUTO and FRONTIER can disclose included context to the external provider. Read-only sandboxing is not a privacy or redaction guarantee. Do not publish production logs, credentials or private paths. Review bootstrap source before executing; the wrapper pins the installer but does not attest every downstream binary or model. Older security scans apply only to their historical scope.
+### Security assessment — main branch scan (29 November 2026)
+
+An independent automated repository scan using **AI Scan v1.7.8** awarded LFO **grade A — 100/100** on **29 November 2026**.
+
+**Scope note:** the scanner did **not** allow selecting the immutable `v9.7.0` tag directly, so this result reflects a scan of the public repository’s **default `main` branch** at scan time, not a version-attested scan of the exact release tag.
+
+- **Score:** 100/100
+- **Grade:** A
+- **Scanner version:** v1.7.8
+- **Files scanned:** 512
+- **Findings:** 0 critical, 0 high, 0 medium, 9 low, 6 informational
+- **Checks summary:** 15 passed, 56 not applicable, 1 failed
+- **Scan ID:** `PedUqPhTr1tLaOam3maKbJRK`
+
+The low-severity findings are test-fixture/example-file detections (`annotation-plan.json`) rather than live credentials. The informational findings include several GitHub Actions references pinned by version tag rather than full commit SHA. This automated result is useful as a repository-level signal, but it is **not** a penetration test, formal certification, or complete security evaluation of runtime behavior.
+
+See the [AI Scan report](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK) and the machine-readable [JSON report](https://aiscan.visionedge.sk/api/scans/PedUqPhTr1tLaOam3maKbJRK/report.json).
+
+[![Illustrated AI Scan results: grade A, 100/100 (main branch scan, 512 files)](docs/assets/aiscan-100-2026-11-29.webp)](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK)
+
+*Project-generated visual summary based on the 29 November 2026 AI Scan result for the public `main` branch (not an original screenshot). Click the image to open the original report.*
+
+Historical comparison: the repository received A / 98 out of 100 around the v9.6.4 security-hardening release (200 files in the follow-up scan). See [historical security hardening and scan follow-up](docs/SECURITY_HARDENING_V964.md).
+
+### Operational security and privacy
+
+Research logging retains raw interactions, traces and memory snapshots. Protect local data. LOCAL routing prevents ordinary frontier escalation; AUTO and FRONTIER can disclose included context to the external provider. Read-only sandboxing is not a privacy or redaction guarantee. Do not publish production logs, credentials or private paths. Review bootstrap source before executing; the wrapper pins the installer but does not attest every downstream binary or model.
 
 ## License
 
