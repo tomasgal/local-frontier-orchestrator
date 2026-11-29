@@ -12,6 +12,8 @@
 
 ## Deployment and rollback
 
+[Windows bootstrap profiles](BOOTSTRAP_V9.7.0.md): UMA + NPU, CPU-only and GPU-only. CPU/GPU disable the installed G2 adapter; no auxiliary model. Fresh-host acceptance is separate from P133 promotion.
+
 Use [P133 promotion procedure](../install/Invoke-Lfo970Promotion.ps1). Prepare a side-by-side candidate and fresh isolated smoke installation, then verify its four user turns, cold-backup production configuration/launch/memory/RocksDB and switch the installed app pointer. Existing model store and production data are not copied from research runs; original app is retained. Confirm a real installed OBSERVE record before publication. Rollback restores old application pointer/launchers, retaining new data; restoring an older database is a separate explicit decision.
 
 See [G2 research report](../research/g2/G2_IMPLEMENTATION_REPORT.md), [P132](../research/g2/P132.md), [P131B](../research/g2/P131B.md) and [CES specification](COUPLED_EPISTEMIC_SHAPING.md).

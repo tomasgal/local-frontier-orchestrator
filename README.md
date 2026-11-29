@@ -1,6 +1,6 @@
 # Local Frontier Orchestrator
 
-**v9.7.0 release candidate (G2):** P132C technical acceptance complete; installed P133 smoke and immutable publication pending. [Release candidate notes](docs/RELEASE_V9.7.0.md) · [P01–P133 research report](research/g2/G2_IMPLEMENTATION_REPORT.md).
+**v9.7.0 release candidate (G2):** P132C technical acceptance complete; installed P133 smoke and immutable publication pending. [Windows bootstraps](docs/BOOTSTRAP_V9.7.0.md) · [Release candidate notes](docs/RELEASE_V9.7.0.md) · [P01–P133 research report](research/g2/G2_IMPLEMENTATION_REPORT.md).
 
 **v9.6.8 — runtime-owned evidence provenance, a dedicated forced-LOCAL policy, separated runtime annotations and single-line streaming progress.** Builds on v9.6.7 interactive streaming and routing and the v9.6.6 Windows UMA baseline. v9.6.5 retains the accepted v9.6.4 security hardening, v9.6.3 Windows runtime behavior, L0–L4 memory semantics and High-priority inference profile. It adds provider-neutral offline tooling for mediator parameter sweeps, frozen-response/replay-bank validation and paired neutral-vs-leading model audits; it does not promote P1/P2 into the normal response path.
 

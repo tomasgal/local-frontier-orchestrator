@@ -1,0 +1,31 @@
+name: v9.7.0 bootstrap packaging
+on:
+  push:
+    branches: [v9.7-g2-hybrid-p58]
+    paths:
+      - 'install/Install-LFO970.ps1'
+      - '.github/workflows/bootstrap970.yml'
+  workflow_dispatch:
+jobs:
+  contracts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Parse wrapper and verify pinned installer blob
+        shell: powershell
+        run: |
+          $p='install/Install-LFO970.ps1'
+          $tokens=$null;$errors=$null
+          $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path $p).Path,[ref]$tokens,[ref]$errors)
+          if($errors.Count){$errors|Format-List|Out-Host;throw 'Wrapper parse failed'}
+          $blob=git rev-parse '2185d670c724494ee5e122515e52247fd7b81053:install/Install-LFO.ps1'
+          if($LASTEXITCODE -ne 0 -or $blob -cne '39cbf8a1cd842625129a4933a18c7b02606781e6'){throw 'Pinned installer identity mismatch'}
+          foreach($profile in @('CPU','GPU')){
+            $root=Join-Path $env:TEMP ('LFO970-'+[guid]::NewGuid().ToString('N'))
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p -Profile $profile -InstallRoot $root -PreflightOnly
+            if($LASTEXITCODE -ne 0 -or (Test-Path $root)){throw 'Preflight must not install or require FLM'}
+          }
+          Write-Host 'Bootstrap packaging contracts PASS'
