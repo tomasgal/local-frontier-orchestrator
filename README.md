@@ -220,6 +220,18 @@ Earlier releases and frozen L2/L3/L4 milestones are immutable evidence. The rese
 
 ## Security and privacy
 
+### Security assessment — v9.6.4 (13 November 2026)
+
+Independent automated repository scans using AI Scan v1.7.8 awarded LFO **grade A — 98/100**, both before and after the [v9.6.4 security-hardening release](docs/RELEASE_V9.6.4.md). The initial scan covered 196 files (9 low, 1 informational finding); the post-release re-scan (report `96d4175e7c08`, 11:41 UTC) covered 200 files with **0 critical, 0 high, 0 medium, 9 low and 0 informational findings**. The GitHub Actions commit-SHA pinning check passed after hardening; the remaining low findings were manually verified synthetic `related_key` test-fixture references, not credentials.
+
+[![AI Scan security report: grade A, 98/100 (initial scan, 196 files and 10 findings)](docs/assets/aiscan-initial-98-2026-11-13.webp)](https://aiscan.visionedge.sk/#/scan/AX404FZj3xwJlvmNh7yl4UNP)
+
+*Original scan screenshot. The post-release scan retained the 98/100 score and eliminated the informational finding. See [security hardening and scan follow-up](docs/SECURITY_HARDENING_V964.md) for the full historical scope, results and remediation.*
+
+**Scope:** 72 checks (15 pass, 56 not applicable, 1 fail — the false-positive secret rule). The scanner did not record an exact scanned commit SHA. These results concern the repository around the v9.6.4 release; they do not attest the immutable tag or v9.7.0 and are not a penetration test or security certification.
+
+### Operational security and privacy
+
 Research logging retains raw interactions, traces and memory snapshots. Protect local data. LOCAL routing prevents ordinary frontier escalation; AUTO and FRONTIER can disclose included context to the external provider. Read-only sandboxing is not a privacy or redaction guarantee. Do not publish production logs, credentials or private paths. Review bootstrap source before executing; the wrapper pins the installer but does not attest every downstream binary or model. Older security scans apply only to their historical scope.
 
 ## License
