@@ -44,15 +44,16 @@ function Read-LfoG2ModelConfig([string]$RepositoryRoot,[string]$Path='',$Setting
     [pscustomobject]@{Main=$main;Reviewer=$review;Primary=$v.Primary;Secondaries=@($secondary);Catalog=@($cfg.Catalog);Path=$Path}
 }
 function Get-LfoG2ModelInventory([string]$BaseUri){
-    $available=@();$known=$false
+    $available=@();$known=$false;$modelRows=@()
     if($BaseUri){
         try{
             $r=Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/tags') -TimeoutSec 2 -ErrorAction Stop
             $available=@($r.models|ForEach-Object {[string]$_.name}|Where-Object {$_}|Sort-Object -Unique)
+            $modelRows=@($r.models|ForEach-Object {[pscustomobject]@{name=[string]$_.name;digest=[string]$_.digest;size=$_.size;modified_at=[string]$_.modified_at}})
             $known=$true
         }catch{}
     }
-    [pscustomobject]@{Known=$known;Models=$available}
+    [pscustomobject]@{Known=$known;Models=$available;Details=$modelRows}
 }
 function Resolve-LfoG2MainModel($Roles,[string]$Fallback,[string]$Explicit=''){
     if($Explicit){Assert-LfoG2ModelId $Explicit;return $Explicit}

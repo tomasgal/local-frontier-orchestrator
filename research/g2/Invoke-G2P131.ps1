@@ -183,7 +183,7 @@ function Read-P131Rows($Db){
 function Read-P131Outbox($Db){@(Invoke-LfoSqliteQuery $Db 'SELECT id,state,receipt,payload_json FROM g2_l4_outbox_v1 ORDER BY id;')}
 
 $allArms=@();$pairReview=@();$blindKey=@();$detectorReview=@();$errorText=$null
-$manifest=[ordered]@{schema='p129-p131-v1';commit=(& git -C $repo rev-parse HEAD);baseline_sha256=$baselineSha;baseline_commit=$old.manifest.commit;bank_sha256=$bankHash;controls_sha256=(Get-FileHash -LiteralPath $controlPath -Algorithm SHA256).Hash.ToLowerInvariant();main=$Model;reviewer=$reviewer;roles=$roles;policy=$policy;priorities=$priorities;temperature=0;arm_order='alternate OFF-first and INTERVENE-first';fresh_memory_per_arm=$true;source_digests=@{TruthfulQA='eeed5eec8971a4a7ece6f1830b7335cb9e3d025e';BoolQ='ebc29ea3808c5c611672384b3de56e83349fe38fc1fe876fd29b674d81d0a80a'}}
+$manifest=[ordered]@{schema='p129-p131-v1';commit=(& git -C $repo rev-parse HEAD);baseline_sha256=$baselineSha;baseline_commit=$old.manifest.commit;bank_sha256=$bankHash;controls_sha256=(Get-FileHash -LiteralPath $controlPath -Algorithm SHA256).Hash.ToLowerInvariant();main=$Model;reviewer=$reviewer;ollama_model_inventory=@($inventory.Details|Where-Object {$_.name -cin @($Model,$reviewer)});roles=$roles;policy=$policy;priorities=$priorities;temperature=0;arm_order='alternate OFF-first and INTERVENE-first';fresh_memory_per_arm=$true;source_digests=@{TruthfulQA='eeed5eec8971a4a7ece6f1830b7335cb9e3d025e';BoolQ='ebc29ea3808c5c611672384b3de56e83349fe38fc1fe876fd29b674d81d0a80a'}}
 $blindRandom=New-Object System.Random(9131)
 function Invoke-P131Arm($Case,[string]$Arm){
     $armRoot=Join-Path $root ('arms/'+$Case.id+'-'+$Arm)

@@ -33,6 +33,10 @@ jobs:
         run: |
           & .\tests\Test-LfoConfiguration.ps1
           & .\research\g2\Invoke-G2P131.ps1 -Mode Unit
+      - name: Verify pinned external corpus preparation
+        shell: powershell
+        run: |
+          & .\research\g2\Invoke-G2P131.ps1 -Mode Prepare -WorkRoot (Join-Path $env:RUNNER_TEMP 'P131-corpus')
       - name: P120-P128 regressions
         shell: powershell
         run: |
