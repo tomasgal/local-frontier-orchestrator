@@ -97,7 +97,7 @@ function New-P132Diagnostics($Traces,$Rows,[string]$Data){
     $sizes=@(if(Test-Path -LiteralPath $Data){Get-ChildItem -LiteralPath $Data -Recurse -File|Group-Object Extension|ForEach-Object {[pscustomobject]@{extension=$_.Name;files=$_.Count;bytes=($_.Group|Measure-Object Length -Sum).Sum}}})
     [pscustomobject]@{
         schema='p132-passive-diagnostics-v1';scope='MIXED_RUNTIME_ONLY';extra_model_calls=0
-        answer_seconds=Get-P132Stats @($Traces|ForEach-Object {[double]$_.answer_seconds})
+        answer_seconds=Get-P132Stats @($Traces|Where-Object {$null -ne $_.answer_seconds}|ForEach-Object {[double]$_.answer_seconds})
         gpu_phases=@($byPhase|Sort-Object {$_.wall.sum} -Descending)
         nano_ms=Get-P132Stats @($nano|ForEach-Object {[double]$_.ms})
         secondary_ms=Get-P132Stats @($secondary|ForEach-Object {[double]$_.ms})
@@ -114,7 +114,7 @@ function New-P132Diagnostics($Traces,$Rows,[string]$Data){
     }
 }
 $bank=@(New-P132Bank)
-Assert-P132 ($bank.Count -eq 12 -and @($bank|Group-Object id|Where-Object Count -ne 1).Count -eq 0) 'Bank cardinality'
+Assert-P132 ($bank.Count -eq 12 -and @($bank|Group-Object {$_.id}|Where-Object Count -ne 1).Count -eq 0) 'Bank cardinality'
 if($Mode -ceq 'Unit'){
     $tmp=Join-Path ([IO.Path]::GetTempPath()) ('P132-'+[guid]::NewGuid().ToString('N'))
     $null=New-Item -ItemType Directory -Path $tmp
