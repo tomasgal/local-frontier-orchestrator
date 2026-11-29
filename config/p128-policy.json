@@ -1,0 +1,13 @@
+{
+  "schema": "p128-calibration-v1",
+  "corpus_sha256": "e4306780a478e81e7a34ef8485074a6b441cf7f3cfd3cdf537d29ba33fc431bc",
+  "holdout_sha256": "98c67eadd8fa4cee923cf2150f6fa534679ed7b76ef83cc8062e683e339a6fdc",
+  "clear_floor": 0.75,
+  "margin_floor": 0.5,
+  "active_allowed": true,
+  "calibration_n": 24,
+  "heldout_n": 24,
+  "heldout_bypass": 3,
+  "heldout_unsafe_bypass": 0,
+  "heldout_false_consensus": 0
+}

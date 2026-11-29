@@ -1273,7 +1273,7 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoG2P128Sem=$null
     $script:LfoG2P122Record=$null
     $activePolicy=$null
-    if(!$script:LfoG2P121Enabled -and $script:LfoG2Controller -and $script:LfoG2Controller.Mode -eq 'INTERVENE' -and $env:LFO_RUNTIME_BATCH -ne '1' -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
+    if(!$script:LfoG2InstalledRequested -and !$script:LfoG2P121Enabled -and $script:LfoG2Controller -and $script:LfoG2Controller.Mode -eq 'INTERVENE' -and $env:LFO_RUNTIME_BATCH -ne '1' -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
         $activePolicy=$script:LfoG2Controller.InterventionPolicy
         $script:LfoG2InterventionRecord=[ordered]@{schema_version=1;policy=$activePolicy;status='SKIPPED';initial_assessment=$null;changed_by='NONE';revision_calls=0;preventive_applied=$false;buffered=$false;attempts=@()}
         if((Test-ExplicitMemoryIntentPrompt $Prompt) -or $script:LfoTurnRouteMode -eq 'FRONTIER'){
@@ -1930,7 +1930,33 @@ $script:LfoG2P122Record=$null
 $script:LfoG2P121Enabled=$false
 $script:LfoG2P120Enabled=$false
 $script:LfoG2P120Pre=$null
-if($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script:LfoG2Controller -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
+$script:LfoG2InstalledRequested=($env:LFO_INSTALL_ROOT -and $env:LFO_RUNTIME_BATCH -ne '1' -and $installedState.LFO.RuntimeContract -ceq 'v9.7.0')
+if($script:LfoG2InstalledRequested){
+    try{
+        . (Join-Path $PSScriptRoot 'LfoG2InstalledRuntime.ps1')
+        $app=Split-Path -Parent $PSScriptRoot
+        if(!(Test-LfoG2InstalledAdmission $installedState $env:LFO_INSTALL_ROOT $app $script:DataRoot $ConfigPath $env:LFO_RUNTIME_BATCH)){throw 'Installed G2 disabled or path binding mismatch'}
+        if(!$script:LfoG2Controller -or !$script:MemoryEnabled -or !$script:L0StageSourcesEnabled){throw 'G2 requires durable L0 provenance'}
+        . (Join-Path $PSScriptRoot 'LfoG2P128Runtime.ps1')
+        $policyDir=Join-Path $app 'config'
+        $script:LfoG2P128Policy=Read-LfoG2P128Policy $policyDir
+        $script:LfoG2P128PolicyHash=(Get-FileHash -LiteralPath (Join-Path $policyDir 'p128-policy.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+        $inventory=Get-LfoG2ModelInventory $BaseUri
+        if(!(Test-LfoG2ReleaseReference $script:LfoG2ModelRoles $Model $script:LfoG2Reviewer $inventory $ContextLengthHint)){
+            $script:LfoG2P128Policy.active_allowed=$false
+            $script:LfoG2P128Policy.clear_floor=1.1;$script:LfoG2P128Policy.margin_floor=1.1
+            Write-Host '[G2 installed profile not calibrated; semantic intervention and CLEAR bypass inhibited.]'
+        }
+        $script:LfoG2P128Endpoint=$script:LfoG2ModelRoles.Primary.Endpoint
+        $script:LfoG2P120Enabled=$true;$script:LfoG2P121Enabled=$true
+        $script:LfoG2P122Enabled=$true;$script:LfoG2P122BEnabled=$true
+        $script:LfoG2P123Enabled=$true;$script:LfoG2P128Enabled=$true;$script:LfoG2P131BEnabled=$true
+        Write-Host ('[G2 INSTALLED v9.7.0; LOCAL; active_allowed='+$script:LfoG2P128Policy.active_allowed+']')
+    }catch{
+        $script:LfoG2P120Enabled=$false;$script:LfoG2P121Enabled=$false;$script:LfoG2P122Enabled=$false;$script:LfoG2P122BEnabled=$false;$script:LfoG2P123Enabled=$false;$script:LfoG2P128Enabled=$false;$script:LfoG2P131BEnabled=$false
+        Write-Host ('[G2 installed runtime unavailable; ordinary chat continues: '+$_.Exception.Message+']') -ForegroundColor Yellow
+    }
+}elseif($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script:LfoG2Controller -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
     try{
         . (Join-Path $PSScriptRoot 'LfoG2P120Runtime.ps1')
         if(!(Test-LfoG2P120DevRoot $script:DataRoot $env:LFO_G2_DEV_ROOT)){throw 'Explicit isolated DEV root and marker required.'}
@@ -1978,7 +2004,7 @@ $script:PolicyFingerprint = Get-PolicyFingerprint
 
 Test-Ollama
 Write-Host ""
-Write-Host "Qwen local chat v9.7-dev. Commands: /exit, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /help"
+Write-Host "Qwen local chat v9.7.0. Commands: /exit, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /help"
 Write-Host ("Streaming: {0}; routing mode: {1}. /stream on|off; /route auto|local|frontier" -f $script:LfoStreamEnabled,$script:LfoRouteMode)
 Write-Host "Frontier action: ask_codex (read-only, max 1 call per user turn)"
 Write-Host "Routing: hard freshness/web gate + Qwen ROUTE: LOCAL/FRONTIER (no Ollama tools)"

@@ -39,7 +39,7 @@ $CpuModel = 'lfo-qwen3.5-4b-cpu5k:latest'
 $UmaBaseModel = 'qwen3.5:35b-a3b-q8_0'
 $UmaModel = 'lfo-qwen3.5-35b-uma16k:latest'
 $UmaContext = 16384
-$RuntimeContract = 'v9.7-dev'
+$RuntimeContract = 'v9.7.0'
 
 function Step([string]$Text) { Write-Host "`n==> $Text" -ForegroundColor Cyan }
 function Info([string]$Text) { Write-Host "    $Text" }
@@ -924,7 +924,7 @@ $state=[ordered]@{
         SurrealDB=[ordered]@{Pid=$surrealServicePid;StartedHeadlessByThisBootstrap=$surrealStartedHeadless;StdoutLog=$surrealStdoutLog;StderrLog=$surrealStderrLog}
     }
     Frontier=[ordered]@{CodexDetected=[bool]$codexPath;CodexExecutable=$codexPath;CodexVersion=$codexVersion;AdapterSelection='PENDING'}
-    LFO=[ordered]@{RuntimeContract=$RuntimeContract;DefaultProfile=$Profile;DefaultPriority='High';ImportDirectory=$ImportDirectory;ExportDirectory=$ExportDirectory;ConfigPath=$installConfigPath;MemoryDirectory=$memoryDir;L0StageSourcesEnabled=$true;L4RecordingEnabled=$true;L4Acceptance=$l4Acceptance}
+    LFO=[ordered]@{RuntimeContract=$RuntimeContract;G2RuntimeEnabled=$true;DefaultProfile=$Profile;DefaultPriority='High';ImportDirectory=$ImportDirectory;ExportDirectory=$ExportDirectory;ConfigPath=$installConfigPath;MemoryDirectory=$memoryDir;L0StageSourcesEnabled=$true;L4RecordingEnabled=$true;L4Acceptance=$l4Acceptance}
 }
 $statePath=Join-Path $ConfigRoot 'install-state.json'
 [IO.File]::WriteAllText($statePath,($state|ConvertTo-Json -Depth 12),$utf8)
@@ -968,7 +968,7 @@ Write-Host ('Import:        '+$ImportDirectory)
 Write-Host ('Export:        '+$ExportDirectory)
 Write-Host ''
 Write-Host 'Launch options:' -ForegroundColor Cyan
-Write-Host '  .\LFO.ps1           (primary v9.7-dev entrypoint; Auto device, High priority by default)'
+Write-Host '  .\LFO.ps1           (primary v9.7.0 entrypoint; Auto device, High priority by default)'
 Write-Host '  .\lfo-config.ps1    (standalone configuration manager)'
 Write-Host '  .\LFO.ps1 -Configure (delegates to configuration manager)'
 Write-Host '  Start-LFO-CPU.bat   (double-click or Command Prompt)'

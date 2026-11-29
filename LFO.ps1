@@ -69,7 +69,7 @@ function Resolve-LfoInstallRoot {
         ". Pass -InstallRoot <path> if your LFO bootstrap root is elsewhere.")
 }
 
-$script:Lfo963Version = '9.7-dev'
+$script:Lfo963Version = '9.7.0'
 
 function Get-LfoInstallState {
     param([Parameter(Mandatory=$true)][string]$InstallRoot)
@@ -1450,6 +1450,7 @@ try {
     New-Item -ItemType Directory -Force -Path $logs | Out-Null
     $ownedOllama = $null
     $ownedSurreal = $null
+    $ownedFlm = $null
     $qwenAdapter = $null
     try {
         $ollamaUri = [string]$state.Ollama.BaseUri
@@ -1477,6 +1478,32 @@ try {
             $surrealUri = $ownedSurreal.BaseUri
         }
 
+        # On-demand reference NPU service. Reuse an existing listener; never
+        # download models or stop an independently owned FastFlowLM process.
+        if($state.LFO.RuntimeContract -ceq 'v9.7.0' -and $state.LFO.G2RuntimeEnabled -eq $true -and (Test-LfoG2P128ReferenceBindings $roles ([string]$modelSpec.Model) $reviewer)){
+            $flmProbe={
+                $c=New-Object Net.Sockets.TcpClient
+                try{$a=$c.ConnectAsync('127.0.0.1',52625);return ($a.Wait(300) -and $c.Connected)}catch{return $false}finally{$c.Dispose()}
+            }
+            if(!(& $flmProbe)){
+                $flm=Get-Command flm -CommandType Application -ErrorAction SilentlyContinue|Select-Object -First 1
+                if($flm){
+                    try{
+                        $ownedFlm=Start-Process -FilePath $flm.Source -ArgumentList @('serve','nemotron3.5-bolt-dflash:e4b','--decision','d3:nano','--port','52625') -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logs 'flm.stdout.log') -RedirectStandardError (Join-Path $logs 'flm.stderr.log')
+                        [void](Set-LfoProcessPriority -ProcessId $ownedFlm.Id -Priority $runtimePriority)
+                        Wait-LfoReady -Name 'FastFlowLM listener' -Seconds 30 -Probe $flmProbe
+                        if($ownedFlm.HasExited){throw 'FastFlowLM exited during startup'}
+                    }catch{
+                        if($ownedFlm){Stop-LfoOwnedProcessTree $ownedFlm;$ownedFlm=$null}
+                        Write-Warning 'Reference NPU service unavailable; G2 will degrade without active semantic intervention.'
+                    }
+                }else{Write-Warning 'FastFlowLM not found; no installation or model pull attempted.'}
+            }
+        }
+        # The installed interactive runtime does not consume DEV override flags.
+        foreach($key in @('LFO_G2_MODELS_CONFIG','LFO_G2_RUNTIME_OBSERVE','LFO_G2_RUNTIME_P121','LFO_G2_RUNTIME_P122','LFO_G2_RUNTIME_P122B','LFO_G2_RUNTIME_P123','LFO_G2_RUNTIME_P128','LFO_G2_RUNTIME_P131B','LFO_G2_P128_FAULT','LFO_G2_DEV_ROOT','LFO_G2_COMPUTE_SHADOW','LFO_G2_INTERVENTION','LFO_EPISTEMIC_PROFILE')){
+            [Environment]::SetEnvironmentVariable($key,$null,'Process')
+        }
         $qwenSource = Join-Path ([string]$state.AppRoot) 'src\QwenChat.ps1'
         $qwenAdapter = Join-Path (Split-Path -Parent $qwenSource) ('QwenChat.lfo963.' + [guid]::NewGuid().ToString('N') + '.ps1')
         [void](New-LfoQwen963Adapter $qwenSource $qwenAdapter)
@@ -1490,8 +1517,8 @@ try {
         $env:LFO_L4_OBSERVABILITY = '1'
 
         Write-Host ''
-        Write-Host 'Local Frontier Orchestrator (LFO) 9.7-dev' -ForegroundColor Cyan
-        Write-Host 'Runtime contract: v9.7-dev | G2 and configuration manager.'
+        Write-Host 'Local Frontier Orchestrator (LFO) 9.7.0' -ForegroundColor Cyan
+        Write-Host 'Runtime contract: v9.7.0 | G2 and configuration manager.'
         Write-Host ("Install root: {0}" -f $resolvedInstallRoot)
         Write-Host ("Device:      {0} (requested: {1})" -f $resolvedDevice,$requestedDevice)
         Write-Host ("Model:       {0}" -f [string]$modelSpec.Model)
@@ -1524,13 +1551,14 @@ try {
         }
     } finally {
         if ($qwenAdapter) { Remove-Item -LiteralPath $qwenAdapter -Force -ErrorAction SilentlyContinue }
+        if ($null -ne $ownedFlm) { Stop-LfoOwnedProcessTree $ownedFlm }
         if ($null -ne $ownedOllama) { Stop-LfoOwnedProcessTree $ownedOllama }
         if ($null -ne $ownedSurreal) { Stop-LfoOwnedProcessTree $ownedSurreal.Process }
     }
     exit 0
 } catch {
     Write-Host ''
-    Write-Host 'LFO 9.7-dev FAILED' -ForegroundColor Red
+    Write-Host 'LFO 9.7.0 FAILED' -ForegroundColor Red
     Write-Host $_.Exception.Message -ForegroundColor Red
     if ($VerbosePreference -ne 'SilentlyContinue' -and $_.ScriptStackTrace) {
         Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray
