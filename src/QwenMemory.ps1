@@ -915,6 +915,7 @@ function Start-LfoTurnContext([string]$Query) {
         RetrievedOldData = [string]$memory.RetrievedOldData
         RecentMessages = $recent
         Stats = $stats
+        Metacognitive = $null
     }
     $sw.Stop()
     $stats.assembly_seconds = [Math]::Round($sw.Elapsed.TotalSeconds, 4)

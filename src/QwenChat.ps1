@@ -8,7 +8,8 @@ param(
     [Nullable[int]]$MemoryContextMaxChars,
     [Nullable[int]]$MemoryRecentContextMaxChars,
     [Nullable[int]]$MemoryRetrievalMaxChars,
-    [Nullable[int]]$MemoryRetrievalMaxItems
+    [Nullable[int]]$MemoryRetrievalMaxItems,
+    $P143Session
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,6 +62,18 @@ $BaseUri = [string]$script:Config.BaseUri
 if ([string]::IsNullOrWhiteSpace($BaseUri)) {
     throw 'BaseUri is missing from QwenChat config.'
 }
+if ($P143Session) {
+    $endpoint = [uri]$BaseUri
+    if ($env:LFO_INSTALL_ROOT -or $env:LFO_RUNTIME_BATCH -or
+        $endpoint.Scheme -cne 'http' -or $endpoint.Host -cne '127.0.0.1' -or
+        [IO.Path]::GetFullPath([string]$script:Config.Memory.DataDirectory) -ne $P143Session.root -or
+        !(Test-Path -LiteralPath (Join-Path $P143Session.root 'p143-isolated.marker') -PathType Leaf) -or
+        $script:Config.L4.Enabled) {
+        throw 'P143 requires its isolated memory directory, disabled L4 transport, and loopback Ollama.'
+    }
+    . (Join-Path $PSScriptRoot 'LfoP143Routing.ps1')
+}
+$script:LfoP143Session = $P143Session
 
 $PolicyDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'policy'
 
@@ -401,6 +414,10 @@ function Wait-LfoCodexExit($Process,[int]$TimeoutSeconds,[bool]$Progress){
 }
 
 function Invoke-CodexReadOnly([string]$Prompt) {
+    if ($script:LfoP143Session) {
+        $script:LfoP143Session.blocked_provider_entries++
+        throw 'P143 provider entry blocked.'
+    }
     if ([string]::IsNullOrWhiteSpace($Prompt)) {
         throw 'ask_codex received an empty prompt.'
     }
@@ -1031,6 +1048,17 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body) {
     $phaseSw = [Diagnostics.Stopwatch]::StartNew()
     $response = $null
     $success = $false
+    $p143Call = $null
+    if ($script:LfoP143Session) {
+        if ($Phase -ceq 'frontier_synthesis') { throw 'P143 FRONTIER synthesis entry blocked.' }
+        # Match the existing MS1 GPU profile while using the already installed base alias.
+        $request = ConvertFrom-Json -InputObject $Body
+        $request.options | Add-Member -NotePropertyName num_ctx -NotePropertyValue $script:LfoP143Session.gpu_context -Force
+        $request.options | Add-Member -NotePropertyName num_gpu -NotePropertyValue $script:LfoP143Session.gpu_layers -Force
+        $Body = ConvertTo-Json -InputObject $request -Depth 20 -Compress
+        $p143Call = [ordered]@{phase=$Phase; request_json=$Body; response=$null; success=$false}
+        $script:LfoTurnContext.Metacognitive.local_calls.Add($p143Call)
+    }
     try {
         if($script:LfoStreamEnabled -and $env:LFO_RUNTIME_BATCH -ne '1' -and $Phase -in @('local_generation','frontier_synthesis','answer_recovery') -and -not ($script:LfoG2BufferAnswer -and $Phase -in @('local_generation','answer_recovery'))){
             $response=Invoke-LfoStreamChatApi $Phase $Body $phaseSw
@@ -1040,6 +1068,7 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body) {
         $success = $true
         return $response
     } finally {
+        if ($p143Call) { $p143Call.response = $response; $p143Call.success = $success }
         $phaseSw.Stop()
         Add-LfoTurnPhase -Phase $Phase -WallSeconds $phaseSw.Elapsed.TotalSeconds `
             -Response $response -Success $success -InputChars $Body.Length
@@ -1375,6 +1404,11 @@ function Resolve-LfoPreRouting([string]$Prompt, [string]$Mode, [string]$SessionM
 function Invoke-LfoFrontierHandoff {
     param([string]$Prompt, [string]$RecentContext, $InitialResponse, $Execution, $RuntimeErrors, $StageSources)
 
+    if ($script:LfoP143Session) {
+        $script:LfoP143Session.blocked_handoff_entries++
+        throw 'P143 handoff entry blocked before payload construction.'
+    }
+
     $r = $InitialResponse
     $finalProducer = 'WRAPPER'
     $batchError = $null
@@ -1537,6 +1571,7 @@ function Invoke-Qwen([string]$Prompt) {
 
     # Capture context before appending the current user turn.
     $recentContext = Get-HardGateContext $Prompt
+    if ($script:LfoP143Session) { $p143PreviousMessages = @($script:Messages) }
 
     $script:Messages += @{ role = 'user'; content = $Prompt }
     Trim-Messages
@@ -1547,6 +1582,10 @@ function Invoke-Qwen([string]$Prompt) {
     Start-LfoTurnContext $Prompt
     $mode = $script:LfoTurnRouteMode
     $pre = Resolve-LfoPreRouting $Prompt $mode $script:LfoRouteMode
+    if ($script:LfoP143Session) {
+        $p143Turn = New-LfoP143Turn $script:LfoP143Session $Prompt $pre $script:Config.HardGates (Test-ExplicitMemoryIntentPrompt $Prompt)
+        $script:LfoTurnContext.Metacognitive = $p143Turn
+    }
     $policyReason = $pre.policy_reason
     $localLookupBlocked = $pre.local_lookup_blocked
     if ($localLookupBlocked) { Write-Host '[LOCAL-only: external verification disabled for this request.]' -ForegroundColor DarkCyan }
@@ -1680,6 +1719,7 @@ function Invoke-Qwen([string]$Prompt) {
         Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'initial' 'LOCAL' $candidate
         $initialRef = if ($script:L0StageSourcesEnabled) { $stageSources[$stageSources.Count - 1].stage_id }
         $structured = ConvertFrom-QwenStructuredContent $candidate -ExpectRoute
+        if ($p143Turn -and $structured.Success) { $p143Turn.model_route = $structured.Route }
 
         if ($script:LfoTurnRouteMode -eq 'LOCAL' -and $structured.Success -and $structured.Route -ne 'LOCAL') {
             $route='LOCAL'
@@ -1808,6 +1848,21 @@ function Invoke-Qwen([string]$Prompt) {
 
     # The benchmark adapter guards this dispatch point for LOCAL-only runs.
     if ($route -eq 'FRONTIER') {
+        if ($p143Turn) {
+            $script:Messages = $p143PreviousMessages
+            $routedAnswer = if ($r -and $structured.Success) { [string]$structured.Answer } else { '' }
+            $execution.outcome = 'SUPPRESSED'
+            $execution.cause_category = 'POLICY'
+            $execution.reason = 'p143-observe-dispatch-block'
+            $execution.phase = 'p143_dispatch_suppressed'
+            $routing = [ordered]@{schema_version=1; decisions=$decisions; execution=$execution}
+            $routing.post_observation = New-LfoPostRoutingObservation 'non-local-route'
+            $sourceRef = $decisions[-1].evidence_ref
+            $p143Turn.post = Get-LfoP143Post $script:LfoP143Session.registry $p143Turn $routedAnswer $sourceRef $routing.post_observation ([bool]$r)
+            Complete-LfoP143Turn $script:LfoP143Session $p143Turn $routing $stageSources.ToArray() $null 'NONE' $null $runtimeErrors.ToArray()
+            Write-Host '[P143 observed FRONTIER route. Dispatch suppressed.]' -ForegroundColor DarkCyan
+            return
+        }
         $handoff = Invoke-LfoFrontierHandoff $Prompt $recentContext $r $execution $runtimeErrors $stageSources
         $r = $handoff.response
         $frontierResult = $handoff.raw
@@ -2066,6 +2121,12 @@ function Invoke-Qwen([string]$Prompt) {
         } catch {
             $routing.post_observation = New-LfoPostRoutingObservation 'evaluation-unavailable'
         }
+        if ($p143Turn) {
+            $usable = $execution.outcome -cin @('SUCCEEDED','RECOVERED') -and $finalProducer -ceq 'LOCAL'
+            $p143Turn.post = Get-LfoP143Post $script:LfoP143Session.registry $p143Turn $contextAnswer 'assistant' $routing.post_observation $usable
+            $p143Binding = [ordered]@{source_file=[IO.Path]::GetFileName((Get-MonthlyLogPath 'conversation'));
+                epoch=[int]$script:RuntimeState.epoch; turn_id=[int]$script:RuntimeState.next_turn_id}
+        }
         Persist-TurnAndMemory `
             -Routing $routing `
             -RuntimeErrors $runtimeErrors.ToArray() `
@@ -2091,6 +2152,10 @@ function Invoke-Qwen([string]$Prompt) {
             -MemoryRecoveryReason $memoryRecoveryReason `
             -MemoryRecoverySuccess $memoryRecoverySuccess `
             -MemoryNoteSource $memoryNoteSource
+    }
+    if ($p143Turn) {
+        if (!$routing) { $routing = [ordered]@{schema_version=1; decisions=$decisions; execution=$execution} }
+        Complete-LfoP143Turn $script:LfoP143Session $p143Turn $routing $stageSources.ToArray() $finalContent $externalEvidenceStatus $p143Binding $runtimeErrors.ToArray()
     }
     if ($null -ne $batchError) { throw $batchError }
 }
@@ -2256,6 +2321,7 @@ if($script:LfoG2InstalledRequested){
 }
 $script:PolicyFingerprint = Get-PolicyFingerprint
 
+if ($script:LfoP143Session) { return }
 Test-Ollama
 Write-Host ""
 Write-Host "Qwen local chat v9.7.0. Commands: /exit, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /help"
