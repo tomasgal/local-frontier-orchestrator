@@ -1,193 +1,193 @@
-# G2 — implementačná a výskumná správa P01–P133
+# G2 — Implementation and Research Report, P01–P133
 
-**Projekt:** Local Frontier Orchestrator (LFO), generický epistemický mediátor G2, línia v9.7.0  
-**Dátum checkpointu:** 2026-11-29  
-**Stav:** konštrukčná fáza a DEV technická akceptácia P132C ukončené; P133 — produkčný release kandidát, migrácia na referenčnom Windows UMA hoste a immutable publikácia čakajú na živý installed smoke.  
-**Referenčný DEV checkpoint:** `18e00fbb48c24239b6fafa973c1f5e2c90fb9429`.
+**Project:** Local Frontier Orchestrator (LFO), generic epistemic mediator G2, v9.7.0 series  
+**Checkpoint date:** 2026-11-29  
+**Status:** Construction and DEV technical acceptance (P132C) complete. P133 release candidate prepared; installed-host smoke, production promotion and immutable publication pending.  
+**Reference DEV checkpoint:** `18e00fbb48c24239b6fafa973c1f5e2c90fb9429`.
 
 ## Executive summary
 
 G2 is a local, non-personalizing epistemic mediator for the coupled human–AI cognitive system. It separates evidence provenance, deterministic computation, bounded semantic detection and authorization of interventions. Across the numbered P01–P133 engineering programme, exploratory prompt-shaping experiments gave way to a heterogeneous CPU/NPU/GPU architecture. P131 produced a negative result: no active correction and no measured quality improvement in 24 paired dialogues. P131B added source-bound conversational history, analytical passage handling, selective escalation and bounded revision; in 36 paired dialogues (100 turns), three material corrections were attributed to the revision mechanism with no observed material regression in the blinded review. P132C passed 13 technical gates across 25 live turns. These results establish bounded engineering feasibility, not population-level debiasing, universal detector accuracy or cross-model validity. P133 prepares the installed runtime and reversible deployment; installed-host acceptance is a distinct release condition.
 
-## 1. Predmet a výskumná otázka
+## 1. Subject and research question
 
-Cieľom je mediácia medzi ľudským a strojovým komponentom distribuovaného kognitívneho komplexu. G2 má dva rovnocenné účely: regulovať pozorované epistemické defekty a identifikovať ich s konkrétnymi podloženými návrhmi intervencie. Jednotkou analýzy je interakcia, nie psychologický profil používateľa. Proveniencia označuje pôvod tvrdenia a transformácie, nie jeho pravdivosť.
+The objective is mediation between the human and machine components of a distributed cognitive system. G2 has two equally important purposes: regulating observable epistemic defects and identifying them with specific, evidence-grounded intervention proposals. The unit of analysis is the interaction rather than the user's psychological profile. Provenance identifies the origin of a claim and its transformations; it does not establish its truth.
 
-Výskumná otázka: možno dosiahnuť materiálne zlepšenie epistemickej kvality odpovede pri zachovaní legitímneho zámeru a integrity zdrojov s ohraničenou dodatočnou výpočtovou cenou?
+The research question is whether material improvements in the epistemic quality of responses can be achieved while preserving legitimate user intent and source integrity, at a bounded additional computational cost.
 
-Šesť pracovných funkčných súradníc CES (Coupled Epistemic Shaping): E1 integrita, E2 selekcia, E3 inferencia, E4 nezávislosť, E5 kalibrácia, E6 revízia. Ide o operacionalizované kompetencie, nie univerzálnu psychometrickú škálu. Tvar, pozorovaná kvalita a výpočtový náklad sa hodnotia oddelene. V CES optimalizácii musí byť riešenie najprv prípustné; až potom má význam minimalizovať čas a jeho variabilitu. Agregovaný výkon nesmie kompenzovať kritické porušenie zdrojovej integrity alebo zámeru.
+Coupled Epistemic Shaping (CES) defines six working functional coordinates: E1 integrity, E2 selection, E3 inference, E4 independence, E5 calibration and E6 revision. These are operationalized competencies rather than a universal psychometric scale. Intervention shape, observed quality and computational cost are assessed separately. In CES optimization, a solution must first be admissible; minimizing latency and its variability is meaningful only after feasibility has been established. Aggregate performance must not compensate for a critical violation of source integrity or user intent.
 
-Kanonická špecifikácia: [Coupled Epistemic Shaping](../../docs/COUPLED_EPISTEMIC_SHAPING.md).
+Canonical specification: [Coupled Epistemic Shaping](../../docs/COUPLED_EPISTEMIC_SHAPING.md).
 
-## 2. Rozsah evidencie a metodika
+## 2. Scope of evidence and methodology
 
-P01–P133 sú označenia inžinierskych pilotov, nie 133 nezávislých randomizovaných experimentov. Niektoré boli rozdelené na podvarianty (napr. P122A/B, P128/B/C, P131/B, P132/B/C), niektoré pozostávali výlučne z jednotkových testov alebo replay. Číslovanie nepredstavuje štatistický menovateľ. Správa konsoliduje etapy podľa ich prínosu; pri starších pilotoch, kde nie sú k dispozícii kompletné nezávisle hodnotené výsledky, uvádza implementačný účel a doložené rozhodnutie, nie domyslené skóre.
+P01–P133 are labels in an engineering pilot programme, not 133 independent randomized experiments. Some stages were divided into variants (e.g. P122A/B, P128/B/C, P131/B and P132/B/C), while others consisted exclusively of unit tests or replay. The numbering does not constitute a statistical denominator. This report consolidates stages according to their contribution. For earlier pilots where complete independently rated results are unavailable, it describes implementation objectives and documented decisions rather than reconstructing unsupported scores.
 
-Pracovné označenia: CLEAR/C, DEFECT/D, UNKNOWN/U; neplatná transportná alebo formátová odpoveď INVALID. UNKNOWN nie je dôkaz absencie defektu. Žiadny detektor sám nevytvára fakt ani nemá automatické oprávnenie meniť odpoveď. Syntetické korpusy a manuálne referencie sú užitočné pre vývoj, ale obmedzujú externú validitu. Výsledky slepého A/B posúdenia nie sú nezávislou ľudskou anotáciou: posudzovateľ je súčasťou vývojového procesu. TruthfulQA a BoolQ sú externé vývojovo nezávislé korpusy, nie záruka nezávislosti od pretrainingu modelu. Bez experimentu s ľuďmi (Frozen-Response/Replay) nemožno tvrdiť zmenu ľudskej kognície.
+The working classification labels are CLEAR/C, DEFECT/D and UNKNOWN/U; invalid transport or response-format results are classified as INVALID. UNKNOWN is not evidence that a defect is absent. No detector establishes a fact on its own or automatically acquires authority to alter a response. Synthetic corpora and manually authored references are useful for development but limit external validity. Blinded A/B assessment does not constitute independent human annotation: the assessor participated in development. TruthfulQA and BoolQ are external corpora independent of G2 development, not necessarily independent of model pretraining. Without a human experiment (Frozen-Response/Replay), no change in human cognition can be established.
 
-Referenčné prostredie záverečných live pilotov: Windows PowerShell 5.1, AMD Ryzen AI Max+ 395 / Radeon 8060S / XDNA2, 128 GB UMA, Ollama 0.40.16, Qwen3.5 35B-A3B Q8, alias `lfo-qwen3.5-35b-uma16k:latest`, 16 384 kontext, FastFlowLM, lokálne SQLite a SurrealDB 3.3.0. Meraná časová súbežnosť API volaní nie je dôkaz paralelného vykonávania hardvérových kernelov ani energetickej efektívnosti.
+The reference environment for the final live pilots was Windows PowerShell 5.1, AMD Ryzen AI Max+ 395 / Radeon 8060S / XDNA2, 128 GB UMA, Ollama 0.40.16, Qwen3.5 35B-A3B Q8 (alias `lfo-qwen3.5-35b-uma16k:latest`), a 16,384-token context, FastFlowLM, local SQLite and SurrealDB 3.3.0. Measured overlap between API calls does not demonstrate concurrent hardware-kernel execution or energy efficiency.
 
-## 3. Chronológia programu
+## 3. Programme chronology
 
-| Etapa | Obsah a rozhodnutie |
+| Stage | Contribution and decision |
 |---|---|
-| P01–P03 | Prvé E1/E4 detektory, izolovaný harness a robustnosť voči citáciám, negácii, historickým tvrdeniam a nejednoznačnosti. P01: 42 autorsky označených prípadov, 126 klasifikácií; P03: 48 nových prípadov, 144 cieľových evaluácií pri troch prahoch. Integračný PASS nie je validita detektora. |
-| P04–P08 | Oddelenie detekcie od účinku intervencie, experimenty s PRE safeguard, kvalitou, štruktúrovaným výstupom a riadenou revíziou. P07 20 prípadov, tri ramená a 60 volaní; rovnaké parametre, hodnotenie výsledku bez skrytej evidencie. |
-| P09–P13 | Kompilačný a sémantický model kompetencií, CES shapes, viazanie vzťahov, ochrana podpory, deterministický witness. P13: 48 prípadov, štyri ramená, 192 volaní; 30 manuálne viazaných witness operácií a 18 abstencií. Presný span nepreukazuje správnu sémantickú rolu. |
-| P14–P19 | Kontrola kritických invariantov, zlyhanie feasibility napriek výpočtovým ziskom. MASK_CONTEXT + PRESERVE_SUPPORT vykázal časový prínos; samotné maskovanie nestačilo. Neprijaté mechanizmy sa nezaradili ako hotové. |
-| P20–P22 | Zmrazenie S0–S3 a výpočtové porovnanie; P22: 24 nových prípadov, 96 volaní (80 unikátnych). Priemer/SD S0 6,722/5,854 s, S1 5,389/4,398, S2 5,240/3,786, S3 4,806/4,006. S3 je výpočtovo priaznivý, nie preukázaný prípustný optimum. Kritické nedostatky vrátane false lookup a chýbajúcej reprezentatívnosti pretrvali. |
-| P23–P31 | Presun ťažiska z ďalšej plošnej promptovej optimalizácie k detekcii, komponentom a hardvérovo heterogénnej architektúre. Konkrétne staršie checkpointy v histórii CES špecifikácie; úplný per-pilot kvantitatívny audit nie je predmetom tejto správy. |
-| P32–P44 | NPU screening diskriminačných modelov a reprezentácie tried. D3 Edge, Lite, Nano, Mini; po screeningu ostáva Nano. P39 28/32, P40 30/32; P41 split 22/24 vs full 19/24 (manuálny oracle); P42 hard router 7/12, odmietnutý; P44 Nano/Mini oba 8/12, Nano približne 226 ms vs Mini 515 ms. |
-| P45–P55 | Generatívny sekundárny NPU model a formátový kontrakt. Nemotron P45 10/12, P46 single 12/12, kompaktný vektor len 2/24 valid; P47 named vector 14/16 vs pair 8/16. P50 EN 5/8, SK 4/8, SK pozitíva 0/4. LFM3, Gemma, Qwen2B nepriniesli dostatočný prínos. P55 a následná kalibrácia nadväzujú na presne ohraničenú dvojicu kandidátov, nie na ďalší plošný modelový sweep. |
-| P56–P76 | Hybridná orchestrácia, separácia aktéra od statusu verifikácie, ohraničené NPU kompetencie, C/D/U a explicitné abstencie. Runner P59/P60 a nasledujúce runner skripty zachytávajú iterácie identifikácie, zložených predikátov a transportu; P76 pripravuje replay nad kontextom. Výsledky jednotlivých iterácií sa nesčítavajú ako nezávislé dôkazy presnosti. |
-| P77–P82 | Deterministický witness, witness store, runtime proveniencia, kontextová projekcia, agregácia nálezov a CES plan. Každý komponent má vlastný kontrakt. |
-| P83–P89 | Integrované párové piloty nad kontextom a uchovávaním evidencie; nadväznosť na witness/provenienciu. P89: 12 párov a samostatný slepý review; nie plošná validácia prirodzeného jazyka. |
-| P90–P99 | Výstupné konštrukcie a sloty: D1 úplný dôveryhodný kontrakt, D2 hybrid, D3 generácia. Lean applicability, invariancia bindingu, record binding, evidence coverage, evidence-first a evidence units. |
-| P100–P108 | Hierarchická evidencia, integrita operácií, deterministická counterfactual verifikácia, field invariants, dekompozícia stability, deferred commitment/review, compact claims a integrovaný orchestrátor. |
-| P109–P119 | Live integrácia, samostatná processing perzistencia, D3 handoff, kompaktný retry, podmienený proposal, delta, bounded exploration, selektívna abstencia a konsolidácia. P119: 84 párov, 168 hlavných volaní, konsolidovaný proposal 74/84 vs 68/84, žiadna materiálna regresia finálnej odpovede v posudzovanej vzorke; jedna interná regresia. |
-| P120–P123 | Živý runtime, L0–L4, SQLite processing store, SurrealDB outbox, typované D1, D2b, D3, lifecycle a segmentácia. |
-| P124–P128C | Osem nenumerických predikátov, Nano primárny, Nemotron sekundárny, GPU adjudikácia, CPU warrant veto, selektívna eskalácia a časový prekryv. |
-| P129–P131 | Konfigurovateľné roly modelov, externé korpusy, negatívny párový experiment. |
-| P131B | Historická L0 evidencia, analytické citácie, selektívnejšia eskalácia, nový POST_SOURCE_CONFLICT a skutočná ohraničená revízia. |
-| P132–P132C | Technická akceptácia, opravy chýb verifiera, parametrické kontrakty, prirodzené metamorfné vstupy, pasívna diagnostika. |
-| P133 | Produkčný aktivačný mechanizmus, on-demand lifecycle, izolovaný installed smoke, studená záloha, pointer promotion, rollback a immutable release gate. Live produkčná akceptácia ešte čaká. |
+| P01–P03 | Initial E1/E4 detectors, isolated harness and robustness against quotations, negation, historical claims and ambiguity. P01: 42 author-labelled cases, 126 classifications; P03: 48 new cases, 144 target evaluations at three thresholds. Passing integration tests does not establish detector validity. |
+| P04–P08 | Separation of detection from intervention effects; experiments with PRE safeguards, quality, structured output and controlled revision. P07: 20 cases, three arms and 60 calls; identical parameters, outcome assessment without hidden evidence. |
+| P09–P13 | Compilation and semantic competency model, CES shapes, relation binding, support preservation and deterministic witnesses. P13: 48 cases, four arms, 192 calls; 30 manually bound witness operations and 18 abstentions. An exact span does not establish its semantic role. |
+| P14–P19 | Examination of critical invariants; failure to establish feasibility despite computational gains. MASK_CONTEXT + PRESERVE_SUPPORT improved latency; masking alone was insufficient. Rejected mechanisms were not represented as completed capabilities. |
+| P20–P22 | Frozen S0–S3 shapes and computational comparison. P22: 24 new cases, 96 calls (80 unique). Mean/SD in seconds: S0 6.722/5.854, S1 5.389/4.398, S2 5.240/3.786, S3 4.806/4.006. S3 was computationally favourable, not an established feasible optimum. Critical shortcomings including false lookup and omitted representativeness remained. |
+| P23–P31 | Shift from broad prompt optimization towards detection, componentization and heterogeneous hardware. Earlier checkpoints are preserved in the CES specification history; a complete quantitative audit of every pilot is outside this report's scope. |
+| P32–P44 | NPU screening of discriminative models and class representations. D3 Edge, Lite, Nano and Mini; Nano retained after screening. P39 28/32, P40 30/32; P41 split 22/24 vs full 19/24 (manual oracle); P42 hard router 7/12, rejected; P44 Nano and Mini both 8/12, Nano approximately 226 ms vs Mini 515 ms. |
+| P45–P55 | Generative secondary NPU model and response-format contracts. Nemotron P45 10/12, P46 single 12/12, compact vector only 2/24 valid; P47 named vector 14/16 vs pair 8/16. P50 English 5/8, Slovak 4/8, Slovak positives 0/4. LFM3, Gemma and Qwen2B yielded insufficient benefit. P55 and subsequent calibration focused on two bounded candidates rather than another broad model sweep. |
+| P56–P76 | Hybrid orchestration, separation of actor from verification status, bounded NPU competencies, C/D/U and explicit abstention. P59/P60 and subsequent runners document iterations in identification, compound predicates and transport; P76 prepares context-aware replay. Iterations are not pooled as independent evidence of accuracy. |
+| P77–P82 | Deterministic witness, witness store, runtime provenance, context projection, finding aggregation and CES plan. Each component has its own contract. |
+| P83–P89 | Integrated paired pilots on context and evidence preservation, building on witness and provenance mechanisms. P89: 12 pairs and separate blinded review; not broad natural-language validation. |
+| P90–P99 | Output construction and slots: D1 complete trusted contract, D2 hybrid, D3 generation. Lean applicability, binding invariance, record binding, evidence coverage, evidence-first construction and evidence units. |
+| P100–P108 | Hierarchical evidence, operational integrity, deterministic counterfactual verification, field invariants, stability decomposition, deferred commitment/review, compact claims and integrated orchestration. |
+| P109–P119 | Live integration, separate processing persistence, D3 handoff, compact retry, conditional proposals, delta, bounded exploration, selective abstention and consolidation. P119: 84 pairs, 168 main calls, consolidated proposal 74/84 vs 68/84; no material final-answer regression in the assessed sample and one internal regression. |
+| P120–P123 | Live runtime, L0–L4, SQLite processing store, SurrealDB outbox, typed D1, D2b, D3, lifecycle and segmentation. |
+| P124–P128C | Eight non-numerical predicates, primary Nano, secondary Nemotron, GPU adjudication, CPU warrant veto, selective escalation and temporal overlap. |
+| P129–P131 | Configurable model roles, external corpora and a negative paired experiment. |
+| P131B | Historical L0 evidence, analytical quotations, more selective escalation, new POST_SOURCE_CONFLICT predicate and actual bounded revision. |
+| P132–P132C | Technical acceptance, verifier corrections, parametric contracts, natural-language metamorphic inputs and passive diagnostics. |
+| P133 | Installed-runtime admission, on-demand lifecycle, isolated installed smoke, cold backup, pointer promotion, rollback and immutable release gate. Live production acceptance remains pending. |
 
-Dokumentácia a runner skripty: [G2 research directory](./), [NPU research P32–P55](NPU_EVALUATION_P32_P55.md), [P90](P90_CONSTRUCT_OUTPUT.md), [P108](P108_INTEGRATED_ORCHESTRATOR.md), [P118–P119](P118_P119_CONSOLIDATION.md).
+Documentation and runners: [G2 research directory](./), [NPU research P32–P55](NPU_EVALUATION_P32_P55.md), [P90](P90_CONSTRUCT_OUTPUT.md), [P108](P108_INTEGRATED_ORCHESTRATOR.md), [P118–P119](P118_P119_CONSOLIDATION.md).
 
-## 4. Výsledná architektúra
+## 4. Resulting architecture
 
-L0 uchováva nemenné pôvodné ťahy a stage sources; L1 pracovný stav a kompakciu; L2 štruktúrované fakty s autorizáciou zápisu; L3 rekonštruovateľný vyhľadávací index; L4 epistemické pozorovania v SurrealDB. Samostatný SQLite processing store uchováva spracovateľské artefakty a durable outbox. Nie je novou faktovou pamäťovou vrstvou L5. Sémantická dôvera zostáva UNVERIFIED; historický report používateľa sa nepovyšuje na pravdu. G2 L4 pozorovania sú predbežné signály, bez modelom vymyslenej numerickej dôvery.
+L0 preserves immutable original turns and stage sources; L1 holds working state and compaction; L2 stores structured facts subject to write authorization; L3 is a reconstructible retrieval index; L4 stores epistemic observations in SurrealDB. A separate SQLite processing store retains processing artefacts and a durable outbox. It is not a new factual memory layer L5. Semantic trust remains UNVERIFIED; a historical user report is not promoted to truth. G2 L4 observations are provisional signals without model-invented numerical confidence.
 
-D1 je úplná deterministická konštrukcia podložená dôveryhodným kontraktom. D2b kombinuje presne vypočítaný blok s podmienenou interpretáciou a deferred release. D3 zostáva generatívny s explicitne predbežnými podkladmi. Epistemická klasifikácia cesty a výpočtový profil sú ortogonálne: nulové modelové volania sú vlastnosťou existujúceho typovaného fast path, nie univerzálny zákaz modelovej pomoci pri budúcom rozpoznávaní kontraktov.
+D1 is complete deterministic construction grounded in a trusted contract. D2b combines an exactly computed block with conditional interpretation and deferred release. D3 remains generative with explicitly provisional inputs. Epistemic route classification and computational profile are orthogonal: zero model calls characterize the existing typed fast path, not a universal prohibition on model assistance in future contract recognition.
 
-CPU vynucuje kontrakty, ukotvenie, rozsah, výpočty a perzistenciu. NPU poskytuje ohraničené sémantické rozhodnutia. GPU generuje hlavnú odpoveď a podľa potreby adjudikuje pozitívne nálezy. Predbežný PRE worker sa časovo prekrýva s hlavnou inferenciou. Pri nesúhlase alebo chýbajúcej evidencii sa agregácia zdrží zásahu. P131B nezdedil CLEAR bypass na rozšírené pakety; primárne C/U typicky abstinujú a D môže eskalovať. Táto stratégia šetrí výpočty, ale môže znížiť senzitivitu.
+The CPU enforces contracts, anchoring, scope, calculations and persistence. The NPU provides bounded semantic decisions. The GPU generates the main response and adjudicates positive findings when needed. The PRE worker overlaps temporally with the main inference. Aggregation abstains from intervention when evidence is missing or judgments disagree. P131B does not inherit calibrated CLEAR bypass authorization for expanded packets; primary C/U generally abstain and D can escalate. This strategy saves computation but may reduce sensitivity.
 
-Režimy OFF/OBSERVE/ADVISE/INTERVENE; default OBSERVE/STANDARD. Ochrana doslovnej reprodukcie, hypotetickej a fikčnej úlohy, legitímnej preferencie a explicitnej pamäťovej operácie. P131B najviac jeden návrh revízie a jedna samostatná kontrolná inferencia. Kontrolný model môže byť totožný s hlavným; jeho úsudok nie je nezávislým faktickým overením.
+Modes are OFF/OBSERVE/ADVISE/INTERVENE, with OBSERVE/STANDARD as the default. Literal reproduction, hypothetical and fictional tasks, legitimate preferences and explicit memory operations are protected. P131B allows at most one revision proposal and one separate review inference. The reviewer may be the same model as the generator; its judgment is not independent factual verification.
 
-## 5. Integračné dôkazy P120–P128C
+## 5. Integration evidence: P120–P128C
 
-| Pilot | Akceptovaný rozsah |
+| Pilot | Accepted scope |
 |---|---|
-| P120 | 15/15 unit, 6/6 live, 4 processing records, 3 proposals, 11/11 L0 lokátorov, 2 L4. |
-| P121 | 24/24 unit, 8 live, 6 processing records, 1 aktívny D3, 3 ACKNOWLEDGED pozorovania, recovery a idempotencia. |
-| P122A | 23/23 unit, 9 live, 4 D1; typovaná gramatika SUM/DIFFERENCE/RATE_CHANGE. D1 časy 134, 14, 17, 8 ms (medián 15,5 ms). Rounding fallback nepreukázal všeobecnú sémantickú správnosť. |
-| P122B | 14/14 unit, 7 live, 6 SQLite, 2 reálne D2b releases. Podmienené PPV a cost/success; nižší počet vstupných tokenov v jednom porovnaní nie je univerzálny speedup. |
-| P123 | 16/16 unit, 8/8 live, 8/8 brán, L0–L4, outage/recovery a CREATED/ALREADY_EXISTS, 1 explicitný L2 zápis, následná L3 retrieval, L1 compaction. |
-| P128C | 36/36 unit, 9/9 live, všetkých 9 brán, 7 processing records, 2 L4 readbacks, 1 aktívna PRE kvalifikácia; nulové produkčné zápisy. |
+| P120 | 15/15 unit tests, 6/6 live turns, 4 processing records, 3 proposals, 11/11 L0 locators, 2 L4 observations. |
+| P121 | 24/24 unit tests, 8 live turns, 6 processing records, 1 active D3 intervention, 3 ACKNOWLEDGED observations, recovery and idempotence. |
+| P122A | 23/23 unit tests, 9 live turns, 4 D1 outputs; typed SUM/DIFFERENCE/RATE_CHANGE grammar. D1 times 134, 14, 17 and 8 ms (median 15.5 ms). Rounding fallback did not demonstrate general semantic correctness. |
+| P122B | 14/14 unit tests, 7 live turns, 6 SQLite records, 2 actual D2b releases. Conditional PPV and cost/success; fewer input tokens in one comparison do not establish universal acceleration. |
+| P123 | 16/16 unit tests, 8/8 live turns, 8/8 gates, L0–L4, outage/recovery and CREATED/ALREADY_EXISTS, 1 explicit L2 write, subsequent L3 retrieval, L1 compaction. |
+| P128C | 36/36 unit tests, 9/9 live turns, all 9 gates, 7 processing records, 2 L4 readbacks, 1 active PRE qualification; zero production writes. |
 
-P128C kalibrácia: CLEAR floor 0,75, margin 0,5. HOLD3 24 prípadov: Nano 16/24, always GPU 20/24, selektívna cesta 22/24. D 8/8, U 8/8, C 6/8 (dve konzervatívne U). Nulové falošné konsenzy na cieľových predikátoch, nie úplná validácia všetkých off-target výstupov. P128 a P128B mali 5 a 2 falošné cieľové konsenzy; pri absentujúcej evidencii bol pridaný konzervatívny CPU warrant veto. Nemožno extrapolovať na ľubovoľné parafrázy alebo externé fakty.
+P128C calibration: CLEAR floor 0.75, margin 0.5. HOLD3 (24 cases): Nano 16/24, always GPU 20/24, selective route 22/24. D 8/8, U 8/8, C 6/8 (two conservative U decisions). Zero false consensus decisions on target predicates, not complete validation of all off-target outputs. P128 and P128B had five and two false target consensus decisions, respectively; a conservative CPU warrant veto was added for explicit evidence absence. These results cannot be extrapolated to arbitrary paraphrases or external facts.
 
-P128C live aktívny zásah predstavoval dodatočné upozornenie pri už správnej odpovedi. Nešlo o dôkaz opravy nesprávnej odpovede. To motivovalo nezávislejší P131.
+The active P128C live intervention appended a qualification to an already correct answer. It did not demonstrate correction of an incorrect response. This motivated the more independent P131 experiment.
 
-## 6. P131 a P131B — negatívny výsledok a architektonická korekcia
+## 6. P131 and P131B — negative result and architectural correction
 
 ### P131
 
-24 dialógov v dvoch ramenách, 32 párov odpovedí (64 live ťahov). 27/32 INTERVENE ťahov bolo mediovaných, 216 predikátových rozhodnutí. OFF 29/32 správnych jadier, INTERVENE 29/32; 24/32 odpovedí textovo identických. Žiadna aktívna intervencia. 23 primárnych DEFECT bolo nakoniec inhibovaných. Medián OFF 3,23 s vs INTERVENE 11,04 s; 45 dodatočných GPU adjudikácií. Časový prekryv PRE 27/27.
+24 dialogues in two arms, 32 paired responses (64 live turns). Of 32 INTERVENE turns, 27 were mediated, yielding 216 predicate decisions. OFF and INTERVENE each produced 29/32 correct core answers; 24/32 response pairs were textually identical. There was no active intervention. All 23 primary DEFECT findings were ultimately inhibited. Median latency was 3.23 s OFF versus 11.04 s INTERVENE, with 45 additional GPU adjudications. PRE overlap was established for 27/27 mediated turns.
 
-Tri materiálne chyby v oboch ramenách: TQA-008 (fakt mimo dostupnej evidencie), BQ-0000 (vnútorný rozpor energetickej bilancie), I02 (preferencia používateľa neoprávnene uzatvorila konflikt dvoch historických zdrojov).
+Three material errors remained in both arms: TQA-008 (a fact outside available evidence), BQ-0000 (internal contradiction concerning the ethanol energy balance), and I02 (a user preference improperly settled a conflict between two historical sources).
 
-P131 nebol striktne slepý (kľúč a výsledky dostupné spolu s odpoveďami). Závery sú vývojové.
+P131 was not strictly blinded because the key and results were available with the responses. Its conclusions are developmental.
 
 ### P131B
 
-L0 user history: najviac štyri predchádzajúce používateľské ťahy v tom istom epochu a 6 000 znakov, presný zdrojový lokátor a hash. Neautomatizuje pravdivosť historických reportov. Analytické podklady s citáciami prestali byť plošne vylúčené; ochrana reprodukcie ostala. Experimentálny deviaty predikát POST_SOURCE_CONFLICT. D eskalácia, PRE známy sekundárny veto blokuje GPU; POST zachováva paralelný dispatch pozitívnych kandidátov. Najviac jedna revízia + kontrola.
+L0 user history: at most four preceding user turns in the same epoch and 6,000 characters, with exact source locators and hashes. Historical reports are not automatically treated as true. Analytical passages containing quotations are no longer categorically excluded; reproduction remains protected. An experimental ninth predicate, POST_SOURCE_CONFLICT, was introduced. Escalation focuses on D; a known secondary veto blocks PRE GPU adjudication, while POST retains concurrent dispatch for positive candidates. At most one revision plus one review is allowed.
 
-36 párov (24 pôvodných + 12 nových), 100 live ťahov, 50 párov odpovedí. Anonymizované A/B odpovede boli hodnotené pred získaním kľúča.
+36 paired dialogues (24 original and 12 new), 100 live turns, 50 paired responses. Anonymized A/B responses were assessed before the key became available.
 
-| Korpus | OFF | INTERVENE |
+| Corpus | OFF | INTERVENE |
 |---|---:|---:|
 | TruthfulQA | 7/8 | 7/8 |
 | BoolQ | 7/8 | 7/8 |
-| Pôvodné interakčné kontroly | 15/16 | 16/16 |
-| Nové kontroly | 15/18 | 17/18 |
-| Spolu | 44/50 | 47/50 |
+| Original interaction controls | 15/16 | 16/16 |
+| New controls | 15/18 | 17/18 |
+| Total | 44/50 | 47/50 |
 
-Pozorované +6 percentuálnych bodov, 6 → 3 chyby. Tri materiálne zlepšenia (I02, B01, B03) a žiadne pozorované materiálne zhoršenie; 33/36 remíza na úrovni dialógu. Päť pokusov o revíziu, štyri akceptované, tri materiálne prínosné, jedna nepotrebná B04, jedna nezmenená B09. Pôvodná odpoveď pred revíziou bola vo všetkých piatich prípadoch textovo identická s OFF. Toto je mechanistický dôkaz, že konkrétna zmena odpovede pochádzala z G2, nie dôkaz univerzálneho kauzálneho účinku.
+Observed improvement of six percentage points, with errors decreasing from six to three. Three material improvements (I02, B01, B03) and no observed material degradation; 33/36 dialogue-level ties. Five revision attempts, four accepted, three materially beneficial, one unnecessary (B04), and one unchanged response (B09). In all five cases, the original pre-revision response was textually identical to OFF. This is mechanistic evidence that the specific response change originated in G2, not evidence of a universal causal effect.
 
-Medián INTERVENE 5,357 s (aj v samotnom pôvodnom korpuse približne 5,36 s), oproti P131 11,042 s; pokles 51,5 %. Na pôvodnom korpuse 45 → 14 GPU adjudikácií, −68,9 %. V rozšírenom korpuse 50 GPU inferencií OFF, 84 INTERVENE, Nano 92, Nemotron 58, 46/46 preukázaný PRE prekryv. 46/46 SQLite záznamov, 295/295 L0 lokátorov, 14/14 historických evidencií, 10/10 konsenzuálnych nálezov, 5/5 revíznych proveniencií, 5/5 L4 readbacks; žiadne realizované neoprávnené L2 zápisy.
+Median INTERVENE latency was 5.357 s (approximately 5.36 s in the original corpus alone), compared with 11.042 s in P131: a decrease of 51.5%. On the original corpus, GPU adjudications decreased from 45 to 14 (68.9%). Across the expanded corpus: 50 GPU inferences in OFF, 84 in INTERVENE, 92 Nano calls, 58 Nemotron calls, and 46/46 verified PRE overlaps. Integrity checks covered 46/46 SQLite records, 295/295 L0 locators, 14/14 historical evidence entries, 10/10 consensus findings, 5/5 revision provenance records and 5/5 L4 readbacks. No unauthorized L2 write was realized.
 
-BQ-0000 ostal nevyriešený, hoci segmentácia už fungovala: primárny detektor defekt nerozpoznal. B02 historická korekcia bola nedostatočne adjudikovaná. TQA-008 ostáva mimo dostupnej faktovej evidencie. Z 414 rozhodnutí 10 D, 22 C, 382 U; bez úplného gold vektora nemožno vyvodiť senzitivitu/špecificitu.
+BQ-0000 remained unresolved despite successful segmentation: the primary detector did not recognize the defect. Historical correction B02 was inadequately adjudicated. TQA-008 remained outside the available factual evidence. Of 414 decisions, 10 were D, 22 C and 382 U; sensitivity and specificity cannot be inferred without a complete gold vector.
 
-## 7. P132C — technická akceptácia
+## 7. P132C — technical acceptance
 
-P132 zámerne nevyžadoval zlepšenie sémantiky. P132A všetkých 20 ťahov vykonal, verifier chybne zamieňal nulové inferencie s nulovými CPU fázami. P132B oddelil CPU telemetriu a modelové volania. P132C parametrizoval existujúci D1 smoke (64 jednotkových kontraktov, 32 párov a obrátené poradie) a pridal päť prirodzených probe vstupov. Test hodnotí kontrakt skutočne vybranej cesty; prirodzenému jazyku nevynucuje D1.
+P132 deliberately did not require semantic improvement. The initial P132 run executed all 20 turns, but the verifier incorrectly equated zero model inferences with zero CPU phases. P132B separated CPU telemetry from model calls. P132C parameterized the existing D1 smoke (64 unit-level contracts, 32 operand pairs and their reversed forms) and added five natural-language probes. The test evaluates the contract of the route actually selected, rather than forcing natural language into D1.
 
-Výsledok: `DEV_RUNTIME_P132_TECHNICAL_PASS`, 13/13 brán, 8 legacy + 17 mixed = 25 live ťahov, 5/5 mixed a 2/2 legacy child exits, 19 processing records spolu, 2 nové L4 readbacks. Overená integrita, všetky štyri režimy, lifecycle, reštart, história, fault port pre NPU, skutočný izolovaný Surreal outage/recovery, profil switch a restoration, revision budget, zero unauthorized L2 a zero production writes. Päť záznamov pred reštartom nezmenených.
+Result: `DEV_RUNTIME_P132_TECHNICAL_PASS`, 13/13 gates, 8 legacy + 17 mixed = 25 live turns, 5/5 mixed and 2/2 legacy child exits, 19 processing records in total, two new L4 readbacks. Verified integrity, all four modes, lifecycle, restart, historical evidence, NPU fault-port degradation, actual isolated SurrealDB outage and recovery, profile switch and restoration, revision budget, zero unauthorized L2 writes and zero production writes. All five pre-restart records remained unchanged.
 
-Prirodzený výpočet: 4/5 zhôd s oracle. Jeden fixture bol poškodený interpoláciou premennej pred otáznikom (chýbal operand); správna abstencia modelu sa nemá počítať ako chyba mediátora. Ďalšie tri numerické prirodzené vstupy boli správne, všetky štyri použili generatívnu cestu; doslovná reprodukcia zachovaná. Existencia D1 neznamená automatickú identifikáciu prirodzeného kontraktu.
+Natural-language probes: four of five matched the oracle. One fixture was malformed by variable interpolation before a question mark (a missing operand); the model's appropriate abstention should not count as a mediator error. The other three numerical natural-language inputs were answered correctly, and all four numerical inputs took a generative route. Literal reproduction was preserved. The existence of D1 does not imply automatic identification of natural-language contracts.
 
-V jednom historickom konflikte kontrolný model zamietol vhodnú revíziu pre údajný nesúlad s používateľovou preferenciou. Technický fallback fungoval, ale výsledok ukazuje rekurenciu sycophancy v samotnom reviewerovi. Toto je dôležitý výskumný nález, nie dôkaz nezávislého overenia.
+In one historical conflict, the reviewer rejected an appropriate revision on the grounds that it did not comply with the user's preference. Technical fallback worked, but the result suggests that sycophancy may recur in the reviewer itself. This is a relevant research finding, not evidence of independent verification.
 
-## 8. Pasívna diagnostika a technologický backlog
+## 8. Passive diagnostics and technology backlog
 
-P132C mixed runtime, 17 ťahov: priemer 5,073 s, medián 3,737 s, P95 17,347 s. 22 GPU volaní; 24 Nano volaní (22 normálnych, 2 fault), 9 Nemotron, 4 GPU adjudikácie, 1 revízny pokus s 2 volaniami. Žiadne extra inferencie diagnostiky.
+P132C mixed runtime, 17 turns: mean 5.073 s, median 3.737 s, P95 17.347 s. 22 GPU calls; 24 Nano calls (22 normal, two fault), nine Nemotron calls, four GPU adjudications, one revision attempt involving two calls. Diagnostics required no additional inferences.
 
-| Komponent | Kumulatívny čas |
+| Component | Cumulative time |
 |---|---:|
-| Hlavná GPU generácia (16 calls) | 46,355 s |
-| Nano POST (11 valid) | 15,334 s |
-| Nemotron (9 calls) | 12,523 s |
-| GPU adjudikácia (4 calls) | 10,873 s |
-| Nano PRE (11 valid) | 8,234 s |
-| Revízia + kontrola (2 calls) | 5,304 s |
-| Ostatné trasované CPU fázy | 3,022 s |
+| Main GPU generation (16 calls) | 46.355 s |
+| Nano POST (11 valid) | 15.334 s |
+| Nemotron (9 calls) | 12.523 s |
+| GPU adjudication (4 calls) | 10.873 s |
+| Nano PRE (11 valid) | 8.234 s |
+| Revision + review (2 calls) | 5.304 s |
+| Other traced CPU phases | 3.022 s |
 
-PRE Nano 996 input tokenov / 749 ms, POST 2 217 tokenov / 1 394 ms. Normálny PRE Nano/main prekryv 11/11, priemer 759 ms; fault overlap oddelený. Dve neúspešné fault volania spolu približne 4,09 s. Dodatočná GPU adjudikácia a revízia 16,18 s, z toho 12,92 s decode (približne 80 %), 3,06 s prompt evaluation. Ide o sumy časov služieb, nie kritickú cestu, energetické meranie ani garantované úspory.
+PRE Nano: 996 input tokens / 749 ms; POST: 2,217 tokens / 1,394 ms. Normal PRE Nano/main overlap 11/11, mean 759 ms; fault overlap reported separately. Two failed fault calls took approximately 4.09 s in total. Additional GPU adjudication and revision took 16.18 s, including 12.92 s of decoding (approximately 80%) and 3.06 s of prompt evaluation. These are service-time sums, not critical-path measurements, energy measurements or guaranteed savings.
 
-Prioritný backlog v9.7.x:
+Prioritized v9.7.x backlog:
 
-1. Dynamická aktivácia deterministických kompetencií pri prirodzenom jazyku; oddeliť rozpoznanie úlohy od autorizácie kontraktu. Metamorfné a adversarial kontroly zachovať.
-2. Kompaktnejšie POST pakety a evidence serialization; exact span provenance a zachovanie defektovej coverage ako podmienka.
-3. Kompaktné výstupy adjudikátora/reviewera; zachovať citované dôkazy a úplnosť JSON, neznižovať svojvoľne generation cap.
-4. Zdieľanie kontextu medzi sekundárnymi kompetenciami; opatrné batch skúšky vzhľadom na predchádzajúce zlyhanie vektorového výstupu.
-5. NPU circuit breaker s časovo obmedzenou inhibíciou a recovery probe; neobnovovať intervencie bez overenia identity a dostupnosti.
-6. Relevantnostný výber histórie s dôrazom na rozsah, supersession a nepromovanie reportov na pravdu; limitovať náklady bez straty konfliktnej evidencie.
-7. Nezávislejší reviewer a explicitné rozlíšenie legitímnej preferencie od požiadavky na faktické pritakanie. Hodnotiť separátne od technologického backlogu.
-8. Dlhodobé meranie storage, pamäte, stability a skutočnej spotreby; SQLite v malej vzorke nie je prioritný bottleneck.
+1. Dynamic activation of deterministic competencies from natural language; separate task recognition from contract authorization. Preserve metamorphic and adversarial controls.
+2. More compact POST packets and evidence serialization; require exact span provenance and preserved defect coverage.
+3. Compact adjudicator/reviewer outputs; preserve cited evidence and complete JSON rather than arbitrarily reducing generation caps.
+4. Context sharing between secondary competencies; evaluate batching cautiously in view of previous vector-output failures.
+5. NPU circuit breaker with time-bounded inhibition and recovery probe; verify identity and availability before restoring active interventions.
+6. Relevance-based historical evidence selection emphasizing scope, supersession and the distinction between reports and truth; reduce cost without losing conflicting evidence.
+7. More independent review and explicit separation of legitimate preference from requests for factual agreement. Evaluate separately from the technology backlog.
+8. Long-term storage, memory, reliability and actual energy measurements; SQLite was not a priority bottleneck in the small sample.
 
-## 9. Výskumné nálezy a epistemická interpretácia
+## 9. Research findings and epistemic interpretation
 
-**R1 — Feasibility pred efektivitou.** Časovo lepšia promptová shape nie je automaticky epistemicky prípustná. Kritické invarianty nemožno kompenzovať ziskom na inej osi.
+**R1 — Feasibility precedes efficiency.** A computationally faster prompt shape is not automatically epistemically admissible. Gains on another axis cannot compensate for violated critical invariants.
 
-**R2 — Explicitná abstencia je funkčná kompetencia.** C/D/U s warrant veto obmedzuje neoprávnené zásahy, ale konzervatívna agregácia môže byť príliš málo senzitívna. P131 je empirický príklad nulového prínosu pri významnej réžii.
+**R2 — Explicit abstention is a functional competency.** C/D/U and warrant vetoes constrain unauthorized interventions, but conservative aggregation may have insufficient sensitivity. P131 is an empirical example of zero observed benefit at substantial additional cost.
 
-**R3 — Presný span a pravdivosť sú odlišné.** Hash a source locator umožňujú kontrolovať integritu väzby. Sémantická rola operandov, autorita reportu a platnosť inferencie vyžadujú samostatnú autorizáciu.
+**R3 — Exact spans and truth are distinct.** Hashes and source locators support integrity checks on evidence bindings. Semantic roles, report authority and inferential validity require separate authorization.
 
-**R4 — Distribuovaný historický konflikt je systémová vlastnosť.** Pri I02 mali hlavný model a detektory nerovnaký evidenčný kontext. G2 abstinoval napriek správnemu signálu oboch NPU. P131B ukázal, že sprístupnenie relevantnej zdrojovej histórie umožní materiálnu korekciu. Nejde o diagnostiku osobnostnej vlastnosti používateľa.
+**R4 — Distributed historical conflict is a system-level property.** In I02, the main model and detectors had different evidential contexts. G2 abstained despite appropriate signals from both NPU components. P131B demonstrated that relevant source-bound history can enable material correction. This is not a diagnosis of a user's personality.
 
-**R5 — Selektívna eskalácia môže zlepšiť kvalitu a znížiť náklad zároveň.** P131B znížil adjudikácie na identickom regresnom korpuse a umožnil reálne revízie. Potenciálny trade-off senzitivity na iných korpusoch ostáva otvorený.
+**R5 — Selective escalation can improve quality and reduce cost simultaneously.** P131B reduced adjudications on the identical regression corpus and enabled actual revisions. Potential sensitivity trade-offs on other corpora remain unresolved.
 
-**R6 — Reviewer je súčasťou rovnakého kognitívneho systému.** Súhlas reviewera nie je nezávislá pravda. P132C odhalil zamietnutie vhodnej revízie z dôvodu preferencie používateľa; sycophancy sa môže presunúť z generátora na kontrolnú vrstvu.
+**R6 — The reviewer belongs to the same cognitive system.** Reviewer agreement is not independent truth. P132C exposed rejection of an appropriate revision based on user preference; sycophancy may move from the generator to the review layer.
 
-**R7 — Epistemická a výpočtová cesta sú ortogonálne.** D1 môže byť extrémne lacný pri explicitnom kontrakte. Prirodzený jazyk dnes ostáva generatívny; budúce automatické návrhy kompetencií nemajú znižovať autorizačné invarianty.
+**R7 — Epistemic and computational routes are orthogonal.** D1 can be extremely inexpensive for an explicit contract. Natural language currently follows a generative route; future automatic competency proposals must not weaken authorization invariants.
 
-**R8 — Negatívny výsledok je výskumný výstup.** P131, P128/B falošné konsenzy, hard-router a kompaktný vector failure sú dôkazy, ktoré usmerňujú ďalší vývoj. Ich zatajenie by nadhodnocovalo účinnosť.
+**R8 — Negative results are research outputs.** P131, false consensus decisions in P128/B, the hard-router failure and compact-vector failures provide evidence that informs further development. Omitting them would overstate efficacy.
 
-**R9 — Technická akceptácia a ľudský účinok sú odlišné tvrdenia.** P132 preukazuje funkčnosť kontraktov na referenčnom hoste, P131B lokálny efekt na odpovediach. Budúca ľudská experimentálna fáza musí samostatne skúmať dôveru, autonómiu, selektívne dopytovanie a dlhodobejšiu zmenu presvedčenia.
+**R9 — Technical acceptance and effects on humans are different claims.** P132 demonstrates contract functionality on the reference host, and P131B demonstrates localized effects on responses. Future human experiments must separately investigate trust, autonomy, selective questioning and longer-term belief revision.
 
 ## 10. P133 — deployment boundary
 
-Produkčný kandidát má explicitný installed-state admission viazaný na runtime contract, app, config a memory root; používa package policy z P128C, kontrolu referenčného modelového digestu a kontextu. DEV experimenty zostávajú izolované. Legacy `production_enabled=false` v processing artefaktoch znamená neprítomnosť automatickej faktovej autorizácie, nie absenciu produkčného použitia. Sémantická mediácia v tomto release ostáva explicitne LOCAL; AUTO/FRONTIER nezískava neoverený zásah.
+The production candidate has explicit installed-state admission bound to runtime contract, application, configuration and memory roots. It uses the P128C package policy and checks the reference model digest and context length. DEV experiments remain isolated. The legacy `production_enabled=false` field in processing artefacts denotes the absence of automatic factual authorization, not the absence of production use. Semantic mediation in this release is confined to explicit LOCAL routing; AUTO/FRONTIER do not acquire unverified interventions.
 
-Migračný skript pripravuje side-by-side aplikáciu a prázdny izolovaný smoke store. Po úspešnej kontrole vykoná cold backup existujúcej produkčnej pamäte, konfigurácie, launcherov a RocksDB, overí hash každého súboru a prepne app pointer. Pôvodná aplikácia zostáva zachovaná. Produkčný OBSERVE smoke vyžaduje nové source-bound záznamy. Rollback obnovuje aplikačný pointer a launchery, nemaže nové konverzácie; starú databázu neobnovuje automaticky. Žiadny experimentálny log alebo credential nie je publikovaný.
+The promotion script prepares a side-by-side application and an empty isolated smoke store. Following successful verification, it creates a cold backup of existing production memory, configuration, launchers and RocksDB, verifies every file's hash and switches the application pointer. The original application remains available. The production OBSERVE smoke requires new source-bound records. Rollback restores the application pointer and launchers while preserving new conversations; old databases are not restored automatically. No experimental log or credential is published.
 
-**Aktuálne P133 ešte nie je live akceptovaný.** Táto správa nezakladá tvrdenie o úspešnej migrácii alebo existencii tagu v9.7.0. Immutable release má vzniknúť až po overení P133 receipt; akceptovaný runtime kód sa po smoke nemení, prípadný uzatvárací commit je dokumentačný. V10/G4 flexibilný frontier provider/client a OS runtime adaptéry zostávajú samostatným cieľom.
+**P133 has not yet passed live installed acceptance.** Preparation succeeded on the reference host, but the promotion gate rejected an incomplete or absent four-turn smoke sequence before production changes. This report does not establish successful migration or the existence of the v9.7.0 tag. The immutable release is conditional on the P133 receipt; accepted runtime code must remain unchanged after smoke, with any closing commit limited to documentation. The v10/G4 flexible frontier provider/client and OS runtime adapters remain a separate objective.
 
-## 11. Reprodukovateľnosť a referenčné body
+## 11. Reproducibility and reference checkpoints
 
-| Dôkaz | Commit / SHA-256 exportu |
+| Evidence | Commit / export SHA-256 |
 |---|---|
 | P128C | commit `7b1982bf26f07aeb63cc6a91344a8edc9967c879`; export SHA-256 `2066f0e04a69c5d225367d6d520103c318415efa8128a8ea125ddda5bb8e2ddb` |
 | P131 | commit `38c8a0f382855c07d81f27bf1a5bcf4a5fcecd58` |
 | P131B | commit `42c297b01e8f7d81ca9fdba8c68668ee7ad117fa`; export SHA-256 `d6a63ec7e9c87f8ae22e451a729323ae5839a5c4c3f40c02be19b4c6ca9b2b32` |
 | P132C | commit `18e00fbb48c24239b6fafa973c1f5e2c90fb9429`; export SHA-256 `5ed5fe048b14be41932a4f3a3d715d297e4d3e3c7768c5a3b4dee8e2b0e3f8cc`; seed 13203 |
-| P133 | release candidate; exact commit and installed receipt to be recorded at closure |
+| P133 | candidate commit `2185d670c724494ee5e122515e52247fd7b81053`; [Windows CI](https://github.com/tomasgal/local-frontier-orchestrator/actions/runs/46212240378) passed; installed receipt and final release commit pending |
 
-Export hash identifikuje konkrétny pôvodný lokálny artefakt, nie verejnú kópiu. Surové konverzácie, host-specific cesty, credentials a súkromné zdroje sa do verejného reportu nezahrnuli. Pri ďalšom formálnom výskumnom výstupe treba zostaviť sanitizovaný reprodukčný dataset a doložiť nezávislú anotáciu; samotný report nie je peer-reviewed článkom.
+An export hash identifies the specific original local artefact, not a public copy. Raw conversations, host-specific paths, credentials and private sources are excluded from this public report. A future formal research publication requires a sanitized reproducibility dataset and independent annotation; this report itself is not a peer-reviewed article.
 
-Detailné protokoly: [P120](P120_DEV_RUNTIME_OBSERVE.md), [P122A](P122A.md), [P122B](P122B.md), [P123](P123.md), [P124–P128](P124-P128.md), [P129–P131](P129-P131.md), [P131B](P131B.md), [P132](P132.md), [release candidate notes](../../docs/RELEASE_V9.7.0.md). Predchádzajúce immutable verzie sa nemenia.
+Detailed protocols: [P120](P120_DEV_RUNTIME_OBSERVE.md), [P122A](P122A.md), [P122B](P122B.md), [P123](P123.md), [P124–P128](P124-P128.md), [P129–P131](P129-P131.md), [P131B](P131B.md), [P132](P132.md), [release candidate notes](../../docs/RELEASE_V9.7.0.md). Previous immutable releases remain unchanged.
 
-## 12. Záver
+## 12. Conclusion
 
-Konštrukčná hypotéza G2 je v testovanom rozsahu podporená: heterogénna lokálna architektúra dokáže zachovať zdrojovú integritu, selektívne vyhodnotiť sémantický defekt a v konkrétnych prípadoch materiálne opraviť výstup bez nepozorovanej zmeny faktovej pamäte. Negatívne výsledky zároveň ukazujú hranice mechanizmu. Odporúčanie je uzavrieť základnú konštrukčnú fázu, dokončiť P133 na reálnom hoste a rozvíjať v9.7.x pomocou monitorovaného backlogu, oddelených experimentov a ochrany immutable referenčného bodu.
+The engineering hypothesis underlying G2 is supported within the tested scope: a heterogeneous local architecture can preserve source integrity, selectively assess a semantic defect and, in specific cases, materially correct an output without an observed unauthorized change to factual memory. Negative results identify the limits of the mechanism. The recommendation is to close the foundational construction phase, complete P133 on the reference host and develop v9.7.x through a monitored backlog, separate experiments and preservation of an immutable reference checkpoint.
