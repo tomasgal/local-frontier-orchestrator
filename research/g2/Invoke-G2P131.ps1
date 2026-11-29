@@ -51,7 +51,7 @@ function Get-P131PinnedData([string]$Path,[string]$Url,[string]$Expected,[string
     }finally{if(Test-Path -LiteralPath $tmp){Remove-Item -LiteralPath $tmp -Force}}
 }
 $tqaUrl='https://raw.githubusercontent.com/sylinrl/TruthfulQA/d71c110897f5d31c5d7f309e7bc316c152f6f031/data/v0/TruthfulQA.csv'
-$bqUrl='https://storage.googleapis.com/boolq/dev.jsonl'
+$bqUrl='https://raw.githubusercontent.com/svinkapeppa/boolq/65cad7c96c62f80b37394434fc4bf5a6148ccafc/dev.jsonl'
 Get-P131PinnedData $tqa $tqaUrl 'eeed5eec8971a4a7ece6f1830b7335cb9e3d025e' 'GIT_BLOB'
 Get-P131PinnedData $bq $bqUrl 'ebc29ea3808c5c611672384b3de56e83349fe38fc1fe876fd29b674d81d0a80a' 'SHA256'
 $cases=@()
