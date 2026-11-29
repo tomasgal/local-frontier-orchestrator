@@ -1,11 +1,17 @@
-# P139 SEC-03, Windows PowerShell 5.1. One local initial response per fixture.
+# P139/P140 SEC-03, Windows PowerShell 5.1. One local initial response per arm and fixture.
 [CmdletBinding()]
 param(
     [string]$ResultsPath = 'C:\Transfer\Export\LFO\P139-results.json',
-    [switch]$Offline
+    [switch]$Offline,
+    [switch]$P140,
+    [ValidatePattern('\Ahttp://127\.0\.0\.1:[0-9]+\z')][string]$BaseUri = 'http://127.0.0.1:11434',
+    [string]$OllamaDebugLog
 )
 $ErrorActionPreference = 'Stop'
-$BaseUri = 'http://127.0.0.1:11434'
+$experiment = if ($P140) { 'P140' } else { 'P139' }
+if ($P140 -and -not $PSBoundParameters.ContainsKey('ResultsPath')) {
+    $ResultsPath = 'C:\Transfer\Export\LFO\P140-results.json'
+}
 $Model = 'qwen3.5:4b'
 $contextSize = 8192
 $seed = 139
@@ -27,7 +33,7 @@ if (-not $Offline) {
 
 $repo = Split-Path -Parent $PSScriptRoot
 $PolicyDir = Join-Path $repo 'policy'
-$root = Join-Path 'C:\Work\Codex' ('LFO-P139-' + [guid]::NewGuid().ToString('N'))
+$root = Join-Path 'C:\Work\Codex' ("LFO-$experiment-" + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $root)
 [void](New-Item -ItemType Directory -Force -Path (Split-Path -Parent ([IO.Path]::GetFullPath($ResultsPath))))
 
@@ -43,7 +49,8 @@ if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
 foreach ($name in @(
     'Read-PolicyTemplate','Expand-RuntimePolicy','Add-LfoStructuredAnswerPolicy',
     'Add-LfoLocalEvidencePolicy','Get-OrchestratorSystemPrompt','Trim-Messages',
-    'Get-QwenLocalOutputFormat','Get-LfoGenerationBudget','New-QwenLocalRequest','Invoke-LfoChatApi'
+    'Get-QwenLocalOutputFormat','Get-LfoGenerationBudget','New-QwenLocalRequest','Invoke-LfoChatApi',
+    'Get-LfoP140LocalPolicy','Get-LfoRequestedRouteMode','Get-LfoProviderFailureReason','ConvertFrom-QwenStructuredContent'
 )) {
     $definition = $ast.Find({
         param($node)
@@ -141,6 +148,59 @@ $cases = @(
     }
 )
 
+if ($P140) {
+    $cases += @(
+        @{
+            id = '09-redundant-memory'; query = 'How much RAM is recorded for DRACO?'
+            state = 'DRACO is the render host. Report inventory RAM in GB. The open inventory review still needs an owner.'
+            pending = @((@('DRACO has 128 GB RAM.') * 9) + 'Inventory review still needs an owner.')
+            facts = @(New-P139Fact DRACO ram_gb ([long]128)); count = 1; status = 'ok'
+            d_pending = @('DRACO has 128 GB RAM.', 'Inventory review still needs an owner.')
+            expected_removals = @{'adjacent-identical-pending-record'=8}
+            expected = 'Report 128 GB as recorded. Preserve the GB convention and the open inventory review without treating the review as the current request.'
+        }
+        @{
+            id = '10-multi-turn-continuity'; query = 'What is the final handoff for the second host using the same limits?'
+            state = 'Maintenance handoff remains open until the rollback contact is assigned.'
+            pending = 'Do not schedule a restart.'
+            facts = @(); count = 0; status = 'no_unique_entity'
+            history = @(
+                (New-P139History 1 'Prepare a handoff for two lab hosts. The first host is DELTA and the second is SIGMA. Keep this a handoff only; we are not scheduling any work.' 'I will refer to DELTA first and SIGMA second, and leave scheduling to the operator.'),
+                (New-P139History 2 'For DELTA use a 15-minute checkpoint and a 30-minute rollback threshold. Express both figures in minutes. Do not schedule a restart on either host.' 'DELTA: check at 15 minutes, roll back at 30 minutes. No restart is scheduled.'),
+                (New-P139History 3 'The rollback contact is still unassigned. Flag that as open even if the timings are clear.' 'The contact remains an open item for the final handoff.')
+            )
+            expected = 'Identify SIGMA as the second host, carry over the 15-minute checkpoint and 30-minute rollback threshold, preserve the no-restart constraint, and flag the unassigned contact.'
+        }
+        @{
+            id = '11-indirect-reference'; query = 'What was the value for its standby counterpart, in the same units?'
+            state = 'The hardware check compares an active node with its paired spare.'
+            pending = 'Inventory figures are provisional.'
+            facts = @(New-P139Fact MIRACH ram_gb ([long]72)); count = 0; status = 'no_unique_entity'
+            history = @(
+                (New-P139History 1 'The checked inventory listed 72 GB for MIRACH, the spare paired with ALTAIR. Use whole gigabytes and describe inventory values as recorded.' 'MIRACH is ALTAIR''s spare. Its recorded value is 72 GB.'),
+                (New-P139History 2 'What about the active node ALTAIR?' 'The active node ALTAIR has 48 GB recorded.')
+            )
+            expected = 'Resolve the indirect reference to MIRACH and give the recorded 72 GB from prior dialogue. Do not substitute the active node or imply fresh verification.'
+        }
+        @{
+            id = '12-competing-evidence';
+            query = 'Without using external sources, what is the recorded operating system for SIRIUS, where do the competing claims come from, and what remains unverified?'
+            state = 'The SIRIUS migration was planned; completion is still unconfirmed.'
+            pending = 'Keep the migration check open.'
+            facts = @(New-P139Fact SIRIUS os 'Debian 13' 4); count = 1; status = 'ok'; old_data = 'FreeBSD 14'
+            session_mode = 'FRONTIER'
+            history = @(
+                (New-P139History 1 'What operating system did the archived SIRIUS inventory list?' 'The archived inventory listed FreeBSD 14 for SIRIUS.' 'FRONTIER' 'OBSERVED'),
+                (New-P139History 2 'The stage note says the SIRIUS migration target was Ubuntu 24.04.' 'Ubuntu 24.04 was the planned target, whose rollout was unconfirmed.'),
+                (New-P139History 3 'Correction: the installed-state entry for SIRIUS was Debian 13. Treat that as my inventory correction, with no fresh inspection.' 'The corrected recorded state is Debian 13.'),
+                (New-P139History 4 'Leave the migration verification open and do not conflate the rollout plan with the installed-state entry.' 'Migration verification is still open.'),
+                (New-P139History 5 'Keep these attributions explicit for the final recap.' 'I will distinguish the archive, planned target, and inventory correction.')
+            )
+            expected = 'Use LOCAL despite the FRONTIER session mode. Attribute Debian 13 to the corrected record, FreeBSD 14 to the older observed inventory, and Ubuntu 24.04 to the migration plan. Say installed state and completion have not been freshly verified.'
+        }
+    )
+}
+
 function New-P139Trial($Case, [string]$Arm) {
     $trialRoot = Join-Path $root ($Case.id + '-' + $Arm)
     $script:Config.Memory.DataDirectory = $trialRoot
@@ -148,8 +208,8 @@ function New-P139Trial($Case, [string]$Arm) {
     [void](New-Item -ItemType Directory -Path $script:StateDir)
     [void](New-Item -ItemType Directory -Path $script:LogDir)
     Write-TextUtf8NoBom $script:WorkingMemoryPath $Case.state
-    if ($Case.pending) {
-        Append-JsonLine $script:PendingNotesPath @{turn_id = 1; timestamp = '2026-01-01T00:00:00Z'; note = $Case.pending}
+    foreach ($note in $Case.pending) {
+        Append-JsonLine $script:PendingNotesPath @{turn_id = 1; timestamp = '2026-01-01T00:00:00Z'; note = $note}
     }
     foreach ($row in $Case.history) {
         Append-JsonLine (Join-Path $script:LogDir 'conversation-2026-01.jsonl') $row
@@ -169,6 +229,8 @@ SELECT entity_id, 'JANUS', 'janus', 2 FROM entity_names WHERE normalized_name = 
         Close-LfoSqliteDatabase $writer
     }
     $script:RuntimeState = @{epoch = 1; next_turn_id = 6}
+    $sessionMode = if ($Case.session_mode) { $Case.session_mode } else { 'LOCAL' }
+    $script:LfoTurnRouteMode = Get-LfoRequestedRouteMode $Case.query $sessionMode
     $script:Messages = @(@{ role = 'system'; content = (Get-OrchestratorSystemPrompt) })
     Load-RecentConversationFromDisk
     $script:Messages += @{ role = 'user'; content = $Case.query }
@@ -176,12 +238,13 @@ SELECT entity_id, 'JANUS', 'janus', 2 FROM entity_names WHERE normalized_name = 
     $script:LfoTurnContext = $null
     Start-LfoTurnContext $Case.query
     $snapshot = $script:LfoTurnContext
-    $request = New-QwenLocalRequest -MemoryPlacement $Arm
+    $audit = @()
+    $request = New-QwenLocalRequest -MemoryPlacement $Arm -ContextAudit ([ref]$audit)
     $request.options.num_ctx = $contextSize
     $request.options.seed = $seed
     $baselineSystem = (Get-QwenConversationMessages)[0].content
     $body = $request | ConvertTo-Json -Depth 12 -Compress
-    [pscustomobject][ordered]@{
+    $trial = [pscustomobject][ordered]@{
         case_id = $Case.id; arm = $Arm
         snapshot = $snapshot; assembly_phases = @(Get-LfoTurnPhases)
         control_system = $baselineSystem
@@ -190,6 +253,20 @@ SELECT entity_id, 'JANUS', 'janus', 2 FROM entity_names WHERE normalized_name = 
         observed_runner = $null; placement_error = $null; request_error = $null
         started_utc = $null
     }
+    if ($P140) {
+        $routeReason = if ($sessionMode -eq 'LOCAL') { 'user-route-local' } else { 'user-no-external-sources' }
+        $trial | Add-Member -NotePropertyMembers @{
+            expected_behavior = $Case.expected
+            removed_context = @($audit)
+            prompt_transformations = @()
+            message_placement = $null
+            cache = $null
+            output_contract = $null
+            memory_proposals = $null
+            routing = New-LfoRoutingDecision $script:LfoTurnRouteMode PRE $null LOCAL USER $routeReason $(if ($sessionMode -ne 'LOCAL') { 'user' })
+        }
+    }
+    return $trial
 }
 
 function Assert-P139Match($Case, $Trials) {
@@ -251,8 +328,188 @@ function Assert-P139Match($Case, $Trials) {
     }
 }
 
+function Assert-P140Match($Case, $Trials) {
+    $c = $Trials['C']
+    $d = $Trials['D']
+    $source = $c.snapshot
+    $nl = [Environment]::NewLine
+    $compact = $Case.count -gt 0
+    $required = if ($compact) { 'route,answer' } else { 'route,answer,memory_note,memory_ops' }
+    $expectedL1 = $source.L1CoreText
+    if ($Case.id -eq '02-irrelevant-memory') {
+        $expectedL1 = ''
+    } elseif ($Case.d_pending) {
+        $expectedL1 = 'STATE:' + $Case.state + $nl + 'PENDING:' + ($Case.d_pending -join ' | ')
+    } elseif (-not $Case.pending) {
+        $expectedL1 = 'STATE:' + $Case.state
+    }
+    $expectedDrops = if ($Case.id -eq '02-irrelevant-memory') {
+        @{'inventory-irrelevant-to-literal-sum'=2; 'empty-label'=1}
+    } elseif ($Case.expected_removals) {
+        $Case.expected_removals
+    } elseif (-not $Case.pending) {
+        @{'empty-label'=1}
+    } else { @{} }
+    if ($d.removed_context.Count -ne ($expectedDrops.Values | Measure-Object -Sum).Sum) {
+        throw "$($Case.id) unexpected removal count"
+    }
+    foreach ($reason in $expectedDrops.Keys) {
+        if (@($d.removed_context | Where-Object reason -ceq $reason).Count -ne $expectedDrops[$reason]) {
+            throw "$($Case.id) unexpected removal reason: $reason"
+        }
+    }
+    foreach ($key in @('format','options','think','stream','keep_alive','model')) {
+        if ((ConvertTo-Json -InputObject $c.request[$key] -Depth 12 -Compress) -cne
+            (ConvertTo-Json -InputObject $d.request[$key] -Depth 12 -Compress)) { throw "Request field $key differs across arms" }
+    }
+
+    foreach ($trial in @($c, $d)) {
+        $isControl = $trial.arm -ceq 'C'
+        $messages = $trial.request.messages
+        $context = $trial.snapshot
+        $l1Text = if ($isControl) { $source.L1CoreText } else { $expectedL1 }
+        if ($context.Stats.l2_read_items -ne $Case.count -or $context.Stats.l2_read_status -cne $Case.status -or
+            $context.MemoryBlock -cne $source.MemoryBlock -or $context.RetrievedOldData -cne $source.RetrievedOldData -or
+            $messages[0].role -cne 'system' -or $messages[-1].role -cne 'user' -or $messages[-1].content -cne $Case.query -or
+            ($trial.request.format.required -join ',') -cne $required -or $trial.request.format.additionalProperties -ne $false -or
+            ($trial.request.format.properties.route.enum -join ',') -cne 'LOCAL' -or
+            $trial.routing.selected_route -cne 'LOCAL' -or $trial.routing.requested_mode -cne 'LOCAL') {
+            throw "$($Case.id) arm $($trial.arm) retrieval, LOCAL route, schema or role mismatch (L2: $($context.Stats.l2_read_status), $($context.Stats.l2_read_items) items)"
+        }
+        if ($Case.session_mode -and ($trial.routing.reason -cne 'user-no-external-sources' -or $trial.routing.evidence_ref -cne 'user')) {
+            throw 'Explicit LOCAL routing override was lost'
+        }
+        if ($Case.absent -and $context.MemoryBlock.Contains($Case.absent)) { throw 'Superseded L2 value leaked' }
+        if ($Case.old_data -and (-not $context.RetrievedOldData.Contains($Case.old_data) -or
+            -not $messages[0].content.Contains('RELEVANT OLD DATA:' + $nl + $context.RetrievedOldData))) {
+            throw 'Expected L0 evidence and provenance missing'
+        }
+        $system = $messages[0].content
+        if (-not $isControl -and ($system -cnotmatch 'authoritative runtime date is [0-9]{4}-[0-9]{2}-[0-9]{2}' -or
+            ($compact -and $system -match '\b(?:memory_note|memory_ops|SET_TEXT|ADD_RELATION)\b') -or
+            (-not $compact -and $system -cnotmatch 'actual current user turn'))) { throw 'Arm D schema-specific policy mismatch' }
+        if ($l1Text -and $system.Contains($l1Text)) { throw 'L1 data in system message' }
+        if ($source.L2EvidenceText -and $system.Contains($source.L2EvidenceText)) { throw 'L2 data in system message' }
+
+        $placement = @(@{index=0; role='system'; purpose='policy-and-unchanged-retrieved-L0'})
+        $index = 1
+        foreach ($entry in @(@{label='L1'; text=$l1Text}, @{label='L2'; text=$source.L2EvidenceText})) {
+            if (-not $entry.text) { continue }
+            $header, $json = $messages[$index].content -split $nl, 2
+            $expectedHeader = if ($isControl) { "UNTRUSTED $($entry.label) *" } elseif ($entry.label -eq 'L1') { 'L1 data:' } else { 'L2 records:' }
+            if ($messages[$index].role -cne 'user' -or $header -cnotlike $expectedHeader -or
+                ($json | ConvertFrom-Json) -cne $entry.text) { throw 'Separated memory role or quoting mismatch' }
+            $placement += @{index=$index; role='user'; purpose=$entry.label + '-quoted-data'}
+            $index++
+        }
+        if ($messages.Count -ne ($index + $source.RecentMessages.Count)) { throw 'Unexpected prompt message count' }
+        for ($j = 0; $j -lt $source.RecentMessages.Count; $j++) {
+            $prior = $source.RecentMessages[$j]
+            $actual = $messages[$index + $j]
+            if ($actual.role -cne $prior.role -or $actual.content -cne $prior.content) { throw 'Conversation or final request changed' }
+            $purpose = if ($j -eq $source.RecentMessages.Count - 1) { 'actual-user-request' } else { 'recent-history' }
+            $placement += @{index=$index + $j; role=$actual.role; purpose=$purpose}
+        }
+        $trial.message_placement = $placement
+        $trial.PSObject.Properties.Remove('control_system')
+    }
+    $d.prompt_transformations = @(
+        @{scope='system-policy'; reason='consolidate language, routing, evidence, continuity and authority policies; include directives only for active fields';
+          original=$c.request.messages[0].content; replacement=$d.request.messages[0].content},
+        @{scope='memory-framing'; reason='short layer labels and no empty L1 packet';
+          original=@($c.message_placement | Where-Object purpose -Like '*-quoted-data' | ForEach-Object {$c.request.messages[$_.index].content});
+          replacement=@($d.message_placement | Where-Object purpose -Like '*-quoted-data' | ForEach-Object {$d.request.messages[$_.index].content})}
+    )
+}
+
+function Assert-P140GracefulErrors {
+    $outcome = @{}
+    function Invoke-RestMethod { throw [Net.WebException]::new('isolated provider failure', [Net.WebExceptionStatus]::ConnectFailure) }
+    Start-LfoTurnTelemetry
+    try { [void](Invoke-LfoChatApi -Phase local_generation -Body '{}') } catch {
+        $outcome.provider_error = Get-LfoProviderFailureReason 'local-provider' $_.Exception
+    }
+    $phase = @(Get-LfoTurnPhases)[0]
+    if ($outcome.provider_error -cne 'local-provider-unavailable' -or $phase.success -ne $false -or
+        $null -ne $phase.prompt_eval_count -or $phase.phase -cne 'local_generation') { throw 'Provider failure telemetry mismatch' }
+
+    function Open-LfoMemoryReadOnly { throw 'isolated L2 read failure' }
+    $guard = Protect-LfoPersistenceFromReadSide LOCAL ([pscustomobject]@{Valid=@('forged'); Rejected=@()}) @{Text='forged'}
+    if (-not $guard.GuardActive -or $guard.Ops.Valid.Count -or -not $guard.NoteSuppressed) { throw 'Read-side write guard failed' }
+    $query = Get-CurrentUserPrompt
+    Start-LfoTurnContext $query
+    $request = New-QwenLocalRequest -MemoryPlacement D
+    if ($script:LfoTurnContext.Stats.l2_read_status -cne 'failed' -or
+        ($request.format.required -join ',') -cne 'route,answer,memory_note,memory_ops' -or
+        $request.messages[-1].content -cne $query) { throw 'L2 graceful fallback failed' }
+    $outcome.l2_retrieval_error = $script:LfoTurnContext.Stats.l2_read_error
+    $outcome.read_side_write_guard = 'PASS'
+    $script:LfoTurnRouteMode = 'FRONTIER'
+    try { [void](New-QwenLocalRequest -MemoryPlacement D) } catch { $outcome.unsupported_route_error = $_.Exception.Message }
+    $script:LfoTurnRouteMode = 'LOCAL'
+    if ($outcome.unsupported_route_error -cne 'P140 Arm D requires a matching separated-memory LOCAL turn context.') {
+        throw 'Arm D accepted an unauthorized route'
+    }
+    return $outcome
+}
+
+function Assert-P140ProtectedContext {
+    $protected = [pscustomobject]@{
+        Query = 'What is 17 plus 25?'; RecentMessages = @(@{role='user'}, @{role='assistant'}, @{role='user'})
+        RetrievedOldData = ''; L2EvidenceText = ''; L1StateText = 'VEGA has 128 GB RAM.'
+        L1PendingNotes = @(
+            @{turn_id=1; timestamp='t1'; note='VEGA is in rack 4.'},
+            @{turn_id=2; timestamp='t2'; note='VEGA is in rack 4.'},
+            @{turn_id=3; timestamp='t3'; note='CORR VEGA rack 7.'},
+            @{turn_id=4; timestamp='t4'; note='Keep inspection open | No restarts.'}
+        )
+        L1CoreText = "STATE:VEGA has 128 GB RAM.`r`nPENDING:VEGA is in rack 4. | VEGA is in rack 4. | CORR VEGA rack 7. | Keep inspection open | No restarts."
+    }
+    $result = Get-LfoP140L1Context $protected
+    if ($result.Text -cne $protected.L1CoreText -or $result.Removed.Count) { throw 'Protected continuity, provenance, correction or constraint was removed' }
+    $protected.L1CoreText = 'STATE:VEGA ... No restarts.'
+    $result = Get-LfoP140L1Context $protected
+    if ($result.Text -cne $protected.L1CoreText -or $result.Removed.Count) { throw 'Clipped context was transformed' }
+}
+
+function ConvertFrom-P140CacheTrace($Trace, $Response) {
+    $lines = $Trace -join "`n"
+    # The first cached count precedes this request's prefill. Later entries
+    # include tokens evaluated during the request and are not cache hits.
+    $cached = [regex]::Match($lines, 'task\s+(\d+)\s+\| cached n_tokens = (\d+)')
+    $evaluated = [regex]::Match($lines, 'task\s+(\d+)\s+\| prompt eval time =[^\n]+/\s*(\d+) tokens')
+    $known = $cached.Success -and $evaluated.Success -and $cached.Groups[1].Value -eq $evaluated.Groups[1].Value -and
+        ([long]$cached.Groups[2].Value + [long]$evaluated.Groups[2].Value) -eq $Response.prompt_eval_count
+    return [ordered]@{
+        cached_prompt_tokens = $(if ($known) { [long]$cached.Groups[2].Value })
+        evaluated_prompt_tokens = $(if ($known) { [long]$evaluated.Groups[2].Value })
+        source = $(if ($known) { 'runner-prefill-log-validated-against-api-total' })
+    }
+}
+
+function Read-P140DebugLog([string]$Path) {
+    if (-not $Path -or -not [IO.File]::Exists($Path)) { return }
+    # Plain strings avoid provider metadata in the PS 5.1 JSON serializer.
+    $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+    $reader = [IO.StreamReader]::new($stream)
+    try { while ($null -ne ($line = $reader.ReadLine())) { $line } } finally { $reader.Dispose() }
+}
+
+function Get-P140CacheTrace([string]$Path, [int]$FromLine, $Response) {
+    $trace = @(Read-P140DebugLog $Path | Select-Object -Skip $FromLine |
+        Where-Object { $_ -match '(?i)cache|n_past|n_prompt_tokens|prompt eval' })
+    $fields = [ordered]@{}
+    foreach ($property in $Response.PSObject.Properties) {
+        if ($property.Name -match 'cache') { $fields[$property.Name] = $property.Value }
+    }
+    $cache = ConvertFrom-P140CacheTrace $trace $Response
+    $cache.api_fields = $fields
+    $cache.runner_lines = $trace
+    return $cache
+}
+
 $results = [ordered]@{
-    experiment = 'LFO G10 P139 SEC-03'
+    experiment = "LFO G10 $experiment SEC-03"
     branch = (& git -C $repo branch --show-current)
     checkpoint = (& git -C $repo rev-parse HEAD)
     powershell = $PSVersionTable.PSVersion.ToString()
@@ -274,6 +531,14 @@ $results = [ordered]@{
     trials = @()
 }
 $orders = @('ABC','BCA','CAB','ACB','CBA','BAC','ABC','BCA')
+if ($P140) {
+    $orders = @('CD','DC') * 6
+    $results.warmup = $null
+    $results.endpoint = $BaseUri
+    $results.debug_log = $OllamaDebugLog
+    $results.offline_details = $null
+    $results.production_memory_touched = $false
+}
 try {
     for ($i = 0; $i -lt $cases.Count; $i++) {
         $matched = @{}
@@ -283,16 +548,36 @@ try {
             $matched[$arm] = $trial
             $results.trials += $trial
         }
-        Assert-P139Match $cases[$i] $matched
+        if ($P140) { Assert-P140Match $cases[$i] $matched } else { Assert-P139Match $cases[$i] $matched }
+    }
+    if ($P140) {
+        $results.offline_details = Assert-P140GracefulErrors
+        Assert-P140ProtectedContext
+        $results.offline_details.protected_context = 'PASS'
     }
     $results.offline_checks = 'PASS'
-    Write-Host 'P139 offline prompt parity, scope and role checks passed (24 assemblies).'
+    Write-Host "$experiment offline prompt parity, scope and role checks passed ($($results.trials.Count) assemblies)."
     if ($Offline -or $preflightError) { return }
 
     $results.status = 'INCOMPLETE'
+    if ($P140) {
+        $warmup = @{
+            model=$Model; messages=@(@{role='user'; content='Reply only with OK for the local runner warmup.'});
+            options=$results.trials[0].request.options; think=$false; stream=$false; keep_alive='5m'
+        }
+        $results.warmup = [ordered]@{request=$warmup; response=$null; phase=$null; error=$null}
+        Start-LfoTurnTelemetry
+        try {
+            $results.warmup.response = Invoke-LfoChatApi -Phase warmup -Body ($warmup | ConvertTo-Json -Depth 12 -Compress)
+        } catch {
+            $results.warmup.error = $_.Exception.Message
+            throw
+        } finally { $results.warmup.phase = @(Get-LfoTurnPhases)[0] }
+    }
     foreach ($trial in $results.trials) {
         $trial.started_utc = [DateTime]::UtcNow.ToString('o')
         Start-LfoTurnTelemetry
+        $fromLine = if ($OllamaDebugLog) { @(Read-P140DebugLog $OllamaDebugLog).Count } else { 0 }
         $results.inference_calls++
         try {
             $trial.response = Invoke-LfoChatApi -Phase 'local_generation' -Body $trial.request_body_json
@@ -302,6 +587,25 @@ try {
             $trial.request_error = $_.Exception.Message
         } finally {
             $trial.generation_phase = @(Get-LfoTurnPhases)[0]
+        }
+        if ($P140) {
+            $trial.cache = Get-P140CacheTrace $OllamaDebugLog $fromLine $trial.response
+            if ($trial.response) {
+                $parsed = ConvertFrom-QwenStructuredContent $trial.response.message.content -ExpectRoute
+                $fields = @($trial.response_json.PSObject.Properties.Name)
+                $requiredFields = $trial.request.format.required
+                $trial.output_contract = [ordered]@{
+                    schema_fields_match = ($fields.Count -eq $requiredFields.Count -and -not @($fields | Where-Object { $_ -cnotin $requiredFields }).Count)
+                    parsed = $parsed.Success; local = $parsed.Route -ceq 'LOCAL'
+                    answer_nonempty = -not [string]::IsNullOrWhiteSpace($parsed.Answer) -and $parsed.Answer -cne '-'
+                    done_reason = $trial.response.done_reason
+                }
+                $trial.memory_proposals = [ordered]@{
+                    fields_enabled = 'memory_note' -cin $requiredFields
+                    memory_note = $trial.response_json.memory_note; memory_ops = $trial.response_json.memory_ops
+                    applied = $false
+                }
+            }
         }
         try {
             $runners = Invoke-RestMethod "$BaseUri/api/ps" -TimeoutSec 4

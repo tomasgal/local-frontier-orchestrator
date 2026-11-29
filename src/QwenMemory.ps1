@@ -438,8 +438,7 @@ function Get-PendingNoteRecords {
     return @($result)
 }
 
-function Get-PendingNotesText {
-    $pending = @(Get-PendingNoteRecords)
+function Get-PendingNotesText($Pending = @(Get-PendingNoteRecords)) {
     if ($pending.Count -eq 0) { return '' }
 
     $parts = @()
@@ -690,12 +689,12 @@ function Get-RelevantDataContext([string]$Query) {
 
 function Get-MemoryCoreContextData {
     if (-not $script:MemoryEnabled) {
-        return [pscustomobject]@{ Block = ''; Core = ''; RetrievedOldData = '' }
+        return [pscustomobject]@{ Block = ''; Core = ''; RetrievedOldData = ''; State = ''; Pending = @() }
     }
 
     $state = Get-WorkingMemoryRaw
-    $pending = Get-PendingNotesText
-    $core = 'STATE:' + $state + [Environment]::NewLine + 'PENDING:' + $pending
+    $pending = @(Get-PendingNoteRecords)
+    $core = 'STATE:' + $state + [Environment]::NewLine + 'PENDING:' + (Get-PendingNotesText $pending)
 
     if ($script:MemoryContextMaxChars -gt 0 -and
         $core.Length -gt $script:MemoryContextMaxChars) {
@@ -706,6 +705,8 @@ function Get-MemoryCoreContextData {
         Block = $core
         Core = $core
         RetrievedOldData = ''
+        State = $state
+        Pending = $pending
     }
 }
 
@@ -714,17 +715,11 @@ function Get-MemoryContextData([string]$Query = '') {
     if (-not $script:MemoryEnabled) { return $base }
 
     $retrieved = Get-RelevantDataContext $Query
-    $block = if (-not [string]::IsNullOrWhiteSpace($retrieved)) {
-        [string]$base.Core + [Environment]::NewLine + 'RELEVANT OLD DATA:' + [Environment]::NewLine + $retrieved
-    } else {
-        [string]$base.Core
+    if (-not [string]::IsNullOrWhiteSpace($retrieved)) {
+        $base.Block += [Environment]::NewLine + 'RELEVANT OLD DATA:' + [Environment]::NewLine + $retrieved
     }
-
-    return [pscustomobject]@{
-        Block = $block
-        Core = [string]$base.Core
-        RetrievedOldData = $retrieved
-    }
+    $base.RetrievedOldData = $retrieved
+    return $base
 }
 
 function Get-MemoryContextBlock([string]$Query = '') {
@@ -849,11 +844,8 @@ function Start-LfoTurnContext([string]$Query) {
         $memory = Get-MemoryCoreContextData
         $retrieved = [string]$l3.L0Text
         if (-not [string]::IsNullOrWhiteSpace($retrieved)) {
-            $memory = [pscustomobject]@{
-                Core = [string]$memory.Core
-                RetrievedOldData = $retrieved
-                Block = [string]$memory.Core + [Environment]::NewLine + 'RELEVANT OLD DATA:' + [Environment]::NewLine + $retrieved
-            }
+            $memory.RetrievedOldData = $retrieved
+            $memory.Block += [Environment]::NewLine + 'RELEVANT OLD DATA:' + [Environment]::NewLine + $retrieved
         }
         $l2 = [pscustomobject]@{
             Text = [string]$l3.L2Text
@@ -917,6 +909,8 @@ function Start-LfoTurnContext([string]$Query) {
         MemoryBlock = $assembledBlock
         L1MemoryBlock = [string]$memory.Block
         L1CoreText = [string]$memory.Core
+        L1StateText = [string]$memory.State
+        L1PendingNotes = @($memory.Pending)
         L2EvidenceText = [string]$l2.Text
         RetrievedOldData = [string]$memory.RetrievedOldData
         RecentMessages = $recent
@@ -1025,10 +1019,89 @@ function Test-LfoDev5LowerTrustL2EvidenceEligible([switch]$PlacementTrial) {
     return (-not [string]::IsNullOrWhiteSpace([string]$script:LfoTurnContext.L2EvidenceText))
 }
 
+function Get-LfoP140L1Context($Context) {
+    $core = [string]$Context.L1CoreText
+    $state = [string]$Context.L1StateText
+    $pending = @($Context.L1PendingNotes)
+    $newline = [Environment]::NewLine
+    $original = 'STATE:' + $state + $newline + 'PENDING:' + (Get-PendingNotesText $pending)
+    if ($core -cne $original) {
+        # Keep the bounded representation intact if upstream clipped it or L1 is disabled.
+        return [pscustomobject]@{ Text = $core; Removed = @() }
+    }
+
+    # A closed literal sum needs no inventory values. Even here, only plain RAM/rack
+    # assertions qualify, and any selected conversation or source evidence disables pruning.
+    $closedSum = $Context.Query -cmatch '^What is [0-9]+ plus [0-9]+\?\z' -and
+        $Context.RecentMessages.Count -eq 1 -and -not $Context.RetrievedOldData -and -not $Context.L2EvidenceText
+    $inventory = '\A[A-Z][A-Z0-9-]* (?:has [0-9]+ GB RAM|is in rack [0-9]+)\.\z'
+    $removed = @()
+    $sections = @()
+    if (-not $state) {
+        $removed += @{ layer = 'L1'; section = 'STATE'; text = 'STATE:'; reason = 'empty-label' }
+    } elseif ($closedSum -and $state -cmatch $inventory) {
+        $removed += @{ layer = 'L1'; section = 'STATE'; text = $state; reason = 'inventory-irrelevant-to-literal-sum' }
+    } else {
+        $sections += 'STATE:' + $state
+    }
+
+    $kept = @()
+    $previous = $null
+    foreach ($note in $pending) {
+        $reason = if ($closedSum -and $note.note -cmatch $inventory) {
+            'inventory-irrelevant-to-literal-sum'
+        } elseif ($null -ne $previous -and $note.turn_id -gt 0 -and $note.timestamp -and
+            $note.turn_id -eq $previous.turn_id -and $note.timestamp -ceq $previous.timestamp -and $note.note -ceq $previous.note) {
+            'adjacent-identical-pending-record'
+        }
+        if ($reason) {
+            $removed += @{ layer = 'L1'; section = 'PENDING'; text = $note.note; reason = $reason; turn_id = $note.turn_id; timestamp = $note.timestamp }
+        } else {
+            $kept += $note
+        }
+        $previous = $note
+    }
+    if ($kept.Count) {
+        $sections += 'PENDING:' + (Get-PendingNotesText $kept)
+    } else {
+        $removed += @{ layer = 'L1'; section = 'PENDING'; text = 'PENDING:'; reason = 'empty-label' }
+    }
+    return [pscustomobject]@{ Text = $sections -join $newline; Removed = $removed }
+}
+
 function Get-QwenConversationMessages {
-    param([ValidateSet('Default','A','B','C')][string]$MemoryPlacement = 'Default')
+    param(
+        [ValidateSet('Default','A','B','C','D')][string]$MemoryPlacement = 'Default',
+        $Format,
+        [ref]$ContextAudit
+    )
 
     $query = Get-CurrentUserPrompt
+    if ($MemoryPlacement -eq 'D') {
+        $context = $script:LfoTurnContext
+        if ($script:LfoTurnRouteMode -ne 'LOCAL' -or $env:LFO_RUNTIME_BATCH -eq '1' -or
+            $null -eq $context -or $context.Query -cne $query -or -not $context.RecentMessages.Count -or
+            $context.RecentMessages[-1].role -cne 'user' -or $context.RecentMessages[-1].content -cne $query -or
+            ($context.L2EvidenceText -and -not (Test-LfoDev5LowerTrustL2EvidenceEligible -PlacementTrial))) {
+            throw 'P140 Arm D requires a matching separated-memory LOCAL turn context.'
+        }
+        $l1 = Get-LfoP140L1Context $context
+        if ($null -ne $ContextAudit) { $ContextAudit.Value = @($l1.Removed) }
+        $newline = [Environment]::NewLine
+        $system = Get-LfoP140LocalPolicy $Format
+        if ($context.RetrievedOldData) {
+            $system += $newline + $newline + 'RELEVANT OLD DATA:' + $newline + $context.RetrievedOldData
+        }
+        $messages = @(@{ role = 'system'; content = $system })
+        if ($l1.Text) {
+            $messages += @{ role = 'user'; content = 'L1 data:' + $newline + (ConvertTo-Json -InputObject $l1.Text -Compress) }
+        }
+        if ($context.L2EvidenceText) {
+            $messages += @{ role = 'user'; content = 'L2 records:' + $newline + (ConvertTo-Json -InputObject ([string]$context.L2EvidenceText) -Compress) }
+        }
+        return @($messages + $context.RecentMessages)
+    }
+
     $systemText = Get-OrchestratorSystemPrompt
     $placementTrial = $MemoryPlacement -ne 'Default'
     $separateL2 = switch ($MemoryPlacement) {
