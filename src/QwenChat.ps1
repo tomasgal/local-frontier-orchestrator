@@ -111,6 +111,7 @@ if (-not (Test-Path -LiteralPath $telemetryModule)) { throw "Dev4 telemetry modu
 . $telemetryModule
 . (Join-Path $PSScriptRoot 'LfoG2ComputePolicy.ps1')
 . (Join-Path $PSScriptRoot 'LfoG2Intervention.ps1')
+. (Join-Path $PSScriptRoot 'LfoG2PostArithmetic.ps1')
 
 $memoryModule = Join-Path $PSScriptRoot 'QwenMemory.ps1'
 if (-not (Test-Path -LiteralPath $memoryModule)) {
@@ -1346,6 +1347,158 @@ function Test-UnfinishedSynthesis($Response, [string]$Content) {
     return $false
 }
 
+function Resolve-LfoPreRouting([string]$Prompt, [string]$Mode, [string]$SessionMode) {
+    $policyMatch = if ($Mode -ne 'FRONTIER') { Get-FrontierPolicyReason $Prompt }
+    $decision = switch ($Mode) {
+        'LOCAL' {
+            $reason = if ($SessionMode -eq 'LOCAL') { 'user-route-local' } else { 'user-no-external-sources' }
+            $ref = if ($SessionMode -ne 'LOCAL') { 'user' }
+            New-LfoRoutingDecision $Mode 'PRE' $null 'LOCAL' 'USER' $reason $ref
+        }
+        'FRONTIER' { New-LfoRoutingDecision $Mode 'PRE' $null 'FRONTIER' 'USER' 'user-route-frontier' }
+        default {
+            if ([string]::IsNullOrWhiteSpace($policyMatch)) {
+                New-LfoRoutingDecision $Mode 'PRE' $null 'LOCAL' 'NONE' 'default-local-first'
+            } else {
+                New-LfoRoutingDecision $Mode 'PRE' $null 'FRONTIER' 'POLICY' $policyMatch 'user'
+            }
+        }
+    }
+    [pscustomobject]@{
+        decision = $decision
+        policy_reason = if ($Mode -eq 'AUTO') { $policyMatch } else { 'user-route-' + $Mode.ToLowerInvariant() }
+        local_lookup_blocked = ($Mode -eq 'LOCAL' -and -not [string]::IsNullOrWhiteSpace($policyMatch))
+        lookup_policy_reason = $policyMatch
+    }
+}
+
+function Invoke-LfoFrontierHandoff {
+    param([string]$Prompt, [string]$RecentContext, $InitialResponse, $Execution, $RuntimeErrors, $StageSources)
+
+    $r = $InitialResponse
+    $finalProducer = 'WRAPPER'
+    $batchError = $null
+    $frontierResult = $null
+    $inlineMemoryNote = $null
+    $inlineMemoryOps = [pscustomobject]@{Valid=@(); Rejected=@()}
+    $answerRecoveryUsed = $false
+    $answerRecoveryReason = $null
+    $answerRecoverySuccess = $null
+    if($script:LfoStreamShownPrefix){
+        Write-Host '[Initial LOCAL-model preview ended; FRONTIER synthesis follows.]' -ForegroundColor DarkCyan
+        $script:LfoStreamShownPrefix=''
+    }
+    $memoryBlock = Get-LfoTurnMemoryBlock $Prompt
+    $recentConversation = Get-RecentConversationText -ExcludeLastUser
+
+    $codexPrompt = @"
+PERSISTENT CONVERSATION MEMORY:
+$memoryBlock
+
+RECENT CONVERSATION:
+$recentConversation
+
+CURRENT USER REQUEST:
+$Prompt
+"@
+
+    if (-not [string]::IsNullOrWhiteSpace($recentContext)) {
+        $codexPrompt += @"
+
+FOLLOW-UP ANCHOR (previous user turn):
+$recentContext
+"@
+    }
+
+    Write-Host ("[ask_codex; {0} characters]" -f $codexPrompt.Length) -ForegroundColor DarkCyan
+    $frontierSw = [Diagnostics.Stopwatch]::StartNew()
+    $frontierSuccess = $false
+    try {
+        # A call attempt is not evidence that Codex opened a source.
+        $externalEvidenceStatus='REQUESTED'
+        $frontierResult = Invoke-CodexReadOnly $codexPrompt
+        $frontierSuccess = $true
+        Write-Host ("[ask_codex -> Qwen; {0} characters]" -f $frontierResult.Length) -ForegroundColor DarkCyan
+    } catch {
+        $execution.outcome = 'FAILED'
+        $execution.cause_category = 'TECHNICAL'
+        $execution.reason = Get-LfoProviderFailureReason 'frontier-provider' $_.Exception
+        Add-LfoRuntimeDiagnostic 'handoff' $execution.reason $_ $runtimeErrors
+    } finally {
+        $frontierSw.Stop()
+        Add-LfoTurnPhase -Phase 'frontier_handoff' -Kind 'frontier' `
+            -WallSeconds $frontierSw.Elapsed.TotalSeconds `
+            -Success $frontierSuccess -InputChars $codexPrompt.Length
+    }
+
+    if (-not $frontierSuccess) {
+        $finalContent = 'The FRONTIER request failed. Please try again.'
+        Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'WRAPPER' $finalContent 'failed'
+        $finalPhase = 'frontier_failed'
+    } else {
+        Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'FRONTIER' $frontierResult
+        $synthesisReason = $null
+        try {
+            $r = Invoke-QwenSynthesis $Prompt $frontierResult
+        } catch {
+            if ($env:LFO_RUNTIME_BATCH -eq '1') { $batchError = $_ }
+            $synthesisReason = Get-LfoProviderFailureReason 'synthesis-provider' $_.Exception
+            Add-LfoRuntimeDiagnostic 'synthesis' $synthesisReason $_ $runtimeErrors
+            Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'synthesis' 'WRAPPER' 'Local synthesis request failed.' 'failed'
+        }
+        if ($synthesisReason) {
+            $execution.cause_category = 'TECHNICAL'
+        } else {
+            Show-QwenThinking $r
+            $candidate = Get-CleanQwenContent $r
+            Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'synthesis' 'LOCAL' $candidate
+            $structuredSynthesis = ConvertFrom-QwenStructuredContent $candidate
+            $synthesisAnswer = [string]$structuredSynthesis.Answer
+            $synthesisReason = if ([string]$r.done_reason -eq 'length') { 'synthesis-generation-limit' }
+                elseif (-not $structuredSynthesis.Success) { 'synthesis-malformed-output' }
+                elseif (Test-QwenInvalidFinalAnswer $synthesisAnswer) {
+                    $answerRecoveryUsed = $true
+                    $answerRecoveryReason = if ($synthesisAnswer -eq '-') { 'synthesis-sentinel' } else { 'synthesis-empty' }
+                    $answerRecoverySuccess = $true
+                    $answerRecoveryReason
+                } elseif (Test-UnfinishedSynthesis $r $synthesisAnswer) { 'synthesis-unfinished' }
+            if ($synthesisReason) {
+                $execution.cause_category = 'OUTPUT_CONTRACT'
+                Add-LfoRuntimeDiagnostic 'synthesis' $synthesisReason $structuredSynthesis.ErrorRecord $runtimeErrors
+            }
+        }
+        if ($synthesisReason) {
+            Write-Host '[Local synthesis failed. Showing the FRONTIER response.]' -ForegroundColor Yellow
+            $execution.outcome = 'FALLBACK'
+            $execution.reason = $synthesisReason
+            $finalContent = $frontierResult
+            $finalProducer = 'FRONTIER'
+            $finalPhase = 'synthesis_fallback'
+        } else {
+            $finalContent = $synthesisAnswer
+            $finalProducer = 'LOCAL'
+            $finalPhase = 'synthesis'
+            $inlineMemoryNote = $structuredSynthesis.MemoryNote
+            $inlineMemoryOps = $structuredSynthesis.MemoryOps
+        }
+    }
+
+    [pscustomobject]@{
+        response = $r
+        raw = $frontierResult
+        external_evidence_status = $externalEvidenceStatus
+        answer = $finalContent
+        producer = $finalProducer
+        phase = $finalPhase
+        batch_error = $batchError
+        memory_note = $inlineMemoryNote
+        memory_ops = $inlineMemoryOps
+        recovery_used = $answerRecoveryUsed
+        recovery_reason = $answerRecoveryReason
+        recovery_success = $answerRecoverySuccess
+    }
+}
+
 function Invoke-Qwen([string]$Prompt) {
     $script:LfoStreamShownPrefix=''
     $script:LfoTurnRouteMode=if($env:LFO_RUNTIME_BATCH -eq '1'){'AUTO'}else{Get-LfoRequestedRouteMode $Prompt $script:LfoRouteMode}
@@ -1392,34 +1545,13 @@ function Invoke-Qwen([string]$Prompt) {
     Start-LfoTurnTelemetry
     $script:LfoTurnContext = $null
     Start-LfoTurnContext $Prompt
-    $localLookupBlocked=($script:LfoTurnRouteMode -eq 'LOCAL' -and -not [string]::IsNullOrWhiteSpace((Get-FrontierPolicyReason $Prompt)))
-    if($localLookupBlocked){Write-Host '[LOCAL-only: external verification disabled for this request.]' -ForegroundColor DarkCyan}
-    $policyReason = switch($script:LfoTurnRouteMode){
-        'LOCAL' {'user-route-local'}
-        'FRONTIER' {'user-route-frontier'}
-        default {Get-FrontierPolicyReason $Prompt}
-    }
     $mode = $script:LfoTurnRouteMode
-    $route = $null
-    $preRoute = 'LOCAL'
-    $preCause = 'NONE'
-    $preReason = 'default-local-first'
-    $preEvidence = $null
-    if ($mode -ne 'AUTO') {
-        $preRoute = $mode
-        $preCause = 'USER'
-        $preReason = $policyReason
-        if ($mode -eq 'LOCAL' -and $script:LfoRouteMode -ne 'LOCAL') {
-            $preReason = 'user-no-external-sources'
-            $preEvidence = 'user'
-        }
-    } elseif ($policyReason) {
-        $preRoute = 'FRONTIER'
-        $preCause = 'POLICY'
-        $preReason = $policyReason
-        $preEvidence = 'user'
-    }
-    $decisions = @(New-LfoRoutingDecision $mode 'PRE' $null $preRoute $preCause $preReason $preEvidence)
+    $pre = Resolve-LfoPreRouting $Prompt $mode $script:LfoRouteMode
+    $policyReason = $pre.policy_reason
+    $localLookupBlocked = $pre.local_lookup_blocked
+    if ($localLookupBlocked) { Write-Host '[LOCAL-only: external verification disabled for this request.]' -ForegroundColor DarkCyan }
+    $decisions = @($pre.decision)
+    $route = $pre.decision.selected_route
     $execution = [ordered]@{outcome='SUCCEEDED'; cause_category='NONE'; reason=$null; phase=$null}
     $runtimeErrors = New-Object 'System.Collections.Generic.List[object]'
     $batchError = $null
@@ -1475,8 +1607,7 @@ function Invoke-Qwen([string]$Prompt) {
         $memoryNoteSource='g2-p122-suppressed'
         Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p122_construct' 'WRAPPER' $finalContent 'returned'
         Write-Host '[G2 D1: typed calculation; main model bypassed.]' -ForegroundColor DarkCyan
-    } elseif ($script:LfoTurnRouteMode -ne 'LOCAL' -and -not [string]::IsNullOrWhiteSpace($policyReason)) {
-        $route = 'FRONTIER'
+    } elseif ($route -eq 'FRONTIER') {
         Write-Host ("`n[policy -> FRONTIER; reason={0}]" -f $policyReason) -ForegroundColor DarkCyan
     } else {
         # Qwen routes and answers in one schema-constrained generation. On
@@ -1675,105 +1806,21 @@ function Invoke-Qwen([string]$Prompt) {
         }
     }
 
+    # The benchmark adapter guards this dispatch point for LOCAL-only runs.
     if ($route -eq 'FRONTIER') {
-        if($script:LfoStreamShownPrefix){
-            Write-Host '[Initial LOCAL-model preview ended; FRONTIER synthesis follows.]' -ForegroundColor DarkCyan
-            $script:LfoStreamShownPrefix=''
-        }
-        $memoryBlock = Get-LfoTurnMemoryBlock $Prompt
-        $recentConversation = Get-RecentConversationText -ExcludeLastUser
-
-        $codexPrompt = @"
-PERSISTENT CONVERSATION MEMORY:
-$memoryBlock
-
-RECENT CONVERSATION:
-$recentConversation
-
-CURRENT USER REQUEST:
-$Prompt
-"@
-
-        if (-not [string]::IsNullOrWhiteSpace($recentContext)) {
-            $codexPrompt += @"
-
-FOLLOW-UP ANCHOR (previous user turn):
-$recentContext
-"@
-        }
-
-        Write-Host ("[ask_codex; {0} characters]" -f $codexPrompt.Length) -ForegroundColor DarkCyan
-        $frontierSw = [Diagnostics.Stopwatch]::StartNew()
-        $frontierSuccess = $false
-        try {
-            # A call attempt is not evidence that Codex opened a source.
-            $externalEvidenceStatus='REQUESTED'
-            $frontierResult = Invoke-CodexReadOnly $codexPrompt
-            $frontierSuccess = $true
-            Write-Host ("[ask_codex -> Qwen; {0} characters]" -f $frontierResult.Length) -ForegroundColor DarkCyan
-        } catch {
-            $execution.outcome = 'FAILED'
-            $execution.cause_category = 'TECHNICAL'
-            $execution.reason = Get-LfoProviderFailureReason 'frontier-provider' $_.Exception
-            Add-LfoRuntimeDiagnostic 'handoff' $execution.reason $_ $runtimeErrors
-        } finally {
-            $frontierSw.Stop()
-            Add-LfoTurnPhase -Phase 'frontier_handoff' -Kind 'frontier' `
-                -WallSeconds $frontierSw.Elapsed.TotalSeconds `
-                -Success $frontierSuccess -InputChars $codexPrompt.Length
-        }
-
-        if (-not $frontierSuccess) {
-            $finalContent = 'The FRONTIER request failed. Please try again.'
-            Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'WRAPPER' $finalContent 'failed'
-            $finalPhase = 'frontier_failed'
-        } else {
-            Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'FRONTIER' $frontierResult
-            $synthesisReason = $null
-            try {
-                $r = Invoke-QwenSynthesis $Prompt $frontierResult
-            } catch {
-                if ($env:LFO_RUNTIME_BATCH -eq '1') { $batchError = $_ }
-                $synthesisReason = Get-LfoProviderFailureReason 'synthesis-provider' $_.Exception
-                Add-LfoRuntimeDiagnostic 'synthesis' $synthesisReason $_ $runtimeErrors
-                Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'synthesis' 'WRAPPER' 'Local synthesis request failed.' 'failed'
-            }
-            if ($synthesisReason) {
-                $execution.cause_category = 'TECHNICAL'
-            } else {
-                Show-QwenThinking $r
-                $candidate = Get-CleanQwenContent $r
-                Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'synthesis' 'LOCAL' $candidate
-                $structuredSynthesis = ConvertFrom-QwenStructuredContent $candidate
-                $synthesisAnswer = [string]$structuredSynthesis.Answer
-                $synthesisReason = if ([string]$r.done_reason -eq 'length') { 'synthesis-generation-limit' }
-                    elseif (-not $structuredSynthesis.Success) { 'synthesis-malformed-output' }
-                    elseif (Test-QwenInvalidFinalAnswer $synthesisAnswer) {
-                        $answerRecoveryUsed = $true
-                        $answerRecoveryReason = if ($synthesisAnswer -eq '-') { 'synthesis-sentinel' } else { 'synthesis-empty' }
-                        $answerRecoverySuccess = $true
-                        $answerRecoveryReason
-                    } elseif (Test-UnfinishedSynthesis $r $synthesisAnswer) { 'synthesis-unfinished' }
-                if ($synthesisReason) {
-                    $execution.cause_category = 'OUTPUT_CONTRACT'
-                    Add-LfoRuntimeDiagnostic 'synthesis' $synthesisReason $structuredSynthesis.ErrorRecord $runtimeErrors
-                }
-            }
-            if ($synthesisReason) {
-                Write-Host '[Local synthesis failed. Showing the FRONTIER response.]' -ForegroundColor Yellow
-                $execution.outcome = 'FALLBACK'
-                $execution.reason = $synthesisReason
-                $finalContent = $frontierResult
-                $finalProducer = 'FRONTIER'
-                $finalPhase = 'synthesis_fallback'
-            } else {
-                $finalContent = $synthesisAnswer
-                $finalProducer = 'LOCAL'
-                $finalPhase = 'synthesis'
-                $inlineMemoryNote = $structuredSynthesis.MemoryNote
-                $inlineMemoryOps = $structuredSynthesis.MemoryOps
-            }
-        }
+        $handoff = Invoke-LfoFrontierHandoff $Prompt $recentContext $r $execution $runtimeErrors $stageSources
+        $r = $handoff.response
+        $frontierResult = $handoff.raw
+        $externalEvidenceStatus = $handoff.external_evidence_status
+        $finalContent = $handoff.answer
+        $finalProducer = $handoff.producer
+        $finalPhase = $handoff.phase
+        $batchError = $handoff.batch_error
+        $inlineMemoryNote = $handoff.memory_note
+        $inlineMemoryOps = $handoff.memory_ops
+        $answerRecoveryUsed = $handoff.recovery_used
+        $answerRecoveryReason = $handoff.recovery_reason
+        $answerRecoverySuccess = $handoff.recovery_success
     }
 
     if ($finalPhase -eq 'benchmark_frontier_suppressed') {
@@ -2009,6 +2056,16 @@ $recentContext
         Add-LfoL0StageSource $stageSources 'FINAL' 'FINAL_RESPONSE' $finalPhase $finalProducer $finalContent 'delivered' 'assistant'
         $execution.phase = $finalPhase
         $routing = [ordered]@{schema_version=1; decisions=$decisions; execution=$execution}
+        try {
+            $protectedScope = $explicitMemoryIntent -or [bool]$script:LfoG2P120Pre.input.protected_scope
+            $routing.post_observation = Get-LfoPostRoutingObservation -Routing $routing -Prompt $Prompt -Answer $finalContent `
+                -ExternalEvidence $externalEvidenceStatus -LookupPolicyReason $pre.lookup_policy_reason `
+                -StageSources $stageSources.ToArray() -Controller $script:LfoG2Controller `
+                -G2InputReview $script:LfoG2P120Pre -G2Semantic $script:LfoG2P128Sem `
+                -ProtectedScope:$protectedScope -BatchLocalOnly:([bool]$BatchLocalOnly)
+        } catch {
+            $routing.post_observation = New-LfoPostRoutingObservation 'evaluation-unavailable'
+        }
         Persist-TurnAndMemory `
             -Routing $routing `
             -RuntimeErrors $runtimeErrors.ToArray() `

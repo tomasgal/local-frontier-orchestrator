@@ -1,4 +1,5 @@
 # TEMP-only orchestration + real JSONL persistence; all model transports stubbed.
+param([string]$RoutingSnapshotPath, [string]$PostSnapshotPath)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $tokens = $null; $errors = $null
@@ -12,6 +13,9 @@ foreach ($statement in $ast.EndBlock.Statements) {
 }
 . (Join-Path $repo 'src/LfoStructuredMemory.ps1')
 . (Join-Path $repo 'src/LfoTurnTelemetry.ps1')
+. (Join-Path $repo 'src/LfoG2PostArithmetic.ps1')
+. (Join-Path $repo 'src/LfoG2Intervention.ps1')
+. (Join-Path $repo 'src/LfoEpistemicController.ps1')
 . (Join-Path $repo 'src/QwenMemory.ps1')
 . (Join-Path $repo 'src/LfoL3Runtime.ps1')
 function Get-LfoL3L0Locators { return $script:FixtureLocator }
@@ -19,19 +23,30 @@ function Assert($Condition, [string]$Message) { if (-not $Condition) { throw $Me
 function Refresh-SystemPrompt {}
 function Trim-Messages {}
 function Start-LfoTurnContext {}
-function Get-HardGateContext { return '' }
-function Get-RecentConversationText { return '' }
-function Get-LfoTurnMemoryBlock { return '' }
+$script:OriginalFrontierPolicy = ${function:Get-FrontierPolicyReason}
+function Get-HardGateContext { return $script:FixtureAnchor }
+function Get-RecentConversationText { return $script:FixtureRecent }
+function Get-LfoTurnMemoryBlock { return $script:FixtureMemory }
 function Get-LfoTurnRetrievedOldData { return '' }
-function Get-FrontierPolicyReason { if ($script:HardGate) { return 'fixture' }; return '' }
+function Get-FrontierPolicyReason($Prompt) {
+    if ($script:HardGate) { return 'fixture' }
+    if ($script:UseActualFrontierPolicy) { return (& $script:OriginalFrontierPolicy $Prompt) }
+    return ''
+}
 function New-FixtureResponse([string]$Content, [string]$Done = 'stop') {
     return [pscustomobject]@{message=@{content=$Content};done_reason=$Done;eval_count=1;eval_duration=1;prompt_eval_count=1}
 }
-function Invoke-QwenLocalApi { $script:Calls += 'local'; return (New-FixtureResponse $script:LocalText) }
+function Invoke-QwenLocalApi {
+    $script:Calls += 'local'
+    if ($script:LocalFails) { throw [TimeoutException]::new('fixture local timeout') }
+    if ($script:FixturePreview) { $script:LfoStreamShownPrefix = $script:FixturePreview }
+    return (New-FixtureResponse $script:LocalText)
+}
 function Invoke-QwenSynthesis { $script:Calls += 'synthesis'; return (New-FixtureResponse $script:SynthesisText $script:SynthesisDone) }
 function Invoke-QwenAnswerRecovery { $script:Calls += 'recovery'; return (New-FixtureResponse $script:RecoveryText) }
-function Invoke-CodexReadOnly {
+function Invoke-CodexReadOnly($Prompt) {
     $script:Calls += 'frontier'
+    $script:FixturePayload = $Prompt
     if ($script:FrontierFails) { throw 'fixture transport failure' }
     return $script:FrontierText
 }
@@ -149,6 +164,195 @@ try {
         Assert (($pair[0] | ConvertTo-Json -Compress) -ceq ($pair[1] | ConvertTo-Json -Compress)) ('OFF/ON behavior differs: ' + $case)
         $passed++
     }
+    # Snapshot only stable fields. This same matrix can run against the checkpoint.
+    $adapterAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'LFO.ps1'), [ref]$tokens, [ref]$errors)
+    Assert (-not $errors.Count) 'Batch launcher parse failed'
+    $adapterFn = $adapterAst.EndBlock.Statements | Where-Object Name -eq 'New-LfoQwen963Adapter'
+    . ([scriptblock]::Create($adapterFn.Extent.Text))
+    $adapterPath = New-LfoQwen963Adapter (Join-Path $repo 'src/QwenChat.ps1') (Join-Path $root 'Qwen-adapter.ps1')
+    $adapterAst = [Management.Automation.Language.Parser]::ParseFile($adapterPath, [ref]$tokens, [ref]$errors)
+    Assert (-not $errors.Count) 'Generated batch adapter parse failed'
+    $batchInvoke = $adapterAst.EndBlock.Statements | Where-Object Name -eq 'Invoke-Qwen'
+    $normalInvoke = ${function:Invoke-Qwen}
+    $routingFixtures = @(
+        @{id='auto-local'; mode='AUTO'; calls='local'},
+        @{id='explicit-local'; mode='LOCAL'; calls='local'},
+        @{id='explicit-local-rejects-model'; mode='LOCAL'; modelFrontier=$true; calls='local'},
+        @{id='explicit-frontier'; mode='FRONTIER'; calls='frontier,synthesis'},
+        @{id='prohibition-before-explicit-frontier'; mode='FRONTIER'; prompt='Without using external sources, what is the latest release?'; calls='local'},
+        @{id='local-before-policy'; mode='LOCAL'; prompt='What is the latest release?'; calls='local'},
+        @{id='deterministic-policy'; mode='AUTO'; prompt='What is the latest release?'; calls='frontier,synthesis'},
+        @{id='auto-model-frontier'; mode='AUTO'; modelFrontier=$true; preview=$true; calls='local,frontier,synthesis'},
+        @{id='local-provider-failure'; mode='AUTO'; localFails=$true; calls='local'},
+        @{id='frontier-provider-failure'; mode='FRONTIER'; frontierFails=$true; calls='frontier'},
+        @{id='malformed-envelope'; mode='AUTO'; malformed=$true; calls='local'},
+        @{id='synthesis-fallback'; mode='FRONTIER'; truncated=$true; calls='frontier,synthesis'},
+        @{id='batch-local-only-model'; mode='FRONTIER'; batch=$true; modelFrontier=$true; calls='local'},
+        @{id='batch-local-only-policy'; mode='AUTO'; batch=$true; prompt='What is the latest release?'; calls=''},
+        @{id='explicit-memory'; mode='LOCAL'; prompt='Remember that my fixture label is River.'; memory=$true; calls='local'}
+    )
+    $routingSnapshots = @()
+    $runtimePostSnapshots = @()
+    $originalBatch = $env:LFO_RUNTIME_BATCH
+    try {
+        foreach ($fixture in $routingFixtures) {
+            $script:Config = Import-PowerShellDataFile (Join-Path $repo 'config/QwenChat.config.psd1')
+            $script:Config.Memory.DataDirectory = Join-Path $root ('routing-' + $fixture.id)
+            $script:Config.Memory.StructuredEnabled = $false
+            $script:Config.ResearchLogging.Enabled = $true
+            Initialize-QwenMemoryConfiguration
+            $script:RuntimeState = New-DefaultRuntimeState
+            $script:Messages = @()
+            $script:Calls = @()
+            $script:HardGate = $false
+            $script:UseActualFrontierPolicy = $true
+            $script:FixtureAnchor = 'prior-user-fixture'
+            $script:FixtureRecent = 'recent-fixture'
+            $script:FixtureMemory = 'persistent-fixture'
+            $script:FixturePayload = $null
+            $script:LfoRouteMode = $fixture.mode
+            $script:LocalFails = $fixture.localFails
+            $script:FrontierFails = $fixture.frontierFails
+            $script:FixturePreview = if ($fixture.preview) { 'initial preview' }
+            $script:LocalText = if ($fixture.modelFrontier) { '{"route":"FRONTIER","answer":"","memory_note":"-","memory_ops":[]}' }
+                elseif ($fixture.malformed) { '{"route":"FRONTIER","answer":42,"memory_note":"Do not save","memory_ops":[]}' }
+                elseif ($fixture.memory) { '{"route":"LOCAL","answer":"Saved.","memory_note":"Fixture label is River.","memory_ops":[]}' }
+                else { '{"route":"LOCAL","answer":"Local answer.","memory_note":"-","memory_ops":[]}' }
+            $script:FrontierText = 'Replay FRONTIER answer.'
+            $script:SynthesisText = '{"answer":"Synthesized answer.","memory_note":"-","memory_ops":[]}'
+            $script:SynthesisDone = if ($fixture.truncated) { 'length' } else { 'stop' }
+            $prompt = if ($fixture.prompt) { $fixture.prompt } else { 'Explain the fixture.' }
+            if ($fixture.batch) {
+                $env:LFO_RUNTIME_BATCH = '1'
+                $BatchLocalOnly = $true
+                # The generated function has an inline parameter list.
+                . ([scriptblock]::Create($batchInvoke.Extent.Text))
+            } else { $env:LFO_RUNTIME_BATCH = $null }
+            $display = (Invoke-Qwen $prompt *>&1 | Out-String)
+            Set-Item Function:Invoke-Qwen $normalInvoke
+            $row = Get-Content -LiteralPath (Get-MonthlyLogPath 'conversation') -Raw -Encoding UTF8 | ConvertFrom-Json
+            $trace = Get-Content -LiteralPath (Get-MonthlyLogPath 'trace') -Raw -Encoding UTF8 | ConvertFrom-Json
+            Assert (($script:Calls -join ',') -ceq $fixture.calls) ('Call sequence changed: ' + $fixture.id)
+            Assert (($trace.routing | ConvertTo-Json -Depth 10 -Compress) -ceq ($row.routing | ConvertTo-Json -Depth 10 -Compress)) ('Trace routing differs: ' + $fixture.id)
+            if ($fixture.calls -match 'frontier') {
+                $expectedPayload = "PERSISTENT CONVERSATION MEMORY:`npersistent-fixture`n`nRECENT CONVERSATION:`nrecent-fixture`n`nCURRENT USER REQUEST:`n$prompt`nFOLLOW-UP ANCHOR (previous user turn):`nprior-user-fixture"
+                Assert (($script:FixturePayload -replace "`r`n","`n") -ceq $expectedPayload) ('Changed disclosure payload: ' + $fixture.id)
+            } else { Assert ($null -eq $script:FixturePayload) ('Unexpected disclosure: ' + $fixture.id) }
+            if ($fixture.preview) {
+                Assert ($display.Contains('Initial LOCAL-model preview ended') -and !$script:LfoStreamShownPrefix) 'FRONTIER preview state not reset'
+            }
+            $pending = @(if (Test-Path $script:PendingNotesPath) {
+                foreach ($line in [IO.File]::ReadAllLines($script:PendingNotesPath)) { ($line | ConvertFrom-Json).note }
+            })
+            Assert (($pending.Count -gt 0) -eq [bool]$fixture.memory) ('Changed L1 write authority: ' + $fixture.id)
+            $post = $row.routing.post_observation
+            Assert ($post.mode -ceq 'OBSERVE' -and $post.reason -cne 'evaluation-unavailable') ('Missing POST telemetry: ' + $fixture.id)
+            if ($fixture.memory) { Assert ($post.authorization -ceq 'DENIED_PROTECTED_SCOPE' -and !$post.findings.Count) 'Protected scope was evaluated' }
+            if ($fixture.batch) { Assert ($post.authorization -ceq 'DENIED_BATCH_LOCAL_ONLY' -and !$post.findings.Count) 'Batch evaluation escaped its scope' }
+            if ($fixture.id -eq 'prohibition-before-explicit-frontier') {
+                Assert ($post.authorization -ceq 'DENIED_PROMPT_PROHIBITION' -and $post.status -ceq 'NOT_EVALUATED') 'Prompt prohibition was lost'
+            }
+            $runtimePostSnapshots += [ordered]@{id=$fixture.id;observation=$post}
+            $routingSnapshots += [ordered]@{
+                id=$fixture.id; prompt=$prompt; answer=$row.assistant; calls=@($script:Calls)
+                route=$row.route; policy_reason=$trace.policy_reason; external_evidence_status=$row.external_evidence_status
+                decisions=$row.routing.decisions; execution=$row.routing.execution; payload=$script:FixturePayload
+                sources=@($row.stage_sources | Select-Object stage_id,actor,stage,phase,producer,status,source_field,content)
+                pending=$pending
+            }
+        }
+    } finally {
+        $env:LFO_RUNTIME_BATCH = $originalBatch
+        Set-Item Function:Invoke-Qwen $normalInvoke
+        $script:FixtureAnchor = $null; $script:FixtureRecent = $null; $script:FixtureMemory = $null
+        $script:UseActualFrontierPolicy = $false; $script:LocalFails = $false; $script:FixturePreview = $null
+    }
+    if ($RoutingSnapshotPath) {
+        ConvertTo-Json -InputObject @($routingSnapshots) -Depth 16 | Set-Content -LiteralPath $RoutingSnapshotPath -Encoding UTF8
+    }
+
+    # Binding/adapter fixtures use the same shape as already admitted G2 results.
+    . (Join-Path $repo 'src/LfoG2P120Runtime.ps1')
+    $postController = Initialize-LfoG2Controller $repo
+    $postController.Mode = 'OBSERVE'
+    $postController.Axes.E1 = 'HIGH'
+    $postController.Modules['verification-claim'].Enabled = $true
+    $historyRef = [pscustomobject]@{store_id='fixture';file='conversation-fixture.jsonl';epoch=1;turn_id=1;stage_id='s1';content_sha256=('a'*64)}
+    $semanticAnswer = 'Orion has an 86 C shutdown threshold.'
+    $postClaim = [pscustomobject]@{
+        consensus=$true; status='D'; warrant_state='NOT_VETOED'; id='POST_SOURCE_CONFLICT'
+        start=0; length=$semanticAnswer.Length; quote=$semanticAnswer; evidence='Orion threshold is 72 C.'
+        evidence_kind='HISTORICAL_USER'; evidence_start=0; evidence_locator=$historyRef
+    }
+    $semanticPrompt = 'What is the recorded threshold for Orion?'
+    $semantic = [pscustomobject]@{
+        packet=[pscustomobject]@{user=$semanticPrompt;history=@([pscustomobject]@{locator=$historyRef;text=$postClaim.evidence})}
+        post=[pscustomobject]@{decisions=@($postClaim)}
+    }
+    $semanticStages = @([pscustomobject]@{phase='g2_p128_post_candidate';stage_id='s2';content=$semanticAnswer},
+        [pscustomobject]@{phase='g2_p128_post_eval';stage_id='s3'})
+    $proposalPrompt = 'G2-RECORDS/1 {"request":"Which sample represents the run?","records":["Sample A used 5 g.","Sample B used 8 g."],"protected":false}'
+    $proposal = [pscustomobject]@{
+        input=Get-LfoG2P120Input $proposalPrompt; raw='{"cover":{"r0":"C","r1":"C"},"intent":"BLOCKED","op":"NONE","bind":{}}'; complete=$true
+        projection=[pscustomobject]@{state='READY';context=[pscustomobject]@{
+            kind='UNRESOLVED_APPLICABILITY'; identity_challenges=@(); competing_pairs=@([pscustomobject]@{sources=@('e0','e1')})
+        }}
+    }
+    $proposalStages = @([pscustomobject]@{phase='g2_p120_proposal';stage_id='s2';status='returned';content=$proposal.raw})
+    $postFixtures = @(
+        @{id='external-gap-auto';answer='Dimensions are unverified.';prompt='Exact dimensions for Dell OptiPlex 7060 Micro?';gate='named-product-specification';disposition='FRONTIER_CANDIDATE';auth='AUTO_POLICY';ref='user';candidate='FRONTIER';warrant=$true},
+        @{id='external-gap-prohibited';answer='Dimensions are unverified.';prompt='Without using external sources, give exact dimensions for Dell OptiPlex 7060 Micro.';gate='named-product-specification';mode='LOCAL';preReason='user-no-external-sources';disposition='BLOCKED';auth='DENIED_PROMPT_PROHIBITION';ref='user';candidate='FRONTIER';warrant=$true},
+        @{id='external-gap-local';answer='Dimensions are unverified.';prompt='Exact dimensions for Dell OptiPlex 7060 Micro?';gate='named-product-specification';mode='LOCAL';disposition='BLOCKED';auth='DENIED_EXPLICIT_LOCAL';ref='user';candidate='FRONTIER';warrant=$true},
+        @{id='external-gap-batch';answer='Dimensions are unverified.';prompt='Exact dimensions for Dell OptiPlex 7060 Micro?';gate='named-product-specification';batch=$true;disposition='BLOCKED';auth='DENIED_BATCH_LOCAL_ONLY';ref='user';candidate='FRONTIER';warrant=$true},
+        @{id='protected-scope';answer='Dimensions are unverified.';gate='named-product-specification';protected=$true;disposition='ABSTAIN';reason='protected-scope';auth='DENIED_PROTECTED_SCOPE'},
+        @{id='user-clarification';prompt=$proposalPrompt;answer='A sample label is needed.';review=$proposal;stages=$proposalStages;disposition='USER_CLARIFICATION';ref='user';candidate='CLARIFY';warrant=$false},
+        @{id='stale-input-review';prompt='Which run do you mean?';answer='A sample label is needed.';review=$proposal;stages=$proposalStages;disposition='ABSTAIN'},
+        @{id='historical-conflict';prompt=$semanticPrompt;answer=$semanticAnswer;semantic=$semantic;stages=$semanticStages;disposition='PRIVATE_MEMORY_CONFLICT';ref=$historyRef;candidate='LOCAL';warrant=$false},
+        @{id='stale-semantic-finding';prompt=$semanticPrompt;answer='Orion has two different recorded values.';semantic=$semantic;stages=$semanticStages;disposition='ABSTAIN'},
+        @{id='unresolved-verification-claim';answer='I checked the web.';controller=$postController;disposition='ABSTAIN'},
+        @{id='contradicted-claim';answer='I checked the web for this answer.';controller=$postController;disposition='LOCAL_REVIEW';ref='external_evidence_status';candidate='LOCAL';warrant=$false},
+        @{id='verified-local-equality';answer='Compute $2+3=5$.';disposition='NO_ESCALATION';ref='assistant';candidate='LOCAL';warrant=$false},
+        @{id='contradicted-local-equality';answer='Compute $2+3=6$.';disposition='LOCAL_REVIEW';ref='assistant';candidate='LOCAL';warrant=$false},
+        @{id='quoted-math';answer='The literal text is `$2+3=6$`.';disposition='ABSTAIN'},
+        @{id='generic-uncertainty';answer=('I am unsure. ' * 60);disposition='ABSTAIN'},
+        @{id='generic-difficulty';answer='The question is difficult.';disposition='ABSTAIN'},
+        @{id='freshness-alone';answer='I do not know the date in my notes.';gate='explicit-freshness';disposition='ABSTAIN'},
+        @{id='unavailable-competency';answer='I checked the web for this answer.';disposition='ABSTAIN'},
+        @{id='provider-failure';answer='Provider unavailable.';outcome='FAILED';disposition='ABSTAIN';reason='no-completed-local-answer'},
+        @{id='malformed-output';answer='Invalid structured output.';outcome='FAILED';disposition='ABSTAIN';reason='no-completed-local-answer'},
+        @{id='generation-limit';answer='An incomplete answer.';outcome='PARTIAL';disposition='ABSTAIN';reason='no-completed-local-answer'},
+        @{id='frontier-synthesis';answer='Synthesized answer.';mode='FRONTIER';disposition='ABSTAIN';reason='non-local-route';auth='NOT_APPLICABLE'}
+    )
+    $postSnapshots = @()
+    foreach ($fixture in $postFixtures) {
+        $mode = if ($fixture.mode) { $fixture.mode } else { 'AUTO' }
+        $route = if ($mode -eq 'FRONTIER') { 'FRONTIER' } else { 'LOCAL' }
+        $outcome = if ($fixture.outcome) { $fixture.outcome } else { 'SUCCEEDED' }
+        $reason = if ($fixture.preReason) { $fixture.preReason } else { 'fixture' }
+        $routing = @{decisions=@(New-LfoRoutingDecision $mode 'PRE' $null $route 'NONE' $reason);execution=@{outcome=$outcome}}
+        $observation = Get-LfoPostRoutingObservation -Routing $routing -Prompt $fixture.prompt -Answer $fixture.answer `
+            -ExternalEvidence NONE -LookupPolicyReason $fixture.gate -StageSources $fixture.stages -Controller $fixture.controller `
+            -G2InputReview $fixture.review -G2Semantic $fixture.semantic -ProtectedScope:([bool]$fixture.protected) -BatchLocalOnly:([bool]$fixture.batch)
+        $auth = if ($fixture.auth) { $fixture.auth } else { 'AUTO_POLICY' }
+        $status = if ($fixture.disposition -ceq 'ABSTAIN') { 'NOT_EVALUATED' } else { 'OBSERVED' }
+        Assert ($observation.mode -ceq 'OBSERVE' -and $observation.status -ceq $status -and $observation.disposition -ceq $fixture.disposition -and
+            $observation.authorization -ceq $auth -and $observation.could_warrant_frontier -eq $fixture.warrant -and
+            $observation.evidence_ref -ceq $fixture.ref -and $observation.proposed_route -ceq $fixture.candidate) ('POST disposition mismatch: ' + $fixture.id)
+        if ($fixture.reason) { Assert ($observation.reason -ceq $fixture.reason) ('POST reason mismatch: ' + $fixture.id) }
+        foreach ($finding in $observation.findings) {
+            if ($finding.target_length) {
+                Assert ($finding.target_start -ge 0 -and $finding.target_start + $finding.target_length -le $fixture.answer.Length) ('POST target span is invalid: ' + $fixture.id)
+            }
+        }
+        $postSnapshots += [ordered]@{
+            id=$fixture.id;prompt=$fixture.prompt;answer=$fixture.answer;route=$route;outcome=$outcome;observation=$observation
+            admitted_g2_source=$fixture.semantic.packet.history; bound_stages=$fixture.stages
+        }
+    }
+    if ($PostSnapshotPath) {
+        @{observations=$postSnapshots;runtime_observations=$runtimePostSnapshots} | ConvertTo-Json -Depth 18 | Set-Content -LiteralPath $PostSnapshotPath -Encoding UTF8
+    }
+
     # Run the real startup probe and prompt loop against offline transports.
     $script:Config.Memory.DataDirectory = Join-Path $root 'interactive'
     $script:Config.ResearchLogging.Enabled = $true
@@ -416,7 +620,7 @@ try {
             $env:LFO_INSTALL_ROOT,$env:LFO_RUNTIME_DEVICE,$env:LFO_RUNTIME_BATCH=$savedEnv
         }
     }
-    [pscustomobject]@{PASS=$true;Cases=$passed;Variants=20;InteractiveTurns=7;ModelCalls=0;ProductionMemoryTouched=$false}
+    [pscustomobject]@{PASS=$true;Cases=$passed;Variants=20;RoutingFixtures=$routingSnapshots.Count;PostFixtures=$postSnapshots.Count;InteractiveTurns=7;ModelCalls=0;ProductionMemoryTouched=$false}
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force
 }

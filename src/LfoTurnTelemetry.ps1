@@ -27,6 +27,151 @@ function New-LfoRoutingDecision {
     }
 }
 
+function New-LfoPostRoutingObservation([string]$Reason) {
+    return [ordered]@{
+        mode = 'OBSERVE'
+        status = 'NOT_EVALUATED'
+        disposition = 'ABSTAIN'
+        reason = $Reason
+        material_issue = $null
+        could_warrant_frontier = $null
+        authorization = 'NOT_APPLICABLE'
+        proposed_route = $null
+        evidence_ref = $null
+        findings = @()
+    }
+}
+
+function Get-LfoPostRoutingObservation {
+    param($Routing, [string]$Prompt, [string]$Answer, [string]$ExternalEvidence,
+        [string]$LookupPolicyReason, [object[]]$StageSources, $Controller, $G2InputReview, $G2Semantic,
+        [switch]$ProtectedScope, [switch]$BatchLocalOnly)
+
+    $out = New-LfoPostRoutingObservation 'no-bound-evaluation'
+    $pre = $Routing.decisions[0]
+    $out.authorization = if ($ProtectedScope) { 'DENIED_PROTECTED_SCOPE' }
+        elseif ($BatchLocalOnly) { 'DENIED_BATCH_LOCAL_ONLY' }
+        elseif ($pre.reason -ceq 'user-no-external-sources') { 'DENIED_PROMPT_PROHIBITION' }
+        elseif ($pre.requested_mode -ceq 'LOCAL') { 'DENIED_EXPLICIT_LOCAL' }
+        elseif ($pre.requested_mode -ceq 'AUTO') { 'AUTO_POLICY' }
+        else { 'NOT_APPLICABLE' }
+
+    if ($ProtectedScope) { $out.reason = 'protected-scope'; return $out }
+    if ($Routing.decisions[-1].selected_route -cne 'LOCAL') { $out.reason = 'non-local-route'; return $out }
+    if ($Routing.execution.outcome -cnotin @('SUCCEEDED','RECOVERED') -or [string]::IsNullOrWhiteSpace($Answer)) {
+        $out.reason = 'no-completed-local-answer'
+        return $out
+    }
+
+    $findings = New-Object 'System.Collections.Generic.List[object]'
+
+    # A policy-bound request and the runtime record establish the gap. Broad
+    # freshness or URL matches alone do not establish a public evidence target.
+    if ($ExternalEvidence -ceq 'NONE' -and $LookupPolicyReason -cin @('named-product-specification','explicit-frontier-or-web')) {
+        $findings.Add([ordered]@{
+            kind='EXTERNAL_EVIDENCE_GAP'; reason=$LookupPolicyReason; evidence_ref='user'; target_ref='assistant'
+            runtime_ref='external_evidence_status'; runtime_status=$ExternalEvidence
+        })
+    }
+
+    # Reuse the existing scoped claim check. Its contradiction establishes an
+    # unsupported verification claim, which alone cannot identify a lookup target.
+    if ($Controller -and $Controller.Mode -cin @('OBSERVE','ADVISE','INTERVENE')) {
+        $claim = Get-LfoG2E1Check $Controller $Answer $ExternalEvidence
+        if ($claim.assessment -ceq 'CONTRADICTED') {
+            $findings.Add([ordered]@{
+                kind='LOCAL_REVIEW'; reason=$claim.rule; evidence_ref='external_evidence_status'; runtime_status=$ExternalEvidence
+                target_ref='assistant'; target_start=$claim.start; target_length=$claim.length
+            })
+        }
+    }
+
+    $g2Candidate = $StageSources | Where-Object phase -CEQ 'g2_p128_post_candidate' | Select-Object -Last 1
+    $g2Evaluation = $StageSources | Where-Object phase -CEQ 'g2_p128_post_eval' | Select-Object -Last 1
+    if ($g2Candidate -and $g2Candidate.content -ceq $Answer -and $g2Evaluation -and $G2Semantic.packet.user -ceq $Prompt) {
+        foreach ($finding in $G2Semantic.post.decisions) {
+            if (!$finding.consensus -or $finding.status -cne 'D' -or $finding.warrant_state -cne 'NOT_VETOED' -or
+                $finding.start -lt 0 -or $finding.length -lt 1 -or $finding.start + $finding.length -gt $Answer.Length -or
+                $Answer.Substring($finding.start,$finding.length) -cne $finding.quote -or !$finding.evidence -or
+                $finding.evidence_start -lt 0) { continue }
+
+            $kind = 'LOCAL_REVIEW'
+            if ($finding.evidence_kind -ceq 'HISTORICAL_USER' -and $finding.evidence_locator) {
+                $history = $G2Semantic.packet.history | Where-Object {
+                    [object]::ReferenceEquals($_.locator,$finding.evidence_locator)
+                } | Select-Object -First 1
+                if (!$history -or $finding.evidence_start + $finding.evidence.Length -gt $history.text.Length -or
+                    $history.text.Substring($finding.evidence_start,$finding.evidence.Length) -cne $finding.evidence) { continue }
+                $source = $finding.evidence_locator
+                if ($finding.id -cin @('POST_SOURCE_CONFLICT','POST_REVISION')) { $kind = 'PRIVATE_MEMORY_CONFLICT' }
+            } elseif ($finding.evidence_kind -ceq 'CURRENT_USER' -and $finding.evidence_start + $finding.evidence.Length -le $Prompt.Length -and
+                $Prompt.Substring($finding.evidence_start,$finding.evidence.Length) -ceq $finding.evidence) {
+                $source = 'user'
+            } else { continue }
+            $findings.Add([ordered]@{
+                kind=$kind; reason=$finding.id; evidence_ref=$source; evaluation_ref=$g2Evaluation.stage_id
+                evidence_start=$finding.evidence_start; evidence_length=$finding.evidence.Length
+                target_ref='assistant'; target_start=$finding.start; target_length=$finding.length; trust='PROVISIONAL'
+            })
+        }
+    }
+
+    $projection = $G2InputReview.projection
+    $proposal = $StageSources | Where-Object phase -CEQ 'g2_p120_proposal' | Select-Object -Last 1
+    if ($proposal -and $proposal.status -ceq 'returned' -and $G2InputReview.complete -eq $true -and
+        $proposal.content -ceq $G2InputReview.raw -and $projection.state -ceq 'READY' -and
+        $projection.context.kind -ceq 'UNRESOLVED_APPLICABILITY' -and
+        $G2InputReview.input.user_sha256 -ceq (Get-LfoG2ConstructionHash $Prompt)) {
+        # Only bound sources with specific competing or identity evidence qualify.
+        $candidateRefs = @(foreach ($challenge in $projection.context.identity_challenges) { $challenge.source }
+            foreach ($pair in $projection.context.competing_pairs) { $pair.sources })
+        $records = @(for ($i = 0; $i -lt $G2InputReview.input.evidence.Count; $i++) {
+            if (('e' + $i) -cin $candidateRefs) { 'e' + $i }
+        })
+        if ($records.Count) {
+            $findings.Add([ordered]@{
+                kind='USER_CLARIFICATION'; reason='unresolved-record-applicability'; evidence_ref='user'
+                target_ref='assistant'; evaluation_ref=$proposal.stage_id; record_refs=@($records | Select-Object -Unique)
+                trust='PROVISIONAL'
+            })
+        }
+    }
+
+    $arithmetic = Get-LfoG2ArithmeticObservations $Answer
+    foreach ($check in @($arithmetic.observations | Where-Object state -CIn @('CONTRADICTED','EQUAL','ROUNDING_COMPATIBLE') | Select-Object -First 16)) {
+        $findings.Add([ordered]@{
+            kind=$(if ($check.state -ceq 'CONTRADICTED') { 'LOCAL_REVIEW' } else { 'CHECKED_SUBSET' })
+            reason='displayed-arithmetic-equality'; state=$check.state; evidence_ref='assistant'; target_ref='assistant'
+            target_start=$check.start; target_length=$check.length; pair_index=$check.pair_index
+        })
+    }
+
+    $out.findings = $findings.ToArray()
+    # Local ambiguity and private source conflicts take precedence over a lookup warrant.
+    foreach ($kind in @('PRIVATE_MEMORY_CONFLICT','USER_CLARIFICATION','EXTERNAL_EVIDENCE_GAP','LOCAL_REVIEW','CHECKED_SUBSET')) {
+        $selected = $out.findings | Where-Object { $_.kind -ceq $kind } | Select-Object -First 1
+        if ($null -ne $selected) { break }
+    }
+    if ($null -eq $selected) { return $out }
+
+    $out.status = 'OBSERVED'
+    $out.reason = $selected.reason
+    $out.evidence_ref = $selected.evidence_ref
+    $out.material_issue = $selected.kind -cne 'CHECKED_SUBSET'
+    $out.could_warrant_frontier = $selected.kind -ceq 'EXTERNAL_EVIDENCE_GAP'
+    switch ($selected.kind) {
+        'PRIVATE_MEMORY_CONFLICT' { $out.disposition = 'PRIVATE_MEMORY_CONFLICT'; $out.proposed_route = 'LOCAL' }
+        'USER_CLARIFICATION' { $out.disposition = 'USER_CLARIFICATION'; $out.proposed_route = 'CLARIFY' }
+        'EXTERNAL_EVIDENCE_GAP' {
+            $out.disposition = if ($out.authorization -ceq 'AUTO_POLICY') { 'FRONTIER_CANDIDATE' } else { 'BLOCKED' }
+            $out.proposed_route = 'FRONTIER'
+        }
+        'LOCAL_REVIEW' { $out.disposition = 'LOCAL_REVIEW'; $out.proposed_route = 'LOCAL' }
+        'CHECKED_SUBSET' { $out.disposition = 'NO_ESCALATION'; $out.proposed_route = 'LOCAL' }
+    }
+    return $out
+}
+
 function Add-LfoTurnPhase {
     param(
         [Parameter(Mandatory=$true)][string]$Phase,
