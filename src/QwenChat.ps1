@@ -192,14 +192,28 @@ function Refresh-SystemPrompt {
 
 Reset-Messages
 
+function Get-LfoProviderFailureReason([string]$ProviderPhase, [Exception]$Exception) {
+    for ($cause = $Exception; $null -ne $cause; $cause = $cause.InnerException) {
+        if ($cause -is [TimeoutException] -or
+            ($cause -is [Net.WebException] -and $cause.Status -eq [Net.WebExceptionStatus]::Timeout) -or
+            ($cause -is [Net.Sockets.SocketException] -and $cause.SocketErrorCode -eq [Net.Sockets.SocketError]::TimedOut)) {
+            return "$ProviderPhase-timeout"
+        }
+        if ($cause -is [Net.WebException] -and $cause.Status -in @('ConnectFailure','NameResolutionFailure')) {
+            return "$ProviderPhase-unavailable"
+        }
+    }
+    return "$ProviderPhase-request-failed"
+}
+
 function Test-Ollama {
     try {
         $v = Invoke-RestMethod -Uri "$BaseUri/api/version" -Method Get -TimeoutSec 3
         Write-Host ("Ollama {0}; model {1}" -f $v.version, $Model)
     } catch {
-        Write-Host "Ollama is not responding at $BaseUri." -ForegroundColor Red
-        Write-Host "Start Ollama in another console first (for example: .\launch\Start-Ollama.ps1)."
-        exit 1
+        if ($env:LFO_RUNTIME_BATCH -eq '1') { throw }
+        Add-LfoRuntimeDiagnostic 'startup' (Get-LfoProviderFailureReason 'ollama-startup' $_.Exception) $_
+        Write-Host 'Ollama is unavailable. Local requests can be retried when it responds.' -ForegroundColor Yellow
     }
 }
 
@@ -396,7 +410,7 @@ function Invoke-CodexReadOnly([string]$Prompt) {
 
         if (-not (Wait-LfoCodexExit $p $CodexTimeoutSec ($script:LfoStreamEnabled -and $env:LFO_RUNTIME_BATCH -ne '1'))) {
             try { & taskkill.exe /PID $p.Id /T /F 2>$null | Out-Null } catch { }
-            throw "codex exec exceeded the ${CodexTimeoutSec}s timeout."
+            throw [TimeoutException]::new("codex exec exceeded the ${CodexTimeoutSec}s timeout.")
         }
 
         # Required to complete asynchronous stdout/stderr reads after WaitForExit(timeout).
@@ -709,7 +723,7 @@ function Get-QwenAnswerRecoveryOutputFormat {
 }
 
 function Get-QwenRecoveredAnswer([string]$Content) {
-    if ([string]::IsNullOrWhiteSpace($Content)) { return '' }
+    if ($Content -notmatch '^\s*\{') { return '' }
     try {
         $obj = $Content | ConvertFrom-Json -ErrorAction Stop
         $names = @($obj.PSObject.Properties.Name)
@@ -732,6 +746,7 @@ function ConvertFrom-QwenStructuredContent(
     if ([string]::IsNullOrWhiteSpace($Content)) {
         return [pscustomobject]@{
             Success = $false
+            ErrorRecord = $null
             Route = 'UNKNOWN'
             Answer = ''
             MemoryNote = [pscustomobject]@{
@@ -748,13 +763,27 @@ function ConvertFrom-QwenStructuredContent(
 
     try {
         $obj = $Content | ConvertFrom-Json -ErrorAction Stop
+        $names = @($obj.PSObject.Properties.Name)
+        $allowed = @('answer', 'memory_note', 'memory_ops')
+        if ($ExpectRoute) { $allowed += 'route' }
+        if ($Content -notmatch '^\s*\{' -or $obj.answer -isnot [string] -or
+            @($names | Where-Object { $_ -cnotin $allowed }).Count) {
+            throw 'Expected an answer object with the declared fields and a string answer.'
+        }
+        # The existing compact LOCAL format omits both memory fields.
+        $hasNote = 'memory_note' -cin $names
+        $hasOps = 'memory_ops' -cin $names
+        if (($hasNote -or $hasOps -or -not $ExpectRoute) -and
+            ($obj.memory_note -isnot [string] -or $obj.memory_ops -isnot [System.Collections.IList])) {
+            throw 'Expected a string memory_note and an array of memory_ops.'
+        }
         $answer = [string]$obj.answer
         $rawNote = [string]$obj.memory_note
         $note = Clean-MicroText $rawNote $script:MemoryNoteMaxChars
         $ops = ConvertFrom-LfoStructuredMemoryOps $obj.memory_ops 6
 
         $route = if ($ExpectRoute) { ([string]$obj.route).ToUpperInvariant() } else { 'LOCAL' }
-        if ($ExpectRoute -and $route -notin @('LOCAL', 'FRONTIER')) {
+        if ($ExpectRoute -and ('route' -cnotin $names -or $obj.route -isnot [string] -or $route -notin @('LOCAL', 'FRONTIER'))) {
             throw "Invalid structured route '$route'."
         }
 
@@ -770,6 +799,7 @@ function ConvertFrom-QwenStructuredContent(
 
         return [pscustomobject]@{
             Success = $true
+            ErrorRecord = $null
             Route = $route
             Answer = $answer.Trim()
             MemoryNote = [pscustomobject]@{
@@ -786,6 +816,7 @@ function ConvertFrom-QwenStructuredContent(
     } catch {
         return [pscustomobject]@{
             Success = $false
+            ErrorRecord = $_
             Route = 'UNKNOWN'
             Answer = ''
             MemoryNote = [pscustomobject]@{
@@ -917,7 +948,10 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
         }
         if($chunk.done -eq $true){$final=$chunk;break}
     }
-    }finally{Close-LfoStreamProgress $progressState}
+    }finally{
+        Close-LfoStreamProgress $progressState
+        if($thinkingOpen){Write-Host ''}
+    }
     if($null -eq $final){throw 'Ollama stream ended without a final done chunk; preview was not committed.'}
     $final | Add-Member -NotePropertyName message -NotePropertyValue ([pscustomobject]@{role='assistant';content=$content.ToString();thinking=$thinking.ToString()}) -Force
     $final | Add-Member -NotePropertyName lfo_streamed -NotePropertyValue $true -Force
@@ -943,9 +977,6 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
         $http=$request.GetResponse()
         $reader=New-Object IO.StreamReader($http.GetResponseStream(),[Text.Encoding]::UTF8)
         return Read-LfoChatNdjson $reader $Clock $Phase $true $script:LfoTurnRouteMode $true ([bool]$script:ThinkEnabled)
-    }catch{
-        if($script:LfoStreamShownPrefix -or $script:ThinkEnabled){Write-Host '';Write-Host '[Stream interrupted; provisional output was not committed.]' -ForegroundColor Yellow}
-        throw
     }finally{
         if($null -ne $reader){$reader.Dispose()}
         if($null -ne $http){$http.Dispose()}
@@ -1316,7 +1347,30 @@ function Invoke-Qwen([string]$Prompt) {
         'FRONTIER' {'user-route-frontier'}
         default {Get-FrontierPolicyReason $Prompt}
     }
+    $mode = $script:LfoTurnRouteMode
     $route = $null
+    $preRoute = 'LOCAL'
+    $preCause = 'NONE'
+    $preReason = 'default-local-first'
+    $preEvidence = $null
+    if ($mode -ne 'AUTO') {
+        $preRoute = $mode
+        $preCause = 'USER'
+        $preReason = $policyReason
+        if ($mode -eq 'LOCAL' -and $script:LfoRouteMode -ne 'LOCAL') {
+            $preReason = 'user-no-external-sources'
+            $preEvidence = 'user'
+        }
+    } elseif ($policyReason) {
+        $preRoute = 'FRONTIER'
+        $preCause = 'POLICY'
+        $preReason = $policyReason
+        $preEvidence = 'user'
+    }
+    $decisions = @(New-LfoRoutingDecision $mode 'PRE' $null $preRoute $preCause $preReason $preEvidence)
+    $execution = [ordered]@{outcome='SUCCEEDED'; cause_category='NONE'; reason=$null; phase=$null}
+    $runtimeErrors = New-Object 'System.Collections.Generic.List[object]'
+    $batchError = $null
     $r = $null
     $frontierResult = $null
     $externalEvidenceStatus='NONE'
@@ -1414,18 +1468,31 @@ function Invoke-Qwen([string]$Prompt) {
             $route='LOCAL';$finalContent=$hybrid.output;$finalProducer='WRAPPER';$finalPhase='g2_p122b_d2b'
             Write-Host '[G2 D2b: conditional CPU block and normalized interpretation.]' -ForegroundColor DarkCyan
         }else{
-        $r = Invoke-QwenLocalApi
+        $localError = $null
+        try { $r = Invoke-QwenLocalApi } catch { $localError = $_ }
         if($script:LfoG2P128Sem -and $script:LfoG2P128Sem.pre){
             Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p128_pre_eval' 'WRAPPER' ($script:LfoG2P128Sem.pre|ConvertTo-Json -Depth 40 -Compress)
         }
         if($script:LfoG2P121Enabled -and $script:LfoG2P120Pre -and $script:LfoG2P120Pre.active_prompt){
             Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'g2_p121_handoff' 'WRAPPER' $script:LfoG2P120Pre.sent_handoff 'returned'
         }
+        if ($null -ne $localError) {
+            if ($env:LFO_RUNTIME_BATCH -eq '1') { $batchError = $localError }
+            $route = 'LOCAL'
+            $finalContent = 'The local Ollama request failed. Please try again.'
+            $finalPhase = 'local_generation_failed'
+            $execution.outcome = 'FAILED'
+            $execution.cause_category = 'TECHNICAL'
+            $execution.reason = Get-LfoProviderFailureReason 'local-provider' $localError.Exception
+            Add-LfoRuntimeDiagnostic $finalPhase $execution.reason $localError $runtimeErrors
+            Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'initial' 'WRAPPER' $finalContent 'failed'
+        } else {
         $localPostSw = [Diagnostics.Stopwatch]::StartNew()
         Show-QwenThinking $r
         $candidate = Get-CleanQwenContent $r
         $localRaw = $candidate
         Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'initial' 'LOCAL' $candidate
+        $initialRef = if ($script:L0StageSourcesEnabled) { $stageSources[$stageSources.Count - 1].stage_id }
         $structured = ConvertFrom-QwenStructuredContent $candidate -ExpectRoute
 
         if ($script:LfoTurnRouteMode -eq 'LOCAL' -and $structured.Success -and $structured.Route -ne 'LOCAL') {
@@ -1433,6 +1500,11 @@ function Invoke-Qwen([string]$Prompt) {
             $finalContent='[Local-only route enforced; the model returned an invalid route. Please retry.]'
             $finalProducer='WRAPPER'
             $finalPhase='local_route_rejected'
+            $decisions += New-LfoRoutingDecision $mode 'POST' 'FRONTIER' 'LOCAL' 'OUTPUT_CONTRACT' 'local-only-route-rejected' $initialRef
+            $execution.outcome = 'FAILED'
+            $execution.cause_category = 'OUTPUT_CONTRACT'
+            $execution.reason = 'local-only-route-rejected'
+            Add-LfoRuntimeDiagnostic $finalPhase $execution.reason $null $runtimeErrors
         } elseif ([string]$r.done_reason -eq 'length') {
             # No frontier routing or model-generated memory from a capped envelope.
             $route = 'LOCAL'
@@ -1443,18 +1515,26 @@ function Invoke-Qwen([string]$Prompt) {
             $inlineMemoryNote = $null
             $inlineMemoryOps = [pscustomobject]@{Valid=@();Rejected=@()}
             $answerRecoveryReason = 'generation-limit'
-            Write-Host "[Qwen reached the generation limit; answer may be incomplete.]" -ForegroundColor Yellow
+            $originalRoute = if ($structured.Success) { $structured.Route } else { 'LOCAL' }
+            $decisions += New-LfoRoutingDecision $mode 'POST' $originalRoute 'LOCAL' 'OUTPUT_CONTRACT' 'generation-limit' $initialRef
+            $execution.outcome = 'PARTIAL'
+            $execution.cause_category = 'OUTPUT_CONTRACT'
+            $execution.reason = 'generation-limit'
+            Add-LfoRuntimeDiagnostic $finalPhase $execution.reason $null $runtimeErrors
             if(Test-QwenInvalidFinalAnswer $finalContent){
                 $finalContent='[Generation limit reached before a usable answer was produced.]'
                 $finalProducer='WRAPPER'
+                $execution.outcome = 'FAILED'
             }else{
                 $finalContent += [Environment]::NewLine+[Environment]::NewLine+'[Incomplete response: generation limit reached.]'
             }
         } elseif ($structured.Success) {
             $route = [string]$structured.Route
             if ($route -eq 'FRONTIER') {
+                $decisions += New-LfoRoutingDecision $mode 'POST' 'LOCAL' 'FRONTIER' 'EPISTEMIC' 'model-requested-frontier' $initialRef
                 Write-Host "`n[Qwen route -> FRONTIER]" -ForegroundColor DarkCyan
             } else {
+                if ($mode -eq 'AUTO') { $decisions += New-LfoRoutingDecision $mode 'POST' 'LOCAL' 'LOCAL' 'NONE' 'model-selected-local' $initialRef }
                 Write-Host "`n[Qwen route -> LOCAL]" -ForegroundColor DarkGray
                 $finalContent = [string]$structured.Answer
                 $finalProducer = 'LOCAL'
@@ -1467,6 +1547,10 @@ function Invoke-Qwen([string]$Prompt) {
                         @($inlineMemoryOps.Rejected).Count -eq 0
 
                     $answerRecoveryUsed = $true
+                    $execution.outcome = 'RECOVERED'
+                    $execution.cause_category = 'OUTPUT_CONTRACT'
+                    $execution.reason = if ($finalContent -eq '-') { 'local-sentinel' } else { 'local-empty' }
+                    Add-LfoRuntimeDiagnostic 'initial' $execution.reason $null $runtimeErrors
                     if ($cleanDeclarativeL2) {
                         $answerRecoveryReason = 'local-declarative-ack'
                         $answerRecoverySuccess = $true
@@ -1475,11 +1559,10 @@ function Invoke-Qwen([string]$Prompt) {
                         $finalPhase = 'declarative_ack'
                         Write-Host "[Qwen answer invalid; using deterministic declarative acknowledgement.]" -ForegroundColor DarkGray
                     } else {
-                        $answerRecoveryReason = if ($finalContent -eq '-') {
-                            'local-sentinel'
-                        } else {
-                            'local-empty'
-                        }
+                        $answerRecoveryReason = $execution.reason
+                        # An answer-only retry supersedes this envelope, including its memory fields.
+                        $inlineMemoryNote = $null
+                        $inlineMemoryOps = [pscustomobject]@{Valid=@();Rejected=@()}
                         $answerRecoverySuccess = $false
                         Write-Host "[Qwen answer invalid; trying one LOCAL answer-only recovery.]" -ForegroundColor Yellow
                         try {
@@ -1500,9 +1583,17 @@ function Invoke-Qwen([string]$Prompt) {
                                 $answerRecoverySuccess = $true
                             }
                         } catch {
-                            Write-Host "[Qwen answer recovery failed.]" -ForegroundColor Yellow
+                            $execution.cause_category = 'TECHNICAL'
+                            $execution.reason = Get-LfoProviderFailureReason 'answer-recovery-provider' $_.Exception
+                            Add-LfoRuntimeDiagnostic 'answer_recovery' $execution.reason $_ $runtimeErrors
+                            Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'answer_recovery' 'WRAPPER' 'Local answer recovery request failed.' 'failed'
                         }
                         if (-not $answerRecoverySuccess) {
+                            $execution.outcome = 'FAILED'
+                            if ($execution.cause_category -eq 'OUTPUT_CONTRACT') {
+                                $execution.reason = 'answer-recovery-invalid-output'
+                                Add-LfoRuntimeDiagnostic 'answer_recovery' $execution.reason $null $runtimeErrors
+                            }
                             $finalContent = 'The local model could not produce a usable answer. Please try again.'
                             $finalProducer = 'WRAPPER'
                             $finalPhase = 'recovery_failed'
@@ -1512,16 +1603,20 @@ function Invoke-Qwen([string]$Prompt) {
             }
         } else {
             # Structured output failure must never trigger a frontier call.
-            Write-Host "`n[Qwen structured output malformed; fail-closed -> LOCAL]" -ForegroundColor Yellow
             $route = 'LOCAL'
-            $finalContent = '[The model returned invalid structured output. Please retry.]'
+            $finalContent = 'The local model returned invalid structured output. Please try again.'
             $finalProducer = 'WRAPPER'
             $finalPhase = 'malformed_output'
-            $inlineMemoryNote = $null
+            $execution.outcome = 'FAILED'
+            $execution.cause_category = 'OUTPUT_CONTRACT'
+            $execution.reason = 'malformed-structured-output'
+            $decisions += New-LfoRoutingDecision $mode 'POST' 'LOCAL' 'LOCAL' 'OUTPUT_CONTRACT' $execution.reason $initialRef
+            Add-LfoRuntimeDiagnostic $finalPhase $execution.reason $structured.ErrorRecord $runtimeErrors
         }
         $localPostSw.Stop()
         Add-LfoTurnPhase -Phase 'local_response_processing' -Kind 'prepare' `
             -WallSeconds $localPostSw.Elapsed.TotalSeconds
+        }
         }
     }
 
@@ -1562,8 +1657,10 @@ $recentContext
             $frontierSuccess = $true
             Write-Host ("[ask_codex -> Qwen; {0} characters]" -f $frontierResult.Length) -ForegroundColor DarkCyan
         } catch {
-            $frontierResult = "ask_codex failed: $($_.Exception.Message)"
-            Write-Host "[$frontierResult]" -ForegroundColor Yellow
+            $execution.outcome = 'FAILED'
+            $execution.cause_category = 'TECHNICAL'
+            $execution.reason = Get-LfoProviderFailureReason 'frontier-provider' $_.Exception
+            Add-LfoRuntimeDiagnostic 'handoff' $execution.reason $_ $runtimeErrors
         } finally {
             $frontierSw.Stop()
             Add-LfoTurnPhase -Phase 'frontier_handoff' -Kind 'frontier' `
@@ -1571,49 +1668,51 @@ $recentContext
                 -Success $frontierSuccess -InputChars $codexPrompt.Length
         }
 
-        if ($frontierResult -like 'ask_codex failed:*') {
-            Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'WRAPPER' $frontierResult 'failed'
-            $finalContent = $frontierResult
+        if (-not $frontierSuccess) {
+            $finalContent = 'The FRONTIER request failed. Please try again.'
+            Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'WRAPPER' $finalContent 'failed'
             $finalPhase = 'frontier_failed'
         } else {
             Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'FRONTIER' $frontierResult
-            $r = Invoke-QwenSynthesis $Prompt $frontierResult
-            Show-QwenThinking $r
-            $candidate = Get-CleanQwenContent $r
-            Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'synthesis' 'LOCAL' $candidate
-            $structuredSynthesis = ConvertFrom-QwenStructuredContent $candidate
-
-            $invalidSynthesisAnswer = $structuredSynthesis.Success -and
-                (Test-QwenInvalidFinalAnswer ([string]$structuredSynthesis.Answer))
-            if (-not $structuredSynthesis.Success -or
-                [string]$r.done_reason -eq 'length' -or
-                (-not $invalidSynthesisAnswer -and
-                    (Test-UnfinishedSynthesis $r ([string]$structuredSynthesis.Answer)))) {
-                Write-Host "`n[Qwen synthesis did not complete cleanly; showing the frontier result directly.]" -ForegroundColor Yellow
-                $finalContent = $frontierResult
-                $finalProducer = 'FRONTIER'
-                $finalPhase = 'synthesis_fallback'
-                $inlineMemoryNote = $null
-                $inlineMemoryOps = [pscustomobject]@{
-                    Valid = @()
-                    Rejected = @()
-                }
-            } elseif ($invalidSynthesisAnswer) {
-                Write-Host "`n[Qwen synthesis answer invalid; showing the frontier result directly.]" -ForegroundColor Yellow
-                $finalContent = $frontierResult
-                $finalProducer = 'FRONTIER'
-                $finalPhase = 'synthesis_fallback'
-                $inlineMemoryNote = $structuredSynthesis.MemoryNote
-                $inlineMemoryOps = $structuredSynthesis.MemoryOps
-                $answerRecoveryUsed = $true
-                $answerRecoveryReason = if ([string]$structuredSynthesis.Answer -eq '-') {
-                    'synthesis-sentinel'
-                } else {
-                    'synthesis-empty'
-                }
-                $answerRecoverySuccess = $true
+            $synthesisReason = $null
+            try {
+                $r = Invoke-QwenSynthesis $Prompt $frontierResult
+            } catch {
+                if ($env:LFO_RUNTIME_BATCH -eq '1') { $batchError = $_ }
+                $synthesisReason = Get-LfoProviderFailureReason 'synthesis-provider' $_.Exception
+                Add-LfoRuntimeDiagnostic 'synthesis' $synthesisReason $_ $runtimeErrors
+                Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'synthesis' 'WRAPPER' 'Local synthesis request failed.' 'failed'
+            }
+            if ($synthesisReason) {
+                $execution.cause_category = 'TECHNICAL'
             } else {
-                $finalContent = [string]$structuredSynthesis.Answer
+                Show-QwenThinking $r
+                $candidate = Get-CleanQwenContent $r
+                Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'synthesis' 'LOCAL' $candidate
+                $structuredSynthesis = ConvertFrom-QwenStructuredContent $candidate
+                $synthesisAnswer = [string]$structuredSynthesis.Answer
+                $synthesisReason = if ([string]$r.done_reason -eq 'length') { 'synthesis-generation-limit' }
+                    elseif (-not $structuredSynthesis.Success) { 'synthesis-malformed-output' }
+                    elseif (Test-QwenInvalidFinalAnswer $synthesisAnswer) {
+                        $answerRecoveryUsed = $true
+                        $answerRecoveryReason = if ($synthesisAnswer -eq '-') { 'synthesis-sentinel' } else { 'synthesis-empty' }
+                        $answerRecoverySuccess = $true
+                        $answerRecoveryReason
+                    } elseif (Test-UnfinishedSynthesis $r $synthesisAnswer) { 'synthesis-unfinished' }
+                if ($synthesisReason) {
+                    $execution.cause_category = 'OUTPUT_CONTRACT'
+                    Add-LfoRuntimeDiagnostic 'synthesis' $synthesisReason $structuredSynthesis.ErrorRecord $runtimeErrors
+                }
+            }
+            if ($synthesisReason) {
+                Write-Host '[Local synthesis failed. Showing the FRONTIER response.]' -ForegroundColor Yellow
+                $execution.outcome = 'FALLBACK'
+                $execution.reason = $synthesisReason
+                $finalContent = $frontierResult
+                $finalProducer = 'FRONTIER'
+                $finalPhase = 'synthesis_fallback'
+            } else {
+                $finalContent = $synthesisAnswer
                 $finalProducer = 'LOCAL'
                 $finalPhase = 'synthesis'
                 $inlineMemoryNote = $structuredSynthesis.MemoryNote
@@ -1622,10 +1721,16 @@ $recentContext
         }
     }
 
+    if ($finalPhase -eq 'benchmark_frontier_suppressed') {
+        $execution.outcome = 'SUPPRESSED'
+        $execution.cause_category = 'POLICY'
+        $execution.reason = 'batch-local-only'
+    }
+
     # Explicit storage requests are a wrapper-level invariant. Normal implicit
     # memory remains single-pass; only an explicit request with an empty note
     # gets one bounded memory-only extraction retry.
-    if ($finalPhase -notin @('generation_limit','malformed_output','local_route_rejected') -and $script:MemoryEnabled -and $explicitMemoryIntent -and
+    if ($execution.outcome -in @('SUCCEEDED','RECOVERED') -and $script:MemoryEnabled -and $explicitMemoryIntent -and
         ($null -eq $inlineMemoryNote -or
             [string]::IsNullOrWhiteSpace([string]$inlineMemoryNote.Text))) {
         $memoryRecoveryUsed = $true
@@ -1646,18 +1751,27 @@ $recentContext
                 $memoryRecoverySuccess = $true
             }
         } catch {
-            Write-Host "[Qwen memory recovery failed.]" -ForegroundColor Yellow
+            $execution.cause_category = 'TECHNICAL'
+            $execution.reason = Get-LfoProviderFailureReason 'memory-recovery-provider' $_.Exception
+            Add-LfoRuntimeDiagnostic 'memory_recovery' $execution.reason $_ $runtimeErrors
         }
 
         if (-not $memoryRecoverySuccess) {
+            $execution.outcome = 'FAILED'
+            if ($execution.cause_category -ne 'TECHNICAL') {
+                $execution.cause_category = 'OUTPUT_CONTRACT'
+                $execution.reason = 'memory-recovery-empty'
+                Add-LfoRuntimeDiagnostic 'memory_recovery' $execution.reason $null $runtimeErrors
+            }
+            $inlineMemoryNote = $null
+            $inlineMemoryOps = [pscustomobject]@{Valid=@();Rejected=@()}
             $finalContent = 'The explicit memory request could not be persisted reliably. Please try again.'
             $finalProducer = 'WRAPPER'
             $finalPhase = 'memory_recovery_failed'
         }
     }
 
-    # The malformed-output fallback can also be a raw "-". Never expose or
-    # persist it as an assistant answer.
+    # A direct FRONTIER fallback can itself be a sentinel.
     if (-not [string]::IsNullOrWhiteSpace($finalContent) -and
         $finalContent.Trim() -eq '-') {
         $answerRecoveryUsed = $true
@@ -1666,6 +1780,10 @@ $recentContext
         $finalContent = 'The model did not produce a usable answer. Please try again.'
         $finalProducer = 'WRAPPER'
         $finalPhase = 'raw_sentinel'
+        $execution.outcome = 'FAILED'
+        $execution.cause_category = 'OUTPUT_CONTRACT'
+        $execution.reason = 'raw-sentinel'
+        Add-LfoRuntimeDiagnostic $finalPhase $execution.reason $null $runtimeErrors
     }
 
     if($script:LfoG2InterventionRecord){
@@ -1698,7 +1816,7 @@ $recentContext
                     $finalProducer=if($res.ChangedBy -eq 'REVISION'){'LOCAL'}else{'WRAPPER'}
                     $finalPhase='g2_'+$res.ChangedBy.ToLowerInvariant()
                 }
-                if($res.InitialAssessment -eq 'CONTRADICTED'){
+                if($res.Edited -or $res.InitialAssessment -eq 'CONTRADICTED'){
                     # Never persist derived memory from a contradicted or superseded candidate.
                     $inlineMemoryNote=$null;$inlineMemoryOps=[pscustomobject]@{Valid=@();Rejected=@()}
                     $memoryNoteSource='g2-suppressed'
@@ -1765,15 +1883,24 @@ $recentContext
     # even if the model fails to follow its epistemic instruction.
     $runtimeAnnotation=''
     $contextAnswer=[string]$finalContent
-    if($localLookupBlocked -and $route -eq 'LOCAL' -and -not [string]::IsNullOrWhiteSpace($finalContent)){
+    if($localLookupBlocked -and $execution.outcome -ne 'FAILED' -and $route -eq 'LOCAL' -and -not [string]::IsNullOrWhiteSpace($finalContent)){
         $runtimeAnnotation=Get-LfoNoLookupAnnotation
         $contextAnswer=Remove-LfoNoLookupAnnotation $finalContent
         if([string]::IsNullOrWhiteSpace($contextAnswer)){
             $contextAnswer='The model did not produce a usable answer. Please try again.'
             $finalProducer='WRAPPER'
             $finalPhase='annotation_only'
+            $execution.outcome = 'FAILED'
+            $execution.cause_category = 'OUTPUT_CONTRACT'
+            $execution.reason = 'annotation-only'
+            $inlineMemoryNote = $null
+            $inlineMemoryOps = [pscustomobject]@{Valid=@();Rejected=@()}
+            Add-LfoRuntimeDiagnostic $finalPhase $execution.reason $null $runtimeErrors
+            $runtimeAnnotation=''
+            $finalContent=$contextAnswer
+        } else {
+            $finalContent=$contextAnswer+[Environment]::NewLine+[Environment]::NewLine+$runtimeAnnotation
         }
-        $finalContent=$contextAnswer+[Environment]::NewLine+[Environment]::NewLine+$runtimeAnnotation
     }
     $sw.Stop()
 
@@ -1825,7 +1952,11 @@ $recentContext
     }
     if (-not [string]::IsNullOrWhiteSpace($finalContent)) {
         Add-LfoL0StageSource $stageSources 'FINAL' 'FINAL_RESPONSE' $finalPhase $finalProducer $finalContent 'delivered' 'assistant'
+        $execution.phase = $finalPhase
+        $routing = [ordered]@{schema_version=1; decisions=$decisions; execution=$execution}
         Persist-TurnAndMemory `
+            -Routing $routing `
+            -RuntimeErrors $runtimeErrors.ToArray() `
             -PostL0 $script:LfoL4PostL0 `
             -StageSources $stageSources.ToArray() `
             -ExternalEvidenceStatus $externalEvidenceStatus `
@@ -1849,6 +1980,7 @@ $recentContext
             -MemoryRecoverySuccess $memoryRecoverySuccess `
             -MemoryNoteSource $memoryNoteSource
     }
+    if ($null -ne $batchError) { throw $batchError }
 }
 
 
@@ -2178,7 +2310,10 @@ while ($true) {
                 foreach($entry in $entries){$script:LfoImportQueue.Enqueue($entry)}
                 $script:LfoImportIndex=0;$script:LfoImportTotal=$entries.Count
                 Write-Host ("[Importing {0}: {1} entries; normal routing and logging apply]" -f $item.Name,$entries.Count) -ForegroundColor Cyan
-            } catch {Write-Host ("Import failed: "+$_.Exception.Message) -ForegroundColor Yellow}
+            } catch {
+                Add-LfoRuntimeDiagnostic 'import' 'import-failed' $_
+                Write-Host 'Import failed. Check the file name and format.' -ForegroundColor Yellow
+            }
             continue
         }
         '^/export(?:\s+(.+))?$' {
@@ -2189,7 +2324,10 @@ while ($true) {
                 $path=Get-LfoTransferFile $script:LfoExportDir $name
                 Write-LfoTransferExport $path $script:LfoLastExportAnswer
                 Write-Host ("Exported: "+$path) -ForegroundColor Green
-            } catch {Write-Host ("Export failed: "+$_.Exception.Message) -ForegroundColor Yellow}
+            } catch {
+                Add-LfoRuntimeDiagnostic 'export' 'export-failed' $_
+                Write-Host 'Answer export failed. Check that an answer and a writable destination are available.' -ForegroundColor Yellow
+            }
             continue
         }
         '^/export-log$' {
@@ -2199,7 +2337,10 @@ while ($true) {
                 $path=Get-LfoTransferFile $script:LfoExportDir $name
                 [IO.File]::Copy($source,$path,$false)
                 Write-Host ("Exported current monthly conversation log: "+$path) -ForegroundColor Green
-            } catch {Write-Host ("Export failed: "+$_.Exception.Message) -ForegroundColor Yellow}
+            } catch {
+                Add-LfoRuntimeDiagnostic 'export_log' 'export-log-failed' $_
+                Write-Host 'Log export failed. Check that the log and a writable destination are available.' -ForegroundColor Yellow
+            }
             continue
         }
         '^/exit$' {
@@ -2212,7 +2353,13 @@ while ($true) {
             continue
         }
         '^/paste$' {
-            $clip = Get-Clipboard -Raw
+            try {
+                $clip = Get-Clipboard -Raw -ErrorAction Stop
+            } catch {
+                Add-LfoRuntimeDiagnostic 'paste' 'clipboard-read-failed' $_
+                Write-Host 'The clipboard could not be read. Please try again.' -ForegroundColor Yellow
+                continue
+            }
             if ([string]::IsNullOrWhiteSpace($clip)) {
                 Write-Host "Clipboard is empty." -ForegroundColor Yellow
                 continue

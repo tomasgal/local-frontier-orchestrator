@@ -137,6 +137,31 @@ function Get-MonthlyLogPath([string]$Kind) {
     return (Join-Path $script:LogDir ("{0}-{1}.jsonl" -f $Kind, $month))
 }
 
+function Add-LfoRuntimeDiagnostic([string]$Phase, [string]$Reason, $ErrorRecord, $TurnErrors = $null) {
+    $detail = [ordered]@{phase=$Phase; reason=$Reason}
+    if ($null -ne $ErrorRecord) {
+        $detail.exception = $ErrorRecord.Exception.ToString()
+        $detail.error_id = $ErrorRecord.FullyQualifiedErrorId
+        $detail.script_stack = $ErrorRecord.ScriptStackTrace
+    }
+    if ($null -ne $TurnErrors) {
+        [void]$TurnErrors.Add($detail)
+        return
+    }
+    $logKind = if ($script:Config.ResearchLogging.Enabled) { 'trace' } elseif ($script:MemoryEnabled) { 'conversation' }
+    if ($logKind) {
+        try {
+            Append-JsonLine (Get-MonthlyLogPath $logKind) ([ordered]@{
+                event = 'runtime_error'
+                timestamp = (Get-Date).ToString('o')
+                diagnostic = $detail
+            })
+        } catch {
+            Write-Host 'The local runtime diagnostic could not be written.' -ForegroundColor Yellow
+        }
+    }
+}
+
 function Add-LfoL0StageSource {
     param($Sources, [string]$Actor, [string]$Stage, [string]$Phase,
         [string]$Producer, [AllowEmptyString()][string]$Content,
@@ -1416,7 +1441,9 @@ function Persist-TurnAndMemory(
     [object[]]$StageSources = @(),
     [scriptblock]$PostL0 = $null,
     [ValidateSet('NONE','REQUESTED','OBSERVED','UNKNOWN')][string]$ExternalEvidenceStatus='UNKNOWN',
-    [AllowEmptyString()][string]$RuntimeAnnotation=''
+    [AllowEmptyString()][string]$RuntimeAnnotation='',
+    $Routing = $null,
+    [object[]]$RuntimeErrors = @()
 ) {
     if (-not $script:MemoryEnabled -and
         -not [bool]$script:Config.ResearchLogging.Enabled) {
@@ -1494,6 +1521,10 @@ function Persist-TurnAndMemory(
             runtime_annotation = $RuntimeAnnotation
             user = $Prompt
             assistant = $FinalContent
+        }
+        if ($null -ne $Routing) { $conversationRow.routing = $Routing }
+        if ($RuntimeErrors.Count -and -not $script:Config.ResearchLogging.Enabled) {
+            $conversationRow.runtime_errors = $RuntimeErrors
         }
         if ($script:L0StageSourcesEnabled) {
             $conversationRow.stage_sources_schema = 1
@@ -1653,7 +1684,8 @@ function Persist-TurnAndMemory(
 
             # D1 has a strict no-inference contract. Keep existing pending notes
             # untouched and let the next ordinary eligible turn compact them.
-            if (-not [string]::IsNullOrWhiteSpace($memoryCompactionTrigger) -and $MemoryNoteSource -cne 'g2-p122-suppressed') {
+            if (-not [string]::IsNullOrWhiteSpace($memoryCompactionTrigger) -and $MemoryNoteSource -cne 'g2-p122-suppressed' -and
+                ($null -eq $Routing -or $Routing.execution.outcome -in @('SUCCEEDED','RECOVERED'))) {
                 try {
                     $compacted = Invoke-MemoryCompaction
                 } catch {
@@ -1777,6 +1809,9 @@ function Persist-TurnAndMemory(
             bias_signals = @()
         }
 
+        if ($null -ne $Routing) { $trace.routing = $Routing }
+        if ($RuntimeErrors.Count) { $trace.runtime_errors = $RuntimeErrors }
+
         $trace['memory_note_source'] = $(if ([string]::IsNullOrWhiteSpace($MemoryNoteSource)) {
             'single-pass'
         } else {
@@ -1835,7 +1870,7 @@ function Persist-TurnAndMemory(
             'applied'  { "applied $l2AppliedCount" }
             'empty'    { 'no facts' }
             'rejected' { "rejected set ($l2RejectedCount)" }
-            'failed'   { "failed: $l2Error" }
+            'failed'   { 'failed' }
             default    { $l2Status }
         }
         Write-Host (
@@ -1853,7 +1888,7 @@ function Persist-TurnAndMemory(
             Write-Host '[memory: mixed update could not be persisted]' -ForegroundColor Yellow
         }
         if ($memoryError) {
-            $state = $memoryError
+            $state = 'persistence failed'
         } elseif ($memoryNoteAppended) {
             $state = 'micro-note saved'
         } elseif ($memoryNoteSkipReason -eq 'trivial-repeat') {

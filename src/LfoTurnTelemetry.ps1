@@ -5,6 +5,28 @@ function Start-LfoTurnTelemetry {
     $script:LfoTurnPhases = New-Object 'System.Collections.Generic.List[object]'
 }
 
+# Route selection is independent of how the selected route executes.
+function New-LfoRoutingDecision {
+    param(
+        [ValidateSet('AUTO','LOCAL','FRONTIER')][string]$RequestedMode,
+        [ValidateSet('PRE','POST')][string]$Stage,
+        $OriginalRoute,
+        [ValidateSet('LOCAL','FRONTIER')][string]$SelectedRoute,
+        [ValidateSet('USER','POLICY','EPISTEMIC','TECHNICAL','OUTPUT_CONTRACT','NONE')][string]$CauseCategory,
+        [string]$Reason,
+        $EvidenceRef = $null
+    )
+    return [ordered]@{
+        requested_mode = $RequestedMode
+        stage = $Stage
+        original_route = $OriginalRoute
+        selected_route = $SelectedRoute
+        cause_category = $CauseCategory
+        reason = $Reason
+        evidence_ref = $EvidenceRef
+    }
+}
+
 function Add-LfoTurnPhase {
     param(
         [Parameter(Mandatory=$true)][string]$Phase,

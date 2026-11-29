@@ -22,7 +22,7 @@ $schemaDefinition = [regex]::Match(
 foreach ($requiredMarker in @(
     "Add-LfoTurnPhase -Phase 'local_request_build'",
     "Add-LfoTurnPhase -Phase 'local_response_processing'",
-    "return Invoke-LfoChatApi -Phase 'local_generation'"
+    "`$response=Invoke-LfoChatApi -Phase 'local_generation' -Body `$body"
 )) {
     if (-not $chat.Contains($requiredMarker)) {
         throw "Dev5 LOCAL timing invariant missing: $requiredMarker"
