@@ -8,6 +8,7 @@ on:
       - 'LFO.ps1'
       - 'install/**'
       - 'tests/Test-LfoG2InstalledRuntime.ps1'
+      - 'tests/Test-Lfo970Promotion.ps1'
       - 'research/g2/Invoke-G2P132.ps1'
       - '.github/workflows/g2-p133.yml'
   workflow_dispatch:
@@ -29,6 +30,7 @@ jobs:
         shell: powershell
         run: |
           & .\tests\Test-LfoG2InstalledRuntime.ps1
+          & .\tests\Test-Lfo970Promotion.ps1
           & .\tests\Test-LfoUmaBootstrapContract.ps1
           & .\tests\Test-LfoConfiguration.ps1
       - name: Accepted DEV regression contracts
