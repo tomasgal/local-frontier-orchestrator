@@ -250,6 +250,12 @@ Historical comparison: the repository received A / 98 out of 100 around the v9.6
 
 Research logging retains raw interactions, traces and memory snapshots. Protect local data. LOCAL routing prevents ordinary frontier escalation; AUTO and FRONTIER can disclose included context to the external provider. Read-only sandboxing is not a privacy or redaction guarantee. Do not publish production logs, credentials or private paths. Review bootstrap source before executing; the wrapper pins the installer but does not attest every downstream binary or model.
 
+## Acknowledgements
+
+This work was supported in part by the [AMD University Program](https://www.amd.com/en/corporate/university-program.html).
+
+The AMD University Program donated a Minisforum MS-S1 MAX (128 GB) used as the reference platform for the LFO v9.7.1 validation campaign. This acknowledgement concerns hardware support; the evaluation and its conclusions are the project's own.
+
 ## License
 
 No open-source license has been selected yet. Until a license is added, normal copyright rules apply.

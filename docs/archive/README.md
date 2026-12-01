@@ -54,3 +54,9 @@ remains the final source for earlier versions and deleted/superseded material.
   architecture. Its write-mostly/read-rarely invariant, SurrealDB decision and
   observation/analytics/policy separation are now reflected in the frozen L4
   baselines and current runtime documentation.
+
+## Acknowledgements
+
+This work was supported in part by the [AMD University Program](https://www.amd.com/en/corporate/university-program.html).
+
+The acknowledgement applies to the current LFO research programme and the donated reference system; it does not retroactively attribute support to archived experiments predating the donation.

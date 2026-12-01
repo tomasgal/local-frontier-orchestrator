@@ -50,3 +50,11 @@ For a short conference demo, choose an explicitly labelled illustrative subset f
 | General efficacy or reduction of human bias | Separate powered, independent evaluation; this suite alone is insufficient |
 
 Historical references: [v9.7.1 release](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.1), [G2 research report](https://github.com/tomasgal/local-frontier-orchestrator/blob/v9.7.1/research/g2/G2_IMPLEMENTATION_REPORT.md), [P131B](https://github.com/tomasgal/local-frontier-orchestrator/blob/v9.7.1/research/g2/P131B.md), [P132](https://github.com/tomasgal/local-frontier-orchestrator/blob/v9.7.1/research/g2/P132.md). These are historical evidence, not executions of this suite.
+
+## Acknowledgements
+
+This work was supported in part by the [AMD University Program](https://www.amd.com/en/corporate/university-program.html).
+
+The AMD University Program donated a Minisforum MS-S1 MAX (128 GB) used as the reference platform for the LFO v9.7.1 validation campaign. This acknowledgement concerns hardware support; the evaluation and its conclusions are the project's own.
+
+See the [consolidated D01–D07 validation report](results/LFO_9.7.1_Minisforum_Validation_Report_2026-12-01.md).

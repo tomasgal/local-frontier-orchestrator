@@ -18,3 +18,9 @@ One ZIP contains corpus, explicit profiles, offline case-level decisions and cro
 
 - [P01–P133 implementation and research report](G2_IMPLEMENTATION_REPORT.md): consolidated findings and technical acceptance, P133 installed migration pending.
 - [P131B](P131B.md), [P132](P132.md), [v9.7.0 candidate notes](../../docs/RELEASE_V9.7.0.md).
+
+## Acknowledgements
+
+This work was supported in part by the [AMD University Program](https://www.amd.com/en/corporate/university-program.html).
+
+The acknowledgement applies to the current LFO research programme and the donated reference system; it does not retroactively attribute support to archived experiments predating the donation.

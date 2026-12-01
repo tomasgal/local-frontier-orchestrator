@@ -136,4 +136,10 @@ The semantic ratings were produced by a single AI evaluator; reordered aliases a
 
 Public project: [Local Frontier Orchestrator](https://github.com/tomasgal/local-frontier-orchestrator) &nbsp; | &nbsp; [Frozen protocol](https://github.com/tomasgal/local-frontier-orchestrator/blob/4f2ddd064b21df3629942d33b071cedef715a1d2/test/PROTOCOL.md). D03–D07 and supplemental reports are analysis records, not represented here as publicly released. Raw logs and private paths are excluded from this shareable report.
 
-Acknowledgement: the availability of the Minisforum reference system enabled this investigation of local heterogeneous inference. Follow-up reports can document the next experimental stages and more targeted platform measurements.
+## Acknowledgements
+
+This work was supported in part by the [AMD University Program](https://www.amd.com/en/corporate/university-program.html).
+
+The AMD University Program donated a Minisforum MS-S1 MAX (128 GB) used as the reference platform for the LFO v9.7.1 validation campaign. This acknowledgement concerns hardware support; the evaluation and its conclusions are the project's own.
+
+Follow-up reports can document the next experimental stages and more targeted platform measurements.
