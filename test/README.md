@@ -27,6 +27,10 @@ D01 demonstrates deterministic construction and recorded inference bypass for th
 
 Next: complete D03 and D04 on the same frozen reference runtime before tuning G2. Reuse the isolated scripted-input runner and automate allow-listed ZIP export; keep blind reviews separate from technical telemetry/mapping until ratings are locked. Preserve original attempts and report negative results. Raw evidence archives, machine-specific paths and credentials remain outside GitHub.
 
+## Companion corpus experiment — 2026-12-01
+
+[Shishuo semantic edge extraction](SHISHUO_SEMANTIC_EDGE_EXPERIMENT.md): exploratory two-pass candidate knowledge-graph workflow on the AMD University Program-supported MINISFORUM MS-S1 MAX, using a Slovak translation of *Shishuo Xinyu* (36 chapters, 1,130 anecdotes). The current harness calls local Ollama directly; it is separate from the frozen D01–D07 suite and does not establish G2 efficacy.
+
 ## How to start
 
 1. Read the protocol and pin the runtime, suite commit, corpus and effective configuration. Use disposable isolated test stores (SQLite, L0, L4, imports/exports), not personal production memory.
