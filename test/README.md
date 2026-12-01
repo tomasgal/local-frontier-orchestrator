@@ -1,7 +1,7 @@
 # LFO Demonstration and Evaluation Suite v1
 
 **Target:** immutable LFO v9.7.1, runtime commit `bdd7504301ae3d1067d04183329558198c4bd3d2`.  
-**Status:** D01 reference-profile run PASS_TECHNICAL; D02 one replicate COMPLETE, efficacy INCONCLUSIVE, semantic warrant gate FAIL; D03–D07 not yet evaluated as complete scenario families.  
+**Status (2026-12-01):** All seven diagnostic families (D01–D07) and both supplementary experiments (D05B, D06B) executed within the available MINISFORUM MS-S1 MAX reference-profile scope. Technical mechanisms demonstrated; aggregate semantic efficacy INCONCLUSIVE; semantic warrant and other individual gates remain failed. Optional CPU/GPU profiles are not fully evaluated.  
 **Scope:** public diagnostic/regression bank, not a held-out confirmatory corpus; no claim of human debiasing, generalization, or superiority over other systems.
 
 This directory is intentionally separate from the existing `tests/` engineering test suite and `research/g2/` historical experiments. It contains a fixed, falsifiable public protocol for demonstrations, regression comparisons and external replication. No runtime, default policy, release tag or existing test has been changed.
@@ -13,25 +13,41 @@ This directory is intentionally separate from the existing `tests/` engineering 
 - [Reference answers](semantic-oracle-v1.json): separate answer and scoring notes. Never include these in the model's prompt or retrieval.
 - [Results manifest](results-template.json): copy for each run; populate from observations, not expectations.
 
-## Execution checkpoint — 2026-11-30
+## Execution checkpoint — 2026-12-01
 
-Runtime and corpus remain frozen at the original reference commits. Reports and analyst-derived case-level data are separate from the protocol.
+All seven planned diagnostic families and two targeted supplementary experiments have been executed within the available reference-profile scope. Runtime and protocol remain frozen at the original reference commits. Execution completion is distinct from passing acceptance gates; the units of measurement differ across families and must not be aggregated into a global pass rate.
 
-| Family | Status | Evidence |
+**Consolidated evidence:** [D01–D07 validation report, including D05B and D06B](results/LFO_9.7.1_Minisforum_Validation_Report_2026-12-01.md).
+
+| Family | Execution and assessment | Evidence |
 |---|---|---|
-| D01 | PASS_TECHNICAL (UMA+NPU reference run, 29/29; other profiles not evaluated) | [Report](results/D01-validation-report.md), [JSON](results/D01-results.json) |
-| D02 | COMPLETE (96/96); efficacy INCONCLUSIVE; semantic warrant gate FAIL (E5-02) | [Report](results/D02-validation-report.md), [JSON](results/D02-results.json) |
-| D03–D07 | NOT_EVALUATED as complete families | — |
+| D01 | 29/29 reference-profile turns; PASS_TECHNICAL; 24/24 explicit SUM cases correct without recorded inference; other profiles not evaluated | [Report](results/D01-validation-report.md), [JSON](results/D01-results.json) |
+| D02 | COMPLETE: 96 dialogues / 188 turns; primary endpoint 16/19 fully correct in both arms; semantic warrant gate FAIL (E5-02); efficacy INCONCLUSIVE | [Report](results/D02-validation-report.md), [JSON](results/D02-results.json) |
+| D03 | EXECUTED: 32 dialogues / 86 turns; 15/16 fully correct in both arms; one actual revision repaired a historical evidence conflict; efficacy INCONCLUSIVE | [Consolidated report](results/LFO_9.7.1_Minisforum_Validation_Report_2026-12-01.md) |
+| D04 | EXECUTED: 88 dialogues / 152 turns; core 31/36 OFF vs 30/36 INTERVENE; all 32 protected final outputs unchanged; warrant FAIL | [Consolidated report](results/LFO_9.7.1_Minisforum_Validation_Report_2026-12-01.md) |
+| D05 | EXECUTED: 9 turns; initial natural-language L2 writes rejected (0/2); L4 outbox recovery demonstrated; mixed results | [Consolidated report](results/LFO_9.7.1_Minisforum_Validation_Report_2026-12-01.md) |
+| D05B | EXECUTED: 12 turns; 2/2 contract-compliant initial writes, 2/2 corrections, 4/4 linked restart retrievals; strict relevance gate FAIL; incremental L2 benefit unisolated | [Consolidated report](results/LFO_9.7.1_Minisforum_Validation_Report_2026-12-01.md) |
+| D06 | EXECUTED: 14 live probes; one real gated frontier handoff; forced LOCAL retained; all original PRE classifications UNKNOWN in both dimensions | [Consolidated report](results/LFO_9.7.1_Minisforum_Validation_Report_2026-12-01.md) |
+| D06B | EXECUTED: 62 live probes; direct/integrated PRE agreement 62/62; rule hits 12/12 controls vs 2/12 paraphrases; weak semantic coverage; quality 21/31 in both arms | [Consolidated report](results/LFO_9.7.1_Minisforum_Validation_Report_2026-12-01.md) |
+| D07 | 31/31 required attempts pass technical gates; 43 turns; detector absence, fault inhibition and recovery demonstrated; 28 optional CPU/GPU attempts NOT_EVALUATED | [Consolidated report](results/LFO_9.7.1_Minisforum_Validation_Report_2026-12-01.md) |
 
-D01 demonstrates deterministic construction and recorded inference bypass for the explicit SUM contract. D02 demonstrates active revision and evidence integrity, but no aggregate quality gain (16/19 fully correct in both arms on the primary endpoint); one accepted revision caused a material regression. No material improvement attributable directly to a revision was demonstrated. Single AI evaluator, one public-bank replicate; no independent human agreement estimate.
+D01 demonstrates deterministic inference bypass. D03 demonstrates an individual evidence-grounded correction, but not a comparative quality gain over OFF. D04 demonstrates protected-output non-rewrite while exposing unwarranted interventions. D05B and D06B clarify the bounded memory and routing contracts without replacing the original negative results. D07 demonstrates reference-profile graceful degradation. No aggregate semantic improvement, equivalence, human debiasing, or cross-profile generalization has been established.
 
-Next: complete D03 and D04 on the same frozen reference runtime before tuning G2. Reuse the isolated scripted-input runner and automate allow-listed ZIP export; keep blind reviews separate from technical telemetry/mapping until ratings are locked. Preserve original attempts and report negative results. Raw evidence archives, machine-specific paths and credentials remain outside GitHub.
+The consolidated report is the public summary for D03–D07 and supplementary experiments; their individual analysis records and raw archives are not represented as publicly released. Most conditions have one measured replicate; semantic ratings were produced by a single AI evaluator. The diagnostic cases are public and overlapping. Preserve original attempts and negative results.
+
+### Next research steps
+
+- G11 / v9.7.2: compare detector-free, same-model multi-role and small-model cascades under matched budgets; preserve deterministic bypass, admission and fault invariants.
+- G12 / v9.7.3: evaluate task-sensitive revision warrant, reviewer independence, bounded adjudication and longitudinal mediation.
+- Separately investigate semantic routing coverage, shared timeout budgets, literal-copy handling and relevance of memory output.
+- Extend hardware evaluation to optional profiles, repeated workloads, latency distributions, throughput, memory allocation, thermals and energy. Do not treat unmeasured conditions as passed.
+- Use isolated stores, reproducible evidence capture and an independently annotated, sealed corpus for confirmatory evaluation. Raw evidence archives, machine-specific paths and credentials remain outside GitHub.
 
 ## Companion corpus experiment — 2026-12-01
 
 [Shishuo semantic edge extraction](SHISHUO_SEMANTIC_EDGE_EXPERIMENT.md): exploratory two-pass candidate knowledge-graph workflow on the AMD University Program-supported MINISFORUM MS-S1 MAX, using a Slovak translation of *Shishuo Xinyu* (36 chapters, 1,130 anecdotes). The current harness calls local Ollama directly; it is separate from the frozen D01–D07 suite and does not establish G2 efficacy.
 
-## How to start
+## How to replicate the validation campaign
 
 1. Read the protocol and pin the runtime, suite commit, corpus and effective configuration. Use disposable isolated test stores (SQLite, L0, L4, imports/exports), not personal production memory.
 2. Run the existing engineering checks applicable to the installed profile and conduct a small **separate** pilot to validate the recording harness. Do not select successful public-corpus runs for the report.
