@@ -38,6 +38,16 @@ These are diagnostic observations from a small, adaptively reused development se
 3. Preserve original extraction and revisions with source provenance. Separate the candidate knowledge corpus from LFO's operational epistemic memory; no SurrealDB knowledge-graph import or final semantic acceptance has yet been established.
 4. Evaluate a separately annotated sample before treating the graph as reliable. Reusing the same model for review may reproduce correlated errors; a second pass is a hypothesis, not a guarantee of correction.
 
+## Follow-up research: longitudinal human–AI interaction
+
+**Planned (2026-12-02); not implemented.** After completing and evaluating the Shishuo candidate graph and its independent verification sample, investigate whether the corpus-processing methodology can be generalized to a longitudinal corpus of human–AI conversations, such as a voluntarily provided ChatGPT conversation export.
+
+The proposed Human–AI Cognitive Diagnostics (HACD) research uses evidence-linked observations to study interaction patterns, epistemic correction, sycophancy, belief revision and continuity over time. An exploratory, behaviorally operationalized Big Five profile may be one downstream application; it is not a validated psychometric assessment.
+
+The literary experiment is a methodological precursor, not proof of transferability. Dialogue processing must additionally preserve speaker roles, turn order, timestamps where available, conversation branches, context, attribution, revisions and counterevidence. Candidate observations must remain separate from verified findings and operational LFO memory.
+
+The next research gate is a small, representative, independently annotated dialogue pilot after the Shishuo verification stage. Evaluate extraction accuracy and completeness, attribution, source traceability, correlated errors and replay reproducibility before scaling. Process sensitive archives locally with explicit consent and appropriate access controls; no raw conversations, private identifiers or production memory belong in the public repository or external inference services. The target release, schema and acceptance thresholds remain open. No implementation or data import is implied by this plan.
+
 ## Acknowledgement
 
 This work was supported in part by the [AMD University Program](https://www.amd.com/en/corporate/university-program.html).
