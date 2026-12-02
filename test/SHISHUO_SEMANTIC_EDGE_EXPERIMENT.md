@@ -46,6 +46,14 @@ The proposed Human–AI Cognitive Diagnostics (HACD) research uses evidence-link
 
 The literary experiment is a methodological precursor, not proof of transferability. Dialogue processing must additionally preserve speaker roles, turn order, timestamps where available, conversation branches, context, attribution, revisions and counterevidence. Candidate observations must remain separate from verified findings and operational LFO memory.
 
+### Offline bias measurement as a generalization of corpus analysis
+
+The Shishuo experiment can also be understood as a feasibility test of the evidence-extraction machinery required for retrospective, offline human–AI bias analysis. In this generalization, the input corpus changes from literary anecdotes to recorded human–AI dialogues; the core analytical operations remain evidence-linked extraction, attribution, candidate observation, consolidation, verification and aggregation across segments. No live intervention in the original interaction is required.
+
+For dialogue data, the units of analysis become turns, exchanges and longitudinal interaction episodes. The target observations include potential bias manifestations in human and AI contributions, appropriate agreement versus sycophancy, unsupported corrections versus warranted revisions, and the persistence or amplification of biases across turns or sessions. Quantification requires operational definitions, eligible opportunities as denominators, independently annotated reference cases, and calibrated estimates of detection errors. Distinguish observed frequency and severity from causal effects: a frozen conversation archive alone cannot establish that AI caused or reduced a human bias.
+
+The current literary corpus tests the underlying extraction and verification capability, not the prevalence of bias in actual human–AI interaction. The latter is a separate empirical evaluation of the same methodological framework on dialogue data.
+
 The next research gate is a small, representative, independently annotated dialogue pilot after the Shishuo verification stage. Evaluate extraction accuracy and completeness, attribution, source traceability, correlated errors and replay reproducibility before scaling. Process sensitive archives locally with explicit consent and appropriate access controls; no raw conversations, private identifiers or production memory belong in the public repository or external inference services. The target release, schema and acceptance thresholds remain open. No implementation or data import is implied by this plan.
 
 ## Acknowledgement
