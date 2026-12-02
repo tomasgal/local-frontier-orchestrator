@@ -65,26 +65,91 @@ Detailed historical implementation notes remain in versioned release documents a
 
 ## Architecture and G2
 
-~~~text
-user request -> L0 source evidence + bounded context
-                          |
-                  explicit LOCAL route
-                          |
-              CPU contract / eligibility
-                |                     |
-          typed D1                D2b / D3
-          exact result     PRE + buffered generation
-                                      |
-                    selective aggregation / adjudication
-                                      |
-                              POST assessment
-                                      |
-                          bounded advice / revision
-                                      |
-                      final answer + L0 provenance
-                         |                    |
-                   SQLite processing    L4 via outbox
-~~~
+GitHub renders this v9.7.1 overview directly from Mermaid. It intentionally shows the
+stable architectural boundaries rather than every historical P-series research module.
+
+```mermaid
+flowchart TD
+    U[User] --> L[LFO.ps1]
+    L --> Q[QwenChat.ps1]
+
+    Q <--> MR[L1-M metacognitive routing<br/>PRE / POST]
+    Q -->|FRONTIER| C[Codex CLI / frontier]
+    C -->|frontier result| Q
+
+    Q -->|LOCAL| GE{G2 eligibility / mode}
+    GE -->|ordinary or NOT_EVALUATED| O[Ollama / main Qwen]
+    GE -->|eligible deterministic / semantic| G2[G2 epistemic mediation<br/>D1 / D2b / D3 + PRE/POST review]
+    G2 -->|generator / reviewer when needed| O
+    O -->|candidate answer| G2
+    O -->|ordinary LOCAL answer| Q
+    G2 -->|bounded result| Q
+
+    Q -->|final turn + context| M[QwenMemory.ps1]
+    M --> L0[(L0 JSONL<br/>raw evidence + stage provenance)]
+    M --> L1[(L1 / L1-M<br/>working + routing state)]
+    M --> L2[(L2 SQLite<br/>typed factual memory)]
+    M --> L3[(L3 SQLite<br/>retrieval index)]
+
+    M -.->|post-L0| P[G2 / L4 persistence]
+    P --> GP[(G2 processing SQLite<br/>+ L4 outbox)]
+    P --> ES[L4 EpistemicStore]
+    GP -->|reported observations| ES
+    ES --> S[(SurrealDB / L4)]
+    Q -.->|explicit /analyze| A[L4 runtime / A1-A2 analytics]
+    A --> ES
+```
+
+The two metacognitive mechanisms have different responsibilities. **L1-M** changes or
+observes routing decisions using independent Complexity and ExternalNeed dimensions.
+**G2** evaluates eligible explicit LOCAL interactions using detector-free deterministic
+competencies and, on the admitted UMA reference profile, optional semantic PRE/POST
+mediation. Missing semantic detection is `NOT_EVALUATED`, not evidence that a turn is
+clear. G2 processing state remains separate from L2 factual memory.
+
+The detailed source-level topology is maintained in
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The interactive repository-level map is
+available in [GitDiagram](https://gitdiagram.com/tomasgal/local-frontier-orchestrator).
+
+For architecture/diagram generators, the principal v9.7.1 edges are explicitly:
+
+```text
+User -> LFO.ps1
+LFO.ps1 -> src/QwenChat.ps1
+
+src/QwenChat.ps1 -> src/LfoMetacognitiveRouting.ps1
+src/QwenChat.ps1 -> Ollama runtime
+src/QwenChat.ps1 -> Codex CLI
+Codex CLI -> src/QwenChat.ps1
+
+src/QwenChat.ps1 -> src/LfoG2InstalledRuntime.ps1
+src/QwenChat.ps1 -> src/LfoEpistemicController.ps1
+src/QwenChat.ps1 -> src/LfoG2P123Runtime.ps1 [installed deterministic competencies]
+src/QwenChat.ps1 -> src/LfoG2P128Runtime.ps1 [reference semantic path when ready]
+src/LfoG2P128Runtime.ps1 -> FastFlowLM / optional NPU detectors
+
+src/QwenChat.ps1 -> src/QwenMemory.ps1
+src/QwenMemory.ps1 -> L0 JSONL
+src/QwenMemory.ps1 -> L1 memory
+src/QwenMemory.ps1 -> src/LfoMemoryStore.ps1
+src/LfoMemoryStore.ps1 -> L2 SQLite
+src/QwenMemory.ps1 -> src/LfoL3Runtime.ps1
+src/QwenMemory.ps1 -> src/LfoL3Indexer.ps1
+src/LfoL3Runtime.ps1 -> src/LfoL3Planner.ps1
+src/LfoL3Runtime.ps1 -> src/LfoL3Store.ps1
+src/LfoL3Indexer.ps1 -> src/LfoL3Store.ps1
+src/LfoL3Store.ps1 -> L3 SQLite
+
+src/QwenMemory.ps1 -> src/LfoL4Runtime.ps1 [optional post-L0 legacy L4 callback]
+src/QwenMemory.ps1 -> src/LfoEpistemicController.ps1 [post-L0 G2 ledger callback]
+src/LfoG2P120Runtime.ps1 -> src/LfoG2ProcessingStore.ps1
+src/LfoG2ProcessingStore.ps1 -> src/LfoEpistemicStore.ps1 [L4 outbox]
+src/LfoL4Runtime.ps1 -> src/LfoEpistemicStore.ps1
+src/LfoEpistemicStore.ps1 -> SurrealDB
+src/QwenChat.ps1 -> src/LfoL4Runtime.ps1 [/analyze]
+src/LfoL4Runtime.ps1 -> src/LfoEpistemicObservatory.ps1 [/analyze]
+src/LfoL4Runtime.ps1 -> src/LfoEpistemicInteractionAnalytics.ps1 [/analyze]
+```
 
 G2 addresses six epistemic competencies: integrity, selection, inference, independence, calibration and revision (E1–E6). A detector produces provisional defect/clear/unknown judgments; missing or invalid detections cannot establish a clear finding. Reference authorization depends on admitted installation, policy, roles, exact reference Ollama digest and 16k context. Transport identity is checked for NPU responses, not a cryptographic pin of NPU weights. Alternative bindings do not inherit active authorization.
 
