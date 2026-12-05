@@ -1,7 +1,8 @@
 # Semantic edge extraction from a historical literary corpus — Shishuo
 
 **Started:** 2026-12-01  
-**Status:** exploratory development and regression testing; full-corpus candidate extraction initiated by the operator, completion not yet verified.  
+**Status at the initial checkpoint (2026-12-01):** exploratory development and regression testing; full-corpus candidate extraction initiated by the operator, completion not yet verified at that checkpoint.  
+**Follow-up (2026-12-05):** [Qualitative research report — semantic fidelity in neural–symbolic knowledge workflows](SHISHUO_QUALITATIVE_RESEARCH_REPORT.md), covering completed corpus consolidation, model audit, SurrealDB materialization, graph analytics and LFO retrieval diagnostics through Shishuo v6.2b. This earlier document is retained as a historical development record; independent semantic and cross-corpus validation remain open.
 **Platform:** MINISFORUM MS-S1 MAX, AMD Ryzen AI Max+ 395, Radeon 8060S integrated GPU, 128 GB unified memory.
 
 ## Research question and corpus
