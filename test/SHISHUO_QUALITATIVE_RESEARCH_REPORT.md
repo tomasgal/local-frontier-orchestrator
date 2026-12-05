@@ -2,7 +2,7 @@
 
 **Exploratory qualitative research report with descriptive quantitative results**  
 **Research period:** 1–5 December 2026  
-**Status:** completed exploratory case study through Shishuo v6.2b; independent semantic validation and cross-corpus replication remain open.  
+**Status:** completed exploratory case study through Shishuo v6.2b, extended with editorial screening (pilot and SR2) and selected source-grounded follow-up; independent semantic validation and cross-corpus replication remain open.  
 **Reference platform:** MINISFORUM MS-S1 MAX, AMD Ryzen AI Max+ 395, Radeon 8060S integrated GPU, 128 GB unified memory.  
 **LFO reference release:** [v9.7.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.1).
 
@@ -239,6 +239,56 @@ Transfer to longitudinal human–AI dialogue analysis, including the proposed HA
 The Shishuo project demonstrates a feasible evidence-linked neural–symbolic workflow for a complete literary collection and provides diagnostic evidence that meaning can be altered at multiple interfaces independently of structural validity. Its principal scientific contribution at this stage is the documented process of exposing assumptions to counterexamples, preserving the resulting evidence, and refining operational representations and tests. The resulting graph and CLI are enabling instruments for further research.
 
 The study supports a methodological distinction between technical integrity, source-faithful representation, evidence coverage, audit judgment and answer quality. It establishes specific failures and successful local remedies; it does not establish that a knowledge graph makes a model generally more truthful. Generalization requires further books and independently assessed cases. The case is best treated as a completed exploratory phase that informs a prospective comparative research programme.
+
+## 11. Editorial screening and source-grounded follow-up (5 December 2026)
+
+### 11.1 Research question and design
+
+A subsequent application investigated whether knowledge-graph anomalies can identify passages requiring revision of the Slovak translation or its editorial apparatus. A defect in an extracted proposition is not, by itself, evidence of a defect in the source text. The first pilot comprised 24 purposively selected anecdotes, including two comparison cases without the selected audit flags. Prompts supplied the Slovak text and model audit material. The revised SR2 experiment comprised 301 independently specified review tasks across 271 distinct anecdotes: A (60 identity cases), B (137 semantic/philological anomalies), C (104 candidates for editorial enrichment). A omitted prior identity verdicts; B supplied formal claims but withheld prior audit judgments and reasons; C used source-text indicators rather than earlier model verdicts. B included six supported-claim comparison cases, not independently established negatives. Tasks were imported into the existing LFO v9.7.1 chat using LOCAL routing and flat-file exports. No integrated Shishuo knowledge provider, new release or enforced turn-level memory isolation was used. The output contract requested a short verdict, source locator, verbatim evidence and a reason or review question. Selection and prompt framing changed between rounds, so the comparison is exploratory and confounded, not a paired causal experiment.
+
+### 11.2 Descriptive results and contract fidelity
+
+All 24 pilot responses were exported; 10 passed the pilot's format checker and 14 required review. Verdicts: CHECK_NOTE 19, CHECK_TRANSLATION 4, CHECK_IDENTITY 1. No response selected GRAPH_ONLY, NO_ISSUE or UNCERTAIN. Both unflagged comparison cases received CHECK_NOTE.
+
+All 301 SR2 responses were exported. Recounting the principal verdicts from raw responses after normalizing formatting gives:
+
+| Track | Tasks | KEEP | GRAPH_ONLY | CHECK_IDENTITY | ENRICH | CHECK_NOTE |
+|---|---:|---:|---:|---:|---:|---:|
+| A: identity | 60 | 52 | 0 | 8 | 0 | 0 |
+| B: anomalies | 137 | 44 | 92 | 0 | 0 | 1 |
+| C: enrichment | 104 | 98 | 0 | 0 | 6 | 0 |
+| Total | 301 | 194 | 92 | 8 | 6 | 1 |
+
+Only 15/301 (4.98%) SR2 answers proposed an editorial review or enrichment; 286/301 indicated no change to the text or a graph-only correction. No CHECK_TRANSLATION verdict occurred. These are output classifications, not validated editorial accuracy. The unchanged comparison cases all received KEEP in track B; this does not establish specificity.
+
+The raw collector marked all 301 SR2 responses REVIEW_REQUIRED: all omitted the expected initial task identifier, 96 had missing/duplicate END markers, and 52 were flagged for non-verbatim quotations. These counts describe the collector's diagnostics and overlap; missing fields and markup can affect the latter checks. Recovery of a main verdict does not make the entire output schema valid. Deterministically assigning known task IDs and source locators at the runtime boundary would avoid unnecessary generation of metadata; exact-quote checking should remain separate from semantic support.
+
+### 11.3 Qualitative counterexamples
+
+The initial pilot's case 1.1 correctly reasoned that a negated opposition relation was a graph error, yet issued CHECK_TRANSLATION. In SR2 the same diagnostic case received KEEP despite the explicit polarity discrepancy. In 9.15 the model proposed a correction that misidentified the participant whose foot was stepped on. In 2.33 the model confidently distinguished the inflected Slovak surface form of Wang Dao from the same historical person mentioned in dialogue. The classical narrative and commentary support coreference to Wang Dao (王導). In 24.12 the first pilot denied a name's occurrence despite its presence in the narrative. These cases distinguish label–rationale inconsistency, evidence omission, false negative detection, morphological normalization and unauthorized revision. They motivate a hypothesis of audit-framing-induced defect seeking, as well as an opposing risk of excessively conservative KEEP decisions. No rate of false positives or negatives can be estimated without independent reference annotation and matched prompts. The change in verdict distribution does not establish causation, general model improvement or G2 efficacy.
+
+### 11.4 Frontier-assisted philological follow-up
+
+Selected cases were checked against public digitized Chinese texts and biographical references, reusing historical research from the earlier identity phase. This follow-up was performed by the external assistant, not by LOCAL LFO and not as a controlled model comparison. It yielded a separate, unpublished working editorial copy with 13 bounded changes to modern editorial notes, covering 13 anecdotes, and a 53-profile working name index (52 existing reference profiles plus Liu Linzhi). The index preserves evidence status and does not resolve every occurrence. The 36 chapter files and 1,130 anecdote identifiers are retained; a deterministic comparison excluding the modern note lines confirms no narrative changes. The published edition and frozen graph are unchanged. Authorial review remains necessary; no complete collation of every passage against the published PDF or a critical Chinese edition has been performed.
+
+Representative source-grounded decisions:
+
+- Distinguish Wang Cheng 王澄 (Pingzi 平子, Aping 阿平) from Wang Cheng 王承 (Anqi 安期); add character-level identifiers in notes to 5.31, 8.51, 9.15, 26.6 and 31.2. The relevant biographies are in *Jin shu* [43](https://zh.wikisource.org/wiki/晉書/卷043) and [75](https://zh.wikisource.org/wiki/晉書/卷075). Wang Shu's parentage is explicit in the latter. The note to 31.2 additionally corrects a Slovak grammatical defect.
+- In 2.33, [Yanyu 33](https://zh.wikisource.org/zh-hant/世說新語/言語), preserve grammatical inflection and clarify that the host and the person invoked by Gu He are Wang Dao. The cited Deng Can *Jin ji* supports the identification. In 5.53 clarify that Anshi 安石 and Sikuang 思曠 designate Xie An and Ruan Yu, respectively, not Liu Tan ([Fangzheng](https://zh.wikisource.org/zh-hant/世說新語/方正); [Jin shu 49](https://zh.wikisource.org/wiki/晉書/卷049)).
+- In 23.38, the *Zhongxing shu* as quoted in the [Rendan commentary](https://zh.wikisource.org/zh-hant/世說新語/任誕) identifies Liu Linzhi 劉驎之 with the alternate name 遺民; distinguish this occurrence from Pei Wei 裴頠, courtesy name 逸民 ([Yanyu 23](https://zh.wikisource.org/zh-hant/世說新語/言語)). This does not resolve every historical occurrence of Liu Yimin. In 25.3 add the two characters 周 and 群 to explain the name-based wordplay ([Paidiao 3](https://zh.wikisource.org/zh-hant/世說新語/排調)).
+- In 2.13 and 2.22, distinguish Liu Xiaobiao's commentary from the narrative and name the *Wei shu* (魏書), *Mengzi* and the alternate attribution to Hua Lingsi ([Yanyu](https://zh.wikisource.org/zh-hant/世說新語/言語)). In 19.18 identify the Zhou genealogy 周氏譜 as the cited alternative to the concubine account; in 19.20 preserve the commentator's suspicion that the anecdote derives from a parallel involving Meng Zong ([Xianyuan](https://zh.wikisource.org/wiki/世說新語/賢媛)). Neither alternative tradition is thereby proven historically true. Other suggested note enrichments remain pending source review.
+
+### 11.5 Corpus-based comparison: feasibility and limits
+
+A targeted literature and resource search identified the [Slovak-Chinese Parallel Corpus](https://fphil.uniba.sk/katedry-a-odborne-pracoviska/katedra-vychodoazijskych-studii/veda/slovensko-cinsky-paralelny-korpus/the-slovak-chinese-parallel-corpus), developed at the Department of East Asian Studies, Comenius University. Gajdoš, Ľ. (2013), [Slovensko-čínsky paralelný korpus](https://fphil.uniba.sk/fileadmin/fif/katedry_pracoviska/kvas/SOS_12_2/gajdos.pdf), describes its initial pedagogical basis in translation-course material and prospective corpus-linguistic use. The project page returned an error on attempted retrieval; current access and classical literary coverage were not established. No concordance was actually executed. The [Slovak National Corpus](https://korpus.sk/) can support target-language grammar, inflection and collocation checks subject to registration and genre selection; it cannot establish fidelity to a classical Chinese passage. [HANKU](https://fphil.uniba.sk/katedry-a-odborne-pracoviska/katedra-vychodoazijskych-studii/hanku-corpora/) is primarily a modern Chinese reference resource, not a validated classical Chinese–Slovak alignment.
+
+SciSpace discovery identified Sun, W., Kozlova, I., and Chang, F. (2022), [Hacia estudios traductológicos del chino clásico: elaboración de un corpus paralelo chino clásico-español](https://scispace.com/papers/hacia-estudios-traductologicos-del-chino-clasico-elaboracion-1hml20k8), a methodological precedent for an ad hoc classical Chinese parallel corpus. Lomová, O. (2022), [Czecho(slovak) Sinology](https://scispace.com/papers/czecho-slovak-sinology-1t3zo23a), provides disciplinary context rather than a parallel dataset. The records were assessed at discovery/abstract level, not full-text systematic review. The search did not establish the availability of a sufficiently comparable ready-made classical Chinese–Slovak corpus.
+
+A feasible future method is to construct a licensed, versioned alignment of classical Chinese source passages and Slovak translations, distinguishing Liu Yiqing's narrative, Liu Xiaobiao's commentary, cited authorities and the modern editorial voice. Align by work/chapter/anecdote and segment, with many-to-many mappings and explicit omissions/additions, rather than forcing sentence equivalence. Retain original script and variant forms; distinguish personal, courtesy, childhood names, offices and Slovak inflection. Evaluate target-language usage separately using appropriate Slovak literary/translation concordances. Use other independently selected books and independent annotation for generalization; the existing Shishuo alignment is a development corpus, not independent replication. This follow-up requires philological judgment, source access and rights review; it is not an obligation to expand the LFO deterministic core or to automate book editing.
+
+### 11.6 Reproducibility and implications
+
+Locally retained pilot results SHA-256: `91e4f4d3bff26a03ddf5732636248a09af3c8672e627211c1b32a1e8f7c4263d`; SR2 results SHA-256: `d9c22c8df9af34613ae6b25ae722bb6cdb434c13123570497b38c1cbe46926d6`. Counts were checked from the result archives and collector reports, principal SR2 verdicts independently recounted from raw files. The editorial copy is not part of this public repository. Raw corpus, logs, private research cache paths and personal data are not published. The follow-up supports separate evaluation of source fidelity, retrieval, model judgment, revision warrant and metadata integrity. It provides concrete editorial benefits through externally checked cases but no proof that an automated local reviewer can certify the translation.
 
 ## Evidence and reproducibility notes
 
