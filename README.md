@@ -281,6 +281,8 @@ Other v9.7.x optimization work remains a backlog. v9.8 and v9.9 are not assigned
 
 ## Research and documentation
 
+**Companion corpus research:** [Semantic fidelity in neural–symbolic knowledge workflows — Shishuo qualitative case study](test/SHISHUO_QUALITATIVE_RESEARCH_REPORT.md) (5 December 2026). Exploratory evidence-linked extraction, audit, SurrealDB materialization, knowledge-graph analytics and LFO retrieval diagnostics; independent semantic and cross-book validation remain open. See also the [evaluation suite](test/README.md).
+
 [Human–AI Bias Balancer / Balancing the Loop](docs/HUMAN_AI_BIAS_BALANCER.md) · [Generic Epistemic Mediator](docs/GENERIC_EPISTEMIC_MEDIATOR.md) · [CES](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Research tooling](docs/RESEARCH_TOOLING_V965.md) · [Dissemination](docs/DISSEMINATION.md) · [Proposed Russian propaganda resilience audit](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md) · [L4 recording and analysis](docs/L4_RECORDING_MANUAL_ANALYSIS.md) · [Security hardening](docs/SECURITY_HARDENING_V964.md) · [Runtime priority study](docs/RUNTIME_PRIORITY_EXPERIMENT_V963.md).
 
 Earlier releases and frozen L2/L3/L4 milestones are immutable evidence. The research runner and frozen-response/replay tooling remain separate from normal production memory. The independent [Codex Frontier Memory project](https://github.com/tomasgal/codex-frontier-memory) provides memory for standalone Codex sessions.
