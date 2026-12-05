@@ -45,7 +45,9 @@ The consolidated report is the public summary for D03–D07 and supplementary ex
 
 ## Companion corpus experiment — 2026-12-01
 
-[Shishuo semantic edge extraction](SHISHUO_SEMANTIC_EDGE_EXPERIMENT.md): exploratory two-pass candidate knowledge-graph workflow on the AMD University Program-supported MINISFORUM MS-S1 MAX, using a Slovak translation of *Shishuo Xinyu* (36 chapters, 1,130 anecdotes). The current harness calls local Ollama directly; it is separate from the frozen D01–D07 suite and does not establish G2 efficacy.
+[Shishuo semantic edge extraction](SHISHUO_SEMANTIC_EDGE_EXPERIMENT.md): initial exploratory two-pass candidate knowledge-graph workflow on the AMD University Program-supported MINISFORUM MS-S1 MAX, using a Slovak translation of *Shishuo Xinyu* (36 chapters, 1,130 anecdotes).
+
+**Follow-up, 2026-12-05:** [Qualitative research report — semantic fidelity in neural–symbolic knowledge workflows](SHISHUO_QUALITATIVE_RESEARCH_REPORT.md). The exploratory case study covers completed corpus consolidation, claim audit, identity candidates, SurrealDB transport fidelity, graph projections, deterministic replay and selected LFO retrieval diagnostics. Direct local extraction and the subsequent interactive LFO tests remain separate from the frozen D01–D07 suite; neither establishes G2 efficacy or cross-corpus generalization.
 
 ## How to replicate the validation campaign
 
