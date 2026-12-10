@@ -37,7 +37,7 @@ The consolidated report is the public summary for D03–D07 and supplementary ex
 
 ### Next research steps
 
-- G11 / v9.7.2: compare detector-free, same-model multi-role and small-model cascades under matched budgets; preserve deterministic bypass, admission and fault invariants.
+- G11 / v9.7.2: compare detector-free, same-model multi-role and small-model cascades under matched budgets; preserve deterministic bypass, admission and fault invariants. In the same release line, complete one bounded [research evaluation contract hardening milestone](../docs/G11_RESEARCH_EVALUATION_CONTRACT.md): separate phenomenon/correctness/utility, formalize study-detector provenance, support trial-local A2-compatible evaluation, detect design leakage and report parameter plateaus/operating regions.
 - G12 / v9.7.3: evaluate task-sensitive revision warrant, reviewer independence, bounded adjudication and longitudinal mediation.
 - Separately investigate semantic routing coverage, shared timeout budgets, literal-copy handling and relevance of memory output.
 - Extend hardware evaluation to optional profiles, repeated workloads, latency distributions, throughput, memory allocation, thermals and energy. Do not treat unmeasured conditions as passed.

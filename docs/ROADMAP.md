@@ -7,7 +7,7 @@ P132C DEV technical acceptance passed 13/13 gates and 25 live turns. P133 refere
 ### v9.7.1 released; planned v9.7.2 and v9.7.3
 
 - v9.7.1: released; deterministic G2 without NPU, explicit detector-free CPU/GPU profiles, metacognitive routing and memory authority options. See [release notes](RELEASE-v9.7.1.md).
-- v9.7.2: evaluate single-model and serial small/main-model G2 configurations without NPU, with separate calibration and acceptance.
+- v9.7.2: evaluate single-model and serial small/main-model G2 configurations without NPU, with separate calibration and acceptance. Include one bounded **research evaluation contract hardening** milestone covering phenomenon/correctness/utility separation, a study-detector adapter, trial-local A2-compatible research harness, design-leakage audit and plateau/operating-region reporting. See [G11 research evaluation contract milestone](G11_RESEARCH_EVALUATION_CONTRACT.md).
 - v9.7.3: epistemic arbitration and longitudinal epistemic mediation based on cumulative L4 observations (P2 successor). Evaluate each against the accepted G2 baseline and isolate the two effects before integration. Implement both if individually accepted; otherwise definitively reject the P2 successor if it fails to demonstrate warranted incremental benefit. Preserve abstention, evidence provenance, non-personalizing mediation and existing authority boundaries. The [historical L4-P2 experiment](L4_P2_FROZEN_BASELINE.md) remains closed and frozen; this is a new scope, not reactivation of the old adapter.
 
 ## Current programme — L2 CLOSED → L3 CLOSED → L4 operational recording / frozen research milestones
