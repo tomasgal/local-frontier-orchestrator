@@ -37,8 +37,9 @@ try{
     try{& $prepare $backup $target $draft}catch [IO.IOException]{$refused=$true}
     if(!$refused -or $before -cne (@((Get-FileHash $old,$fresh).Hash) -join '')){throw 'Overwrite guard'}
     $wrapper=Join-Path $root 'install/Install-LFO972.ps1'
+    $rejected=$false; try{& $wrapper -SourceCommit ('a'*40) -InstallRoot (Join-Path $work 'empty') -Profile CPU -PreflightOnly}catch{$rejected=$_.Exception.Message -like 'SourceCommit differs from pinned v9.7.2 runtime.*'}; if(-not $rejected){throw 'Wrong source commit was not rejected'}
     foreach($profile in 'CPU','GPU'){
-        & powershell.exe -NoProfile -File $wrapper -SourceCommit ('a'*40) -InstallRoot (Join-Path $work 'empty') -Profile $profile -PreflightOnly
+        & powershell.exe -NoProfile -File $wrapper -InstallRoot (Join-Path $work 'empty') -Profile $profile -PreflightOnly
         if($LASTEXITCODE){throw 'Preflight failed'}
     }
     foreach($name in 'Configuration','G2ModelConfig','ModelControl','G2InstalledRuntime','UmaBootstrapContract','CodexInstallerGuard'){

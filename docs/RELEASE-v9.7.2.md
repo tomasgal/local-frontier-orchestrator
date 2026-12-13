@@ -1,4 +1,4 @@
-# LFO 9.7.2 release candidate
+# LFO v9.7.2
 
 **Local preparation only.** [Technical integration](G11_M07.md) passed. [Development calibration](research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) closed negative. Installed G2 retains competency admission and OBSERVE defaults. A is the default study architecture. B and C require explicit isolated DEV admission. The auxiliary default is qwen3.5:4b. No automatic fallback. Control Token Isolation defaults to ON for missing settings and rejects known markers. OFF retains legacy behavior. Native segment isolation remains unavailable.
 
@@ -39,3 +39,12 @@ The two complete case studies remain outside the software distribution. Their ou
 2. Keep DEV history private. Historical public commits contain account paths, contact details and author metadata. Use the reviewed standalone tree with neutral commit metadata for a history-free distribution. Preserve public authorship credits. Publishing a descendant of existing main retains its ancestry. Choose the destination explicitly and never rewrite existing refs or tags.
 3. After authorization verify exact source, destination, profile pins and installer blob. Bind the release to the approved immutable commit. Prepare a separately pinned wrapper and verify its download and installer hash against the approved destination. Record SHA-256 for distributable artifacts. Keep prior versions available for rollback.
 4. Only with explicit publication authorization create the immutable v9.7.2 tag and release. Production rollout requires separate approval. No efficacy claim, calibration restart or bundled private data.
+
+
+## Distribution identity
+
+Accepted runtime commit: 384a356a3cfb5f5f2342bb90840269037c4d96fe
+
+Installer Git blob: 2e1f86db5132dc037b922ab4a885220edcce56e1
+
+The v9.7.2 release tag identifies the distribution commit containing the pinned wrapper and final documentation. The accepted runtime is its direct parent. Production rollout remains separate from publication.

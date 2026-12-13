@@ -1,10 +1,10 @@
 # Local Frontier Orchestrator (LFO)
 
-**v9.7.2 release candidate | Local review across model families**
+**v9.7.2 | Model-independent epistemic mediation**
 
 [Release and migration](docs/RELEASE-v9.7.2.md) | [Windows bootstrap](docs/BOOTSTRAP_V9.7.2.md) | [Development study](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) | [Case studies](case-studies/README.md)
 
-A remains the default. Control Token Isolation defaults to ON and blocks recognized markers. Native segment isolation is unavailable. Memory compaction retains pending work on invalid results. No NPU is required. Self-review and auxiliary review remain isolated DEV experiments. Neither met the full calibration criteria. The candidate has no published tag or installer pin yet.
+A remains the default. Control Token Isolation defaults to ON and blocks recognized markers. Native segment isolation is unavailable. Memory compaction retains pending work on invalid results. No NPU is required. Self-review and auxiliary review remain isolated DEV experiments. Neither met the full calibration criteria. The release bootstrap pins the accepted runtime commit and verifies the installer Git blob.
 
 ## Published baseline v9.7.1
 
@@ -12,37 +12,33 @@ A remains the default. Control Token Isolation defaults to ON and blocks recogni
 
 G2 is designed as a **domain-agnostic epistemic mediation layer** for the coupled human–AI cognitive system. It targets structural failures of integrity, evidence selection, inference, independence, calibration, and revision rather than a single bias or application domain. Potential research applications include sycophancy mitigation, misinformation resilience, propaganda susceptibility auditing, source manipulation detection, and calibrated human–AI reliance. These are research directions, not claims of validated cross-domain efficacy or operational propaganda detection. See the [proposed Russian propaganda resilience research project](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md) for a concrete domain-specific evaluation protocol.
 
-[Release notes](docs/RELEASE-v9.7.1.md) · [Installation](docs/BOOTSTRAP_V9.7.1.md) · [G2 research report](research/g2/G2_IMPLEMENTATION_REPORT.md) · [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Roadmap](docs/ROADMAP.md)
+[Release notes](docs/RELEASE-v9.7.2.md) · [Installation](docs/BOOTSTRAP_V9.7.2.md) · [G2 research report](research/g2/G2_IMPLEMENTATION_REPORT.md) · [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Roadmap](docs/ROADMAP.md)
 
-## v9.7.1 — quick install (Windows PowerShell 5.1)
+## v9.7.2 - quick install (Windows PowerShell 5.1)
 
-Choose one profile. Review the wrapper before execution. The wrapper is maintained on main and pins the immutable v9.7.1 runtime commit and installer blob; it refuses a nonempty install root unless explicitly launching a matching installation.
+Review the version-pinned wrapper before execution. Choose one profile.
 
-**UMA (optional NPU)**
+**UMA**
 
-~~~powershell
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/main/install/Install-LFO971.ps1" -OutFile "$env:TEMP\Install-LFO971.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO971.ps1" -Profile UMA
-~~~
+```powershell
+Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.2/install/Install-LFO972.ps1" -OutFile "$env:TEMP\Install-LFO972.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO972.ps1" -Profile UMA
+```
 
-**CPU only**
+**CPU**
 
-~~~powershell
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/main/install/Install-LFO971.ps1" -OutFile "$env:TEMP\Install-LFO971.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO971.ps1" -Profile CPU
-~~~
+```powershell
+Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.2/install/Install-LFO972.ps1" -OutFile "$env:TEMP\Install-LFO972.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO972.ps1" -Profile CPU
+```
 
-**GPU only**
+**GPU**
 
-~~~powershell
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/main/install/Install-LFO971.ps1" -OutFile "$env:TEMP\Install-LFO971.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO971.ps1" -Profile GPU
-~~~
+```powershell
+Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.2/install/Install-LFO972.ps1" -OutFile "$env:TEMP\Install-LFO972.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO972.ps1" -Profile GPU
+```
 
-| Profile | Generator | Context | Installed G2 |
-|---|---|---:|---|
-| UMA | Qwen3.5 35B-A3B Q8 | 16384 | Deterministic, eligible hybrid, optional Nano + Nemotron |
-| CPU | Qwen3.5 4B Q4 | 5120 | Deterministic; semantic NOT_EVALUATED |
-| GPU | Qwen3.5 4B Q4 | 8192 | Deterministic; semantic NOT_EVALUATED |
+NPU is optional. UMA requires compatible native Ollama and existing reference model weights. Architecture A remains the default. B/C remain experimental.
 
-Fresh UMA installation requires running compatible native Ollama and existing 35B weights. FastFlowLM and provisioned NPU models are optional for ordinary use, required for reference semantic mediation. CPU/GPU use one generator without auxiliary models. Existing v9.7.1 installations may use the same wrapper with `-LaunchExisting` to start without reinstalling.
+[Research report](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) | [Case studies](case-studies/README.md)
 
 ## What is new in v9.7.1
 
