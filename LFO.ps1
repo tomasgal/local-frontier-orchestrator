@@ -28,6 +28,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell may inherit a module path from a PowerShell 7/SSH parent.
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    $systemModules = Join-Path $PSHOME 'Modules'
+    if (($env:PSModulePath -split ';') -notcontains $systemModules) {
+        $env:PSModulePath = $systemModules + ';' + $env:PSModulePath
+    }
+}
 if (-not $InternalBatchChild -and -not $Configure -and -not $Experiment -and -not $Resume) { Write-Host 'Starting LFO . . .' -ForegroundColor Yellow }
 chcp 65001 > $null
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -1449,6 +1456,10 @@ try {
 
     if ($Resume) { throw '-Resume is valid only with -Experiment.' }
 
+    # Restart the interactive session only after its existing cleanup completes.
+    do {
+    $state = Get-LfoInstallState $resolvedInstallRoot
+    $chatExitCode = 0
     . (Join-Path ([string]$state.AppRoot) 'src/LfoConfiguration.ps1')
     . (Join-Path ([string]$state.AppRoot) 'src/LfoG2InstalledRuntime.ps1')
     $project = $null
@@ -1589,6 +1600,7 @@ try {
         $psi.FileName = 'powershell.exe'
         $psi.Arguments = $argLine
         $psi.UseShellExecute = $false
+        $psi.EnvironmentVariables['LFO_INTERACTIVE_RESTART'] = '1'
         [void]$psi.EnvironmentVariables.Remove('LFO_KNOWLEDGE_QUESTION')
         if ($Question) { $psi.EnvironmentVariables['LFO_KNOWLEDGE_QUESTION'] = $Question }
         foreach ($name in @('LFO_L4_ENABLED','LFO_L4_ENDPOINT','LFO_L4_RUNTIME_CREDENTIAL','LFO_L4_OBSERVABILITY')) {
@@ -1602,7 +1614,7 @@ try {
             [void](Set-LfoProcessPriority -ProcessId $chat.Id -Priority $runtimePriority)
             $chat.WaitForExit()
             $chatExitCode = [int]$chat.ExitCode
-            if ($chatExitCode -ne 0) { throw "QwenChat exited with code $chatExitCode." }
+            if ($chatExitCode -notin @(0,75)) { throw "LFO chat exited with code $chatExitCode." }
         } finally {
             if ($chat) { $chat.Dispose() }
         }
@@ -1613,6 +1625,12 @@ try {
         if ($null -ne $ownedSurreal) { Stop-LfoOwnedProcessTree $ownedSurreal.Process }
         if ($null -ne $ownedKnowledgeSurreal) { Stop-LfoOwnedProcessTree $ownedKnowledgeSurreal.Process }
     }
+    if ($chatExitCode -eq 75) {
+        # Never replay a one-shot question. Session-only settings are reloaded
+        # from persisted configuration; explicit launcher overrides remain.
+        $Question = $null
+    }
+    } while ($chatExitCode -eq 75)
     exit 0
 } catch {
     Write-Host ''
