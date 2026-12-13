@@ -2,7 +2,7 @@
 
 ## v9.7.2 released — 2026-12-13
 
-M07 technical integration passed; calibration closed negative, confirmatory freeze HOLD, V4/V5 not executed. M08 technical release acceptance passed and [v9.7.2](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2) was published as an immutable release. Subsequent in-place deployment and maintenance-candidate startup succeeded on GPU and UMA hosts, as reported by the operator. Maintenance publication and separate live `/restart` verification remain open. See [release and maintenance status](RELEASE-v9.7.2.md). Functional successor scopes remain v9.7.3 arbitration, v9.7.4 offline Kiwix, v9.7.5 systematic retrieval/generation validation and v9.7.6 ERO.
+M07 technical integration passed; calibration closed negative, confirmatory freeze HOLD, V4/V5 not executed. M08 technical release acceptance passed and [v9.7.2](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2) was published as an immutable release. Subsequent in-place deployment and maintenance-candidate startup succeeded on GPU and UMA hosts, as reported by the operator. Live `/restart` was operator-confirmed and [v9.7.2.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2.1) was published as a separate immutable maintenance release on 13 December 2026. Historical-memory readback and the complete final-wrapper migration matrix are not separately established. See [release and maintenance status](RELEASE-v9.7.2.md). Functional successor scopes remain v9.7.3 arbitration, v9.7.4 offline Kiwix, v9.7.5 systematic retrieval/generation validation and v9.7.6 ERO.
 
 ## v9.7.0 G2 — 2026-11-29
 
