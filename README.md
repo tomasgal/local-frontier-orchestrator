@@ -45,6 +45,8 @@ G2 addresses structural integrity, evidence selection, inference, independence, 
 
 ## v9.7.2 - quick install (Windows PowerShell 5.1)
 
+**Maintenance status:** The immutable release below uses a clean-install wrapper. For existing installations, local Ollama discovery, command registration, and the model-neutral console with `/restart`, see the [maintenance candidate notes](docs/BOOTSTRAP_V9.7.2.md#maintenance-candidate). GPU and UMA candidate startup have been confirmed; a separate maintenance release is not yet published.
+
 Review the version-pinned wrapper before execution. Choose one profile.
 
 **UMA**
@@ -287,7 +289,8 @@ Otherwise the reference launcher starts FLM on demand when needed and available.
 | `/route local\|auto\|frontier` | Select routing |
 | `/epistemic off\|observe\|advise\|intervene` | Select G2 mode |
 | `/epistemic status` | Inspect controller |
-| `/config`, `/model` | Configuration manager |
+| `/config`, `/model` | Configuration manager; select G2.Main and press F2 to save model changes for the next launch |
+| `/restart` | Maintenance candidate only: restart chat and reload saved settings without clearing persistent memory |
 | `/think on\|off`, `/stream on\|off` | Inference and display |
 | `/analyze` | Bounded L4 analytics |
 | `/files`, `/import`, `/export`, `/export-log` | Local file and export workflow |
