@@ -7,7 +7,8 @@ param(
     [string]$ExportDirectory,
     [switch]$PreflightOnly,
     [switch]$SkipLaunch,
-    [switch]$LaunchExisting
+    [switch]$LaunchExisting,
+    [switch]$CompleteExisting
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -21,7 +22,71 @@ $base='qwen3.5:35b-a3b-q8_0'
 $alias='lfo-qwen3.5-35b-uma16k:latest'
 $InstallRoot=[IO.Path]::GetFullPath($InstallRoot)
 (Get-Process -Id $PID).PriorityClass='High'
-if($LaunchExisting){
+# Local discovery only: no host-specific paths or previous installation required.
+function Get-LocalOllamaHint {
+    $p=Join-Path $env:LOCALAPPDATA 'LFO\config\install-state.json'
+    if(Test-Path -LiteralPath $p -PathType Leaf){
+        try{return (Get-Content -LiteralPath $p -Raw -Encoding UTF8|ConvertFrom-Json).Ollama}catch{}
+    }
+}
+function Test-UmaBaseStore([string]$Path) {
+    if([string]::IsNullOrWhiteSpace($Path)){return $false}
+    foreach($rel in @('manifests-v2\ollama.com\library\qwen3.5\35b-a3b-q8_0','manifests\registry.ollama.ai\library\qwen3.5\35b-a3b-q8_0')){
+        if(Test-Path -LiteralPath (Join-Path $Path $rel) -PathType Leaf){return $true}
+    }
+    return $false
+}
+function Resolve-UmaOllama {
+    $hint=Get-LocalOllamaHint
+    $exeCandidates=@()
+    foreach($scope in 'Process','User','Machine'){
+        $exeCandidates+=[Environment]::GetEnvironmentVariable('LFO_OLLAMA_EXE',$scope)
+    }
+    if($hint){$exeCandidates+=[string]$hint.Executable}
+    $exeCandidates+=@(Get-Command ollama.exe -CommandType Application -All -ErrorAction SilentlyContinue|ForEach-Object Source)
+    $exeCandidates+=@((Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'),(Join-Path $env:LOCALAPPDATA 'Ollama\ollama.exe'),(Join-Path $env:ProgramFiles 'Ollama\ollama.exe'))
+    $exe=@($exeCandidates|Where-Object {$_ -and (Test-Path -LiteralPath $_ -PathType Leaf)}|Select-Object -Unique -First 1)
+    if(!$exe.Count){
+        foreach($pattern in @('*\ollama.exe','*\*\ollama.exe','*\*\*\ollama.exe')){
+            $exeCandidates+=@(Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA $pattern) -File -ErrorAction SilentlyContinue|ForEach-Object FullName)
+        }
+        $exe=@($exeCandidates|Where-Object {$_ -and (Test-Path -LiteralPath $_ -PathType Leaf)}|Select-Object -Unique)
+        if($exe.Count -gt 1){throw 'Multiple portable Ollama executables found. Set LFO_OLLAMA_EXE to the intended AMD-compatible runtime.'}
+    }
+    if($exe.Count -ne 1){throw 'Existing AMD-compatible Ollama not found. Install it or set LFO_OLLAMA_EXE for a portable installation.'}
+    $exe=[IO.Path]::GetFullPath([string]$exe[0])
+    $preferred=@()
+    foreach($name in 'LFO_OLLAMA_MODELS','OLLAMA_MODELS'){
+        foreach($scope in 'Process','User','Machine'){
+            $preferred+=[Environment]::GetEnvironmentVariable($name,$scope)
+        }
+    }
+    if($hint){$preferred+=[string]$hint.ModelsDirectory}
+    $store=@($preferred|Where-Object {Test-UmaBaseStore $_}|Select-Object -Unique -First 1)
+    if(!$store.Count){
+        $candidates=@((Join-Path $env:USERPROFILE '.ollama\models'))
+        $parent=Split-Path -Parent $exe
+        for($i=0;$i -lt 4 -and $parent;$i++){
+            $candidates+=(Join-Path $parent 'models')
+            $parent=Split-Path -Parent $parent
+        }
+        foreach($pattern in @('*\models\manifests','*\*\models\manifests','*\*\*\models\manifests','*\models\manifests-v2','*\*\models\manifests-v2','*\*\*\models\manifests-v2')){
+            $candidates+=@(Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA $pattern) -Directory -ErrorAction SilentlyContinue|ForEach-Object {Split-Path -Parent $_.FullName})
+        }
+        $store=@($candidates|Where-Object {Test-UmaBaseStore $_}|ForEach-Object {[IO.Path]::GetFullPath($_)}|Select-Object -Unique)
+    }
+    if($store.Count -ne 1){throw 'Cannot uniquely resolve the local UMA base-model store. Set LFO_OLLAMA_MODELS to its existing directory. No model download attempted.'}
+    return [pscustomobject]@{Executable=$exe;ModelsDirectory=[IO.Path]::GetFullPath([string]$store[0])}
+}
+function Save-LfoBootstrapSettings {
+    $settingsPath=Join-Path $InstallRoot 'config/user-settings.json'
+    $settings=[ordered]@{schemaVersion=1;settings=[ordered]@{'Runtime.Device'=$Profile;'Epistemic.Mode'='OBSERVE'}}
+    $bytes=[Text.UTF8Encoding]::new($false).GetBytes(($settings|ConvertTo-Json -Depth 8))
+    $file=[IO.File]::Open($settingsPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try{$file.Write($bytes,0,$bytes.Length)}finally{$file.Dispose()}
+}
+if($LaunchExisting -and $CompleteExisting){throw 'Select either LaunchExisting or CompleteExisting.'}
+if($LaunchExisting -or $CompleteExisting){
     if($ImportDirectory -or $ExportDirectory){throw '-LaunchExisting does not change installation paths.'}
     $statePath=Join-Path $InstallRoot 'config/install-state.json'
     $state=Get-Content -LiteralPath $statePath -Raw -Encoding UTF8|ConvertFrom-Json
@@ -36,6 +101,18 @@ if($LaunchExisting){
         $dirty=@(& git -C $state.AppRoot status --porcelain --untracked-files=no)
         if($LASTEXITCODE -ne 0 -or $dirty.Count){throw 'Installed tracked source is modified.'}
     }
+    if($CompleteExisting){
+        if($PreflightOnly){throw 'CompleteExisting is a write operation, not a preflight.'}
+        if($state.SQLite.SelfTest -cne 'PASS' -or $state.LFO.L4Acceptance -cne 'PASS' -or $state.LFO.G2RuntimeEnabled -ne $true -or !(Test-Path -LiteralPath $state.LFO.ConfigPath -PathType Leaf)){throw 'Base installer acceptance is incomplete; refusing recovery.'}
+        if($Profile -ceq 'UMA'){
+            $tags=Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 5
+            $row=@($tags.models|Where-Object name -ceq $alias)
+            if($row.Count -ne 1 -or $row[0].digest -cne $referenceDigest){throw 'UMA reference alias not verified.'}
+        }
+        Save-LfoBootstrapSettings
+        Write-Host ('BOOTSTRAP_PREPARED '+$Profile+' '+$source+' G2='+$state.LFO.G2RuntimeEnabled)
+        return
+    }
     Write-Host ('BOOTSTRAP_EXISTING_READY '+$Profile+' '+$source)
     if(!$PreflightOnly -and !$SkipLaunch){
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $entry -Device $Profile -Priority High -InstallRoot $InstallRoot
@@ -49,7 +126,47 @@ if(Test-Path -LiteralPath $InstallRoot){
 }
 $reuseUmaAlias=$false
 if($Profile -ceq 'UMA'){
-    $version=Invoke-RestMethod 'http://127.0.0.1:11434/api/version' -TimeoutSec 5
+    $version=$null
+    try{$version=Invoke-RestMethod 'http://127.0.0.1:11434/api/version' -TimeoutSec 3}catch{}
+    if(!$version){
+        if(@(Get-NetTCPConnection -LocalPort 11434 -State Listen -ErrorAction SilentlyContinue).Count){throw 'Port 11434 is occupied without a usable Ollama API; existing listener left untouched.'}
+        $local=Resolve-UmaOllama
+        if($PreflightOnly){Write-Host 'UMA offline discovery: existing executable and base model located; live compatibility not yet verified.';return}
+        # Pass local discovery to the pinned base installer through process environment.
+        $env:LFO_OLLAMA_EXE=$local.Executable
+        $env:LFO_OLLAMA_MODELS=$local.ModelsDirectory
+        $env:OLLAMA_HOST='127.0.0.1:11434'
+        $env:OLLAMA_MODELS=$local.ModelsDirectory
+        $env:OLLAMA_CONTEXT_LENGTH='16384'
+        $env:OLLAMA_NUM_PARALLEL='1'
+        $env:OLLAMA_MAX_LOADED_MODELS='1'
+        $env:OLLAMA_NO_CLOUD='1'
+        $env:OLLAMA_DEBUG='0'
+        $logs=Join-Path $env:LOCALAPPDATA 'LFO-bootstrap-logs'
+        $null=New-Item -ItemType Directory -Path $logs -Force
+        $stamp=[guid]::NewGuid().ToString('N')
+        $stdout=Join-Path $logs ('ollama-'+$stamp+'.stdout.log')
+        $stderr=Join-Path $logs ('ollama-'+$stamp+'.stderr.log')
+        $started=Start-Process -FilePath $local.Executable -ArgumentList 'serve' -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        try{
+            $deadline=(Get-Date).AddSeconds(60)
+            do{
+                if($started.HasExited){throw ('Discovered Ollama exited. See '+$stderr)}
+                try{$version=Invoke-RestMethod 'http://127.0.0.1:11434/api/version' -TimeoutSec 2}catch{}
+                if(!$version){Start-Sleep -Milliseconds 250}
+            }while(!$version -and (Get-Date) -lt $deadline)
+            if(!$version){throw ('Ollama startup timed out. See '+$stderr)}
+            if([version]$version.version -lt [version]'0.40.16'){throw 'Discovered Ollama version is below the UMA minimum.'}
+            $localTags=@((Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 5).models)
+            if(@($localTags|Where-Object name -ceq $base).Count -ne 1){throw 'Discovered Ollama does not expose the required local UMA base model.'}
+            $localAlias=@($localTags|Where-Object name -ceq $alias)
+            if($localAlias.Count -gt 1 -or ($localAlias.Count -eq 1 -and $localAlias[0].digest -cne $referenceDigest)){throw 'Discovered UMA alias identity mismatch.'}
+        }catch{
+            if(!$started.HasExited){Stop-Process -InputObject $started -Force -ErrorAction SilentlyContinue}
+            throw
+        }
+        Write-Host ('Started discovered local Ollama; PID '+$started.Id)
+    }
     if([version]$version.version -lt [version]'0.40.16'){throw 'Use the validated AMD-compatible Ollama 0.40.16 or a later compatible version. New versions require a local smoke.'}
     $models=@((Invoke-RestMethod 'http://127.0.0.1:11434/api/tags' -TimeoutSec 5).models)
     if(@($models|Where-Object name -ceq $base).Count -ne 1){throw ('Preinstall '+$base+' in the running Ollama model store. This wrapper does not download UMA weights.')}
@@ -78,7 +195,9 @@ try{
     if($reuseUmaAlias){$args+='-SkipModelPull'}
     if($ImportDirectory){$args+=@('-ImportDirectory',('"'+$ImportDirectory+'"'))}
     if($ExportDirectory){$args+=@('-ExportDirectory',('"'+$ExportDirectory+'"'))}
-    $proc=Start-Process powershell.exe -ArgumentList $args -NoNewWindow -Wait -PassThru
+    # Wait for the installer process, not its persistent service descendants.
+    $proc=Start-Process powershell.exe -ArgumentList $args -NoNewWindow -PassThru
+    $proc.WaitForExit()
     if($proc.ExitCode -ne 0){throw ('Base installer failed: '+$proc.ExitCode)}
     $statePath=Join-Path $InstallRoot 'config/install-state.json'
     $state=Get-Content -LiteralPath $statePath -Raw -Encoding UTF8|ConvertFrom-Json
@@ -94,9 +213,7 @@ try{
             throw 'Base LFO installed, but reference G2 digest mismatch. Runtime semantic admission remains gated; investigate before launching.'
         }
     }
-    $settingsPath=Join-Path $InstallRoot 'config/user-settings.json'
-    $settings=[ordered]@{schemaVersion=1;settings=[ordered]@{'Runtime.Device'=$Profile;'Epistemic.Mode'=$mode}}
-    [IO.File]::WriteAllText($settingsPath,($settings|ConvertTo-Json -Depth 8),(New-Object Text.UTF8Encoding($false)))
+    Save-LfoBootstrapSettings
     [IO.File]::WriteAllText($statePath,($state|ConvertTo-Json -Depth 20),(New-Object Text.UTF8Encoding($false)))
     Write-Host ('BOOTSTRAP_PREPARED '+$Profile+' '+$source+' G2='+$state.LFO.G2RuntimeEnabled)
     Write-Host 'Fresh-host live acceptance is separate. CPU/GPU have deterministic G2 but no auxiliary model or active semantic G2; verify actual device placement.'
