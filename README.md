@@ -4,7 +4,7 @@
 
 LFO combines local language models, selective frontier escalation, persistent evidence-bound memory and modular knowledge sources in a single research and working environment. Version 9.7.2 extends the system beyond conversational memory to **project-scoped, evidence-grounded work with structured knowledge corpora**, while preserving explicit control over what stays local and what may be sent to a frontier model.
 
-[Immutable release v9.7.2](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2) · [Installation](docs/BOOTSTRAP_V9.7.2.md) · [Migration and release notes](docs/RELEASE-v9.7.2.md) · [Research report](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) · [Case studies](case-studies/README.md)
+[Latest immutable release v9.7.2.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2.1) · [Original v9.7.2](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2) · [Installation](docs/BOOTSTRAP_V9.7.2.md) · [Migration and release notes](docs/RELEASE-v9.7.2.md) · [Research report](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) · [Case studies](case-studies/README.md)
 
 ## What is new in v9.7.2
 
@@ -43,28 +43,28 @@ Architecture A (without the experimental study detector) remains the default. B 
 
 G2 addresses structural integrity, evidence selection, inference, independence, calibration and revision. Potential applications include sycophancy mitigation, misinformation resilience, source manipulation analysis and calibrated human–AI reliance; these remain research directions. See the [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md), [earlier G2 report](research/g2/G2_IMPLEMENTATION_REPORT.md) and [domain-specific propaganda resilience protocol](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md).
 
-## v9.7.2 - quick install (Windows PowerShell 5.1)
+## v9.7.2.1 - quick install or upgrade (Windows PowerShell 5.1)
 
-**Maintenance status:** The immutable release below uses a clean-install wrapper. For existing installations, local Ollama discovery, command registration, and the model-neutral console with `/restart`, see the [maintenance candidate notes](docs/BOOTSTRAP_V9.7.2.md#maintenance-candidate). GPU and UMA candidate startup have been confirmed; a separate maintenance release is not yet published.
+**Maintenance release published:** v9.7.2.1 includes local Ollama discovery, supported in-place upgrades, command registration, Windows PowerShell module-path compatibility and the model-neutral console with `/restart`. The operator confirmed GPU and UMA startup and live restart. The internal runtime contract remains v9.7.2. Close chat sessions before updating; keep a consistent backup. For an already installed v9.7.2 use the [small maintenance updater](docs/BOOTSTRAP_V9.7.2.md#maintenance-candidate). The complete final-wrapper migration matrix and historical-memory readback remain separately unverified.
 
 Review the version-pinned wrapper before execution. Choose one profile.
 
 **UMA**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.2/install/Install-LFO972.ps1" -OutFile "$env:TEMP\Install-LFO972.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO972.ps1" -Profile UMA
+$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO972.ps1'; Invoke-WebRequest -UseBasicParsing 'https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.2.1/Install-LFO972.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ne '0d16b8a2ff75490b945057ac6099a92995af64472787eae272b854ded678ba28'){throw 'Checksum mismatch'}; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w -Profile UMA; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
 ```
 
 **CPU**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.2/install/Install-LFO972.ps1" -OutFile "$env:TEMP\Install-LFO972.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO972.ps1" -Profile CPU
+$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO972.ps1'; Invoke-WebRequest -UseBasicParsing 'https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.2.1/Install-LFO972.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ne '0d16b8a2ff75490b945057ac6099a92995af64472787eae272b854ded678ba28'){throw 'Checksum mismatch'}; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w -Profile CPU; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
 ```
 
 **GPU**
 
 ```powershell
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.2/install/Install-LFO972.ps1" -OutFile "$env:TEMP\Install-LFO972.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO972.ps1" -Profile GPU
+$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO972.ps1'; Invoke-WebRequest -UseBasicParsing 'https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.2.1/Install-LFO972.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ne '0d16b8a2ff75490b945057ac6099a92995af64472787eae272b854ded678ba28'){throw 'Checksum mismatch'}; powershell.exe -NoProfile -ExecutionPolicy Bypass -File $w -Profile GPU; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
 ```
 
 NPU is optional. UMA requires compatible native Ollama and existing reference model weights. Architecture A remains the default. B/C remain experimental.
@@ -84,6 +84,7 @@ NPU is optional. UMA requires compatible native Ollama and existing reference mo
 
 | Release | Principal contribution |
 |---|---|
+| **[v9.7.2.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2.1)** | Maintenance: restart, model-neutral console, in-place upgrade and Windows compatibility |
 | **[v9.7.2](docs/RELEASE-v9.7.2.md)** | Modular knowledge providers, bounded adaptive retrieval, project scopes, model-independent review research and cross-host technical acceptance |
 | [v9.7.1](docs/RELEASE-v9.7.1.md) | Detector-free G2, L1-M routing, memory authority and runtime stabilization |
 | [v9.7.0](docs/RELEASE_V9.7.0.md) | Installed generic G2, CPU/NPU/GPU reference, configuration manager, reversible migration, three bootstrap profiles |
@@ -290,7 +291,7 @@ Otherwise the reference launcher starts FLM on demand when needed and available.
 | `/epistemic off\|observe\|advise\|intervene` | Select G2 mode |
 | `/epistemic status` | Inspect controller |
 | `/config`, `/model` | Configuration manager; select G2.Main and press F2 to save model changes for the next launch |
-| `/restart` | Maintenance candidate only: restart chat and reload saved settings without clearing persistent memory |
+| `/restart` | Since v9.7.2.1: restart chat and reload saved settings without clearing persistent memory |
 | `/think on\|off`, `/stream on\|off` | Inference and display |
 | `/analyze` | Bounded L4 analytics |
 | `/files`, `/import`, `/export`, `/export-log` | Local file and export workflow |
