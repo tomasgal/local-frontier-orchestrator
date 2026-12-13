@@ -132,9 +132,10 @@ function ConvertTo-PsdLiteral($Value) {
     throw ('Unsupported legacy configuration value type: '+$Value.GetType().FullName)
 }
 function Register-LfoCommand {
+    if($InstallRoot -ine (Join-Path $env:LOCALAPPDATA 'LFO')){return}
     $dir=Join-Path $InstallRoot 'launch'
     $shim=Join-Path $dir 'lfo.cmd'
-    $lines=@('@echo off','powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0LFO.ps1" %*','exit /b %ERRORLEVEL%')
+    $lines=@('@echo off','powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0LFO.ps1" -InstallRoot "%~dp0.." %*','exit /b %ERRORLEVEL%')
     [IO.File]::WriteAllLines($shim,[string[]]$lines,[Text.Encoding]::ASCII)
     $userPath=[Environment]::GetEnvironmentVariable('Path','User')
     if(($userPath -split ';') -notcontains $dir){
@@ -234,7 +235,7 @@ if($Profile -ceq 'UMA'){
         $env:OLLAMA_MAX_LOADED_MODELS='1'
         $env:OLLAMA_NO_CLOUD='1'
         $env:OLLAMA_DEBUG='0'
-        $logs=Join-Path $env:LOCALAPPDATA 'LFO-bootstrap-logs'
+        $logs=Join-Path $InstallRoot 'runtime/logs/bootstrap'
         $null=New-Item -ItemType Directory -Path $logs -Force
         $stamp=[guid]::NewGuid().ToString('N')
         $stdout=Join-Path $logs ('ollama-'+$stamp+'.stdout.log')
@@ -347,6 +348,8 @@ try{
     [IO.File]::WriteAllText($statePath,($state|ConvertTo-Json -Depth 20),(New-Object Text.UTF8Encoding($false)))
     Register-LfoCommand
     if($previousState -and $oldApp -ine $state.AppRoot){
+        $bindingText=($state|ConvertTo-Json -Depth 20)+[IO.File]::ReadAllText($state.LFO.ConfigPath)+[IO.File]::ReadAllText((Join-Path $InstallRoot 'config/user-settings.json'))
+        if($bindingText.Replace('\\','\').IndexOf($oldApp,[StringComparison]::OrdinalIgnoreCase) -ge 0){throw 'Migrated configuration still references the previous application path.'}
         Move-Item -LiteralPath $oldApp -Destination (Join-Path $backupRoot 'previous-version-app')
     }
     $committed=$true
