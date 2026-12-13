@@ -2417,10 +2417,10 @@ function Invoke-Qwen([string]$Prompt) {
             $route = [string]$structured.Route
             if ($route -eq 'FRONTIER') {
                 $decisions += New-LfoRoutingDecision $mode 'POST' 'LOCAL' 'FRONTIER' 'EPISTEMIC' 'model-requested-frontier' $initialRef
-                Write-Host "`n[Qwen route -> FRONTIER]" -ForegroundColor DarkCyan
+                Write-Host "`n[LFO route -> FRONTIER]" -ForegroundColor DarkCyan
             } else {
                 if ($mode -eq 'AUTO') { $decisions += New-LfoRoutingDecision $mode 'POST' 'LOCAL' 'LOCAL' 'NONE' 'model-selected-local' $initialRef }
-                Write-Host "`n[Qwen route -> LOCAL]" -ForegroundColor DarkGray
+                Write-Host "`n[LFO route -> LOCAL]" -ForegroundColor DarkGray
                 $finalContent = [string]$structured.Answer
                 $finalProducer = 'LOCAL'
                 $finalPhase = 'initial'
@@ -3164,10 +3164,10 @@ if ($script:LfoP143Session -or $script:LfoP144Session) { return }
 Test-Ollama
 Write-Host ""
 $runtimeVersion = if ($installedState.LFO.RuntimeContract) { $installedState.LFO.RuntimeContract } elseif ($script:Config.RuntimeVersion) { $script:Config.RuntimeVersion } else { 'v9.7.0' }
-Write-Host "Qwen local chat $runtimeVersion. Commands: /exit, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /kg, /help"
+Write-Host "LFO local chat $runtimeVersion. Commands: /exit, /restart, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /kg, /model, /config, /help"
 Write-Host ("Streaming: {0}; routing mode: {1}. /stream on|off; /route auto|local|frontier" -f $script:LfoStreamEnabled,$script:LfoRouteMode)
 Write-Host "Frontier action: ask_codex (read-only, max 1 call per user turn)"
-Write-Host "Routing: hard freshness/web gate + Qwen ROUTE: LOCAL/FRONTIER (no Ollama tools)"
+Write-Host "Routing: hard freshness/web gate + local model ROUTE: LOCAL/FRONTIER (no Ollama tools)"
 Write-Host ("Thinking is now: {0} (controlled by the Ollama API think parameter)" -f $ThinkEnabled)
 if ($script:MemoryEnabled) {
     Write-Host ("Persistent memory: ON; recent turns={0}; compact at pending>={1} notes or >={2} chars; note<={3} chars; state<={4} chars" -f `
@@ -3207,7 +3207,7 @@ function Open-LfoChatConfiguration([string]$Section){
     $script:LfoStreamEnabled=if($stream -eq 'AUTO'){$env:LFO_RUNTIME_DEVICE -eq 'UMA'}else{$stream -eq 'ON'}
     Set-LfoEpistemicConfiguration $script:LfoG2Controller $new
     if($script:LfoG2Controller -and (-not $script:MemoryEnabled -or -not $script:L0StageSourcesEnabled)){$script:LfoG2Controller.Mode='OFF'}
-    Write-Host '[Live settings applied; restart-class changes require F2 save and relaunch.]'
+    Write-Host '[Live settings applied; restart-class changes require F2 save and /restart.]'
 }
 function Get-LfoSlashCommands {
     return [ordered]@{
@@ -3228,6 +3228,7 @@ function Get-LfoSlashCommands {
         '/export-log'=@{Usage='/export-log';Pattern='\A/export-log\z'}
         '/paste'=@{Usage='/paste';Pattern='\A/paste\z'}
         '/clear'=@{Usage='/clear';Pattern='\A/clear\z'}
+        '/restart'=@{Usage='/restart';Pattern='\A/restart\z'}
         '/exit'=@{Usage='/exit';Pattern='\A/exit\z'}
     }
 }
@@ -3278,10 +3279,10 @@ while ($true) {
         $prompt=$script:LfoImportQueue.Dequeue()
         $script:LfoImportIndex++
         Write-Host ("[import {0}/{1}]" -f $script:LfoImportIndex,$script:LfoImportTotal) -ForegroundColor Cyan
-        Write-Host ('Qwen>: '+(ConvertTo-LfoSafeConsoleText $prompt)) -ForegroundColor DarkGray
+        Write-Host ('LFO>: '+(ConvertTo-LfoSafeConsoleText $prompt)) -ForegroundColor DarkGray
     }else{
         $script:LfoImportQueue=$null
-        $prompt = Read-Host "Qwen>"
+        $prompt = Read-Host "LFO>"
     }
     if ($null -eq $prompt) { continue }
 
@@ -3387,6 +3388,14 @@ while ($true) {
                 Write-Host ('Log export failed: '+(ConvertTo-LfoSafeConsoleText $_.Exception.Message)) -ForegroundColor Yellow
             }
             continue
+        }
+        '^/restart$' {
+            if ($script:LfoImportActive -or $env:LFO_RUNTIME_BATCH -eq '1' -or $env:LFO_INTERACTIVE_RESTART -cne '1') {
+                Write-Host '[Restart requires a direct command in launcher-managed interactive LFO.]' -ForegroundColor Yellow
+                continue
+            }
+            Write-Host '[Restarting LFO with saved settings; persistent memory retained.]' -ForegroundColor Cyan
+            exit 75
         }
         '^/exit$' {
             exit 0
