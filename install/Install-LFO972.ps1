@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$false)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit='384a356a3cfb5f5f2342bb90840269037c4d96fe',
+    [Parameter(Mandatory=$false)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit='0c949c6194c959da4ebaa3531e6f72d6e5ac3f9b',
     [Parameter(Mandatory=$true)][ValidateSet('UMA','CPU','GPU')][string]$Profile,
     [string]$InstallRoot=(Join-Path $env:LOCALAPPDATA 'LFO'),
     [string]$ImportDirectory,
@@ -15,7 +15,7 @@ $ProgressPreference='SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 # Release wrapper: pinned accepted runtime commit.
 $source=$SourceCommit.ToLowerInvariant()
-if($source -cne '384a356a3cfb5f5f2342bb90840269037c4d96fe'){throw 'SourceCommit differs from pinned v9.7.2 runtime.'}
+if($source -cne '0c949c6194c959da4ebaa3531e6f72d6e5ac3f9b'){throw 'SourceCommit differs from pinned v9.7.2 runtime.'}
 $installerBlob='2e1f86db5132dc037b922ab4a885220edcce56e1'
 $referenceDigest='0dd03b60e4f80ca496111a38a48b8ca790c8443d8ac648c8eec86ff956795954'
 $base='qwen3.5:35b-a3b-q8_0'
