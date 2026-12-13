@@ -78,6 +78,70 @@ function Resolve-UmaOllama {
     if($store.Count -ne 1){throw 'Cannot uniquely resolve the local UMA base-model store. Set LFO_OLLAMA_MODELS to its existing directory. No model download attempted.'}
     return [pscustomobject]@{Executable=$exe;ModelsDirectory=[IO.Path]::GetFullPath([string]$store[0])}
 }
+function Stop-ProductionDatabase([string]$Root) {
+    $db=(Join-Path $Root 'data/surreal/observations.db').Replace('\','/')
+    $owners=@(Get-CimInstance Win32_Process -Filter "Name='surreal.exe'" | Where-Object {
+        $_.CommandLine -and $_.CommandLine.Replace('\','/').IndexOf($db,[StringComparison]::OrdinalIgnoreCase) -ge 0
+    })
+    foreach($owner in $owners){
+        Stop-Process -Id $owner.ProcessId -ErrorAction Stop
+        Wait-Process -Id $owner.ProcessId -Timeout 30 -ErrorAction SilentlyContinue
+        if(Get-Process -Id $owner.ProcessId -ErrorAction SilentlyContinue){throw 'Production database process is still running.'}
+    }
+}
+function Copy-BackupTree([string]$From,[string]$To) {
+    if(!(Test-Path -LiteralPath $From -PathType Container)){return}
+    if(@(Get-ChildItem -LiteralPath $From -Recurse -Force -Attributes ReparsePoint -ErrorAction Stop).Count){throw ('Linked files require explicit backup: '+$From)}
+    & robocopy.exe $From $To /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /XJ /NFL /NDL /NJH /NJS /NP | Out-Host
+    $code=$LASTEXITCODE
+    if($code -ge 8){throw ('Backup copy failed: '+$From+' exit='+$code)}
+}
+function Test-SameConfigValue($Left,$Right) {
+    return ((ConvertTo-Json -InputObject $Left -Depth 30 -Compress) -ceq (ConvertTo-Json -InputObject $Right -Depth 30 -Compress))
+}
+function Merge-LegacyConfig([hashtable]$Target,[hashtable]$Old,[hashtable]$Defaults,[string]$Prefix='') {
+    foreach($key in $Old.Keys){
+        $id=if($Prefix){$Prefix+'.'+$key}else{[string]$key}
+        if($id -in @('RuntimeVersion','Model','BaseUri','Memory.DataDirectory','Memory.L0StageSourcesEnabled','L4')){continue}
+        $value=$Old[$key]
+        if($Defaults -and $Defaults.ContainsKey($key) -and (Test-SameConfigValue $value $Defaults[$key])){continue}
+        if($value -is [hashtable] -and $Target[$key] -is [hashtable]){
+            $prior=if($Defaults -and $Defaults[$key] -is [hashtable]){$Defaults[$key]}else{@{}}
+            Merge-LegacyConfig $Target[$key] $value $prior $id
+        }else{
+            if(!$Target.ContainsKey($key)){throw ('Unmapped legacy configuration: '+$id)}
+            $Target[$key]=$value
+        }
+    }
+}
+function ConvertTo-PsdLiteral($Value) {
+    if($null -eq $Value){return '$null'}
+    if($Value -is [bool]){if($Value){return '$true'}else{return '$false'}}
+    if($Value -is [string]){return ("'"+$Value.Replace("'","''")+"'")}
+    if($Value -is [System.Collections.IDictionary]){
+        $lines=@(foreach($k in ($Value.Keys|Sort-Object)){(ConvertTo-PsdLiteral ([string]$k))+' = '+(ConvertTo-PsdLiteral $Value[$k])})
+        return ("@{"+[Environment]::NewLine+($lines -join [Environment]::NewLine)+[Environment]::NewLine+"}")
+    }
+    if($Value -is [array]){
+        $items=@(foreach($item in $Value){ConvertTo-PsdLiteral $item})
+        return ('@('+($items -join ', ')+')')
+    }
+    if($Value -is [int] -or $Value -is [long] -or $Value -is [double] -or $Value -is [decimal] -or $Value -is [single]){
+        return ([Convert]::ToString($Value,[Globalization.CultureInfo]::InvariantCulture))
+    }
+    throw ('Unsupported legacy configuration value type: '+$Value.GetType().FullName)
+}
+function Register-LfoCommand {
+    $dir=Join-Path $InstallRoot 'launch'
+    $shim=Join-Path $dir 'lfo.cmd'
+    $lines=@('@echo off','powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0LFO.ps1" %*','exit /b %ERRORLEVEL%')
+    [IO.File]::WriteAllLines($shim,[string[]]$lines,[Text.Encoding]::ASCII)
+    $userPath=[Environment]::GetEnvironmentVariable('Path','User')
+    if(($userPath -split ';') -notcontains $dir){
+        [Environment]::SetEnvironmentVariable('Path',($dir+';'+$userPath),'User')
+    }
+    Write-Host ('Registered LFO command directory: '+$dir)
+}
 function Save-LfoBootstrapSettings {
     $settingsPath=Join-Path $InstallRoot 'config/user-settings.json'
     $settings=[ordered]@{schemaVersion=1;settings=[ordered]@{'Runtime.Device'=$Profile;'Epistemic.Mode'='OBSERVE'}}
@@ -120,9 +184,37 @@ if($LaunchExisting -or $CompleteExisting){
     }
     return
 }
+$previousState=$null
+$previousConfig=$null
+$previousDefaults=$null
+$backupRoot=$null
+$mutationStarted=$false
+$committed=$false
+$statePath=Join-Path $InstallRoot 'config/install-state.json'
 if(Test-Path -LiteralPath $InstallRoot){
     if(!(Test-Path -LiteralPath $InstallRoot -PathType Container)){throw 'Install root is not a directory.'}
-    if(@(Get-ChildItem -LiteralPath $InstallRoot -Force).Count){throw 'Fresh-install bootstrap requires an empty install root. Existing installations must use a documented upgrade procedure.'}
+    if(Test-Path -LiteralPath $statePath -PathType Leaf){
+        $previousState=Get-Content -LiteralPath $statePath -Raw -Encoding UTF8|ConvertFrom-Json
+        if($previousState.LFO.RuntimeContract -notin @('v9.6.3','v9.7.1','v9.7.2')){throw 'Unsupported existing runtime contract; no files modified.'}
+        if($previousState.LFO.DefaultProfile -cne $Profile){throw 'Existing production profile differs; use the installed profile.'}
+        if($previousState.InstallRoot -ine $InstallRoot -or $previousState.LFO.MemoryDirectory -ine (Join-Path $InstallRoot 'data\memory') -or $previousState.SurrealDB.DataDirectory -ine (Join-Path $InstallRoot 'data\surreal')){throw 'Nonstandard existing data bindings; refusing automatic migration.'}
+        $private=Join-Path $InstallRoot 'config\private'
+        if($previousState.SurrealDB.BootstrapCredentialPath -ine (Join-Path $private 'surreal-bootstrap.credential.xml') -or $previousState.SurrealDB.RuntimeCredentialPath -ine (Join-Path $private 'surreal-runtime.credential.xml')){throw 'Nonstandard database credential paths; refusing automatic migration.'}
+        foreach($p in @($previousState.LFO.ConfigPath,$previousState.SurrealDB.BootstrapCredentialPath,$previousState.SurrealDB.RuntimeCredentialPath)){
+            if(!$p -or !(Test-Path -LiteralPath $p -PathType Leaf)){throw 'Required previous installation file is missing.'}
+        }
+        foreach($p in @($previousState.LFO.MemoryDirectory,$previousState.SurrealDB.DataDirectory,$previousState.AppRoot)){
+            if(!$p -or !(Test-Path -LiteralPath $p -PathType Container)){throw 'Required previous installation directory is missing.'}
+        }
+        $oldApp=[IO.Path]::GetFullPath([string]$previousState.AppRoot)
+        if((Split-Path -Parent $oldApp) -ine $InstallRoot -or (Split-Path -Leaf $oldApp) -notmatch '^app(?:-|$)'){throw 'Previous application checkout is outside the managed application layout.'}
+        $previousConfig=Import-PowerShellDataFile -LiteralPath $previousState.LFO.ConfigPath
+        $previousDefaults=Import-PowerShellDataFile -LiteralPath (Join-Path $oldApp 'config/QwenChat.config.psd1')
+        if($previousConfig.Memory.DataDirectory -ine $previousState.LFO.MemoryDirectory){throw 'Configured memory path differs from installed state.'}
+        if($previousState.LFO.ImportDirectory -and !$ImportDirectory){$ImportDirectory=[string]$previousState.LFO.ImportDirectory}
+        if($previousState.LFO.ExportDirectory -and !$ExportDirectory){$ExportDirectory=[string]$previousState.LFO.ExportDirectory}
+        Write-Host ('Upgrade in place: '+$previousState.LFO.RuntimeContract+' -> v9.7.2')
+    }elseif(@(Get-ChildItem -LiteralPath $InstallRoot -Force).Count){throw 'Nonempty root without valid install state; no files modified.'}
 }
 $reuseUmaAlias=$false
 if($Profile -ceq 'UMA'){
@@ -191,6 +283,26 @@ try{
     $sha=[Security.Cryptography.SHA1]::Create()
     try{$actual=([BitConverter]::ToString($sha.ComputeHash([byte[]]($prefix+$bytes)))).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose()}
     if($actual -cne $installerBlob){throw 'Installer Git blob identity mismatch.'}
+    if($previousState){
+        $clients=@(Get-CimInstance Win32_Process | Where-Object {
+            $_.ProcessId -ne $PID -and $_.CommandLine -and $_.Name -match '^(powershell|pwsh)\.exe$' -and
+            $_.CommandLine -match '(?i)(?:QwenChat|Start-LFO(?:-GPU|-CPU|-UMA)?|[/\\]LFO)\.ps1(?:["''\s]|$)'
+        })
+        if($clients.Count){throw 'Close all running LFO sessions before upgrade.'}
+        Stop-ProductionDatabase $InstallRoot
+        $backupRoot=Join-Path (Join-Path $env:LOCALAPPDATA 'Archive') ('LFO-rollback-'+(Get-Date -Format yyyyMMdd-HHmmss)+'-'+[guid]::NewGuid().ToString('N').Substring(0,8))
+        $null=New-Item -ItemType Directory -Path $backupRoot -Force
+        foreach($name in 'config','launch','data','app'){
+            Copy-BackupTree (Join-Path $InstallRoot $name) (Join-Path $backupRoot $name)
+        }
+        if($oldApp -ine (Join-Path $InstallRoot 'app')){
+            Copy-BackupTree $oldApp (Join-Path $backupRoot (Split-Path -Leaf $oldApp))
+        }
+        Write-Host ('Cold rollback snapshot: '+$backupRoot)
+        $managedApp=Join-Path $InstallRoot 'app'
+        $mutationStarted=$true
+        if(Test-Path -LiteralPath $managedApp){Move-Item -LiteralPath $managedApp -Destination (Join-Path $backupRoot 'previous-app')}
+    }
     $installerArgs=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$tmp,'-SourceRef',$source,'-Profile',$Profile,'-InstallRoot',$InstallRoot,'-SkipLaunch')
     if($reuseUmaAlias){$installerArgs+='-SkipModelPull'}
     if($ImportDirectory){$installerArgs+=@('-ImportDirectory',$ImportDirectory)}
@@ -214,9 +326,55 @@ try{
             throw 'Base LFO installed, but reference G2 digest mismatch. Runtime semantic admission remains gated; investigate before launching.'
         }
     }
-    Save-LfoBootstrapSettings
+    if($previousState){
+        $merged=Import-PowerShellDataFile -LiteralPath $state.LFO.ConfigPath
+        Merge-LegacyConfig $merged $previousConfig $previousDefaults
+        $text=ConvertTo-PsdLiteral $merged
+        $tempConfig=$state.LFO.ConfigPath+'.migration.psd1'
+        [IO.File]::WriteAllText($tempConfig,$text,[Text.UTF8Encoding]::new($true))
+        $parsed=Import-PowerShellDataFile -LiteralPath $tempConfig
+        if($parsed.RuntimeVersion -cne 'v9.7.2' -or $parsed.Memory.DataDirectory -ine $previousState.LFO.MemoryDirectory -or $parsed.L4.CredentialPath -ine $state.SurrealDB.RuntimeCredentialPath){throw 'Migrated configuration bindings are invalid.'}
+        Move-Item -LiteralPath $tempConfig -Destination $state.LFO.ConfigPath -Force
+        . (Join-Path $state.AppRoot 'src/LfoConfiguration.ps1')
+        $registry=Get-LfoConfigurationRegistry $parsed $state $state.AppRoot
+        $settingsPath=Join-Path $InstallRoot 'config/user-settings.json'
+        $values=Read-LfoConfiguration $registry $settingsPath
+        if(!$values.ContainsKey('Runtime.Device')){$values['Runtime.Device']=$Profile}
+        if(!$values.ContainsKey('Epistemic.Mode')){$values['Epistemic.Mode']='OBSERVE'}
+        Save-LfoConfiguration $registry $values $settingsPath
+        if($state.LFO.MemoryDirectory -ine $previousState.LFO.MemoryDirectory -or $state.SurrealDB.DataDirectory -ine $previousState.SurrealDB.DataDirectory){throw 'Persistent data directory changed unexpectedly.'}
+    }else{Save-LfoBootstrapSettings}
     [IO.File]::WriteAllText($statePath,($state|ConvertTo-Json -Depth 20),(New-Object Text.UTF8Encoding($false)))
+    Register-LfoCommand
+    if($previousState -and $oldApp -ine $state.AppRoot){
+        Move-Item -LiteralPath $oldApp -Destination (Join-Path $backupRoot 'previous-version-app')
+    }
+    $committed=$true
     Write-Host ('BOOTSTRAP_PREPARED '+$Profile+' '+$source+' G2='+$state.LFO.G2RuntimeEnabled)
     Write-Host 'Fresh-host live acceptance is separate. CPU/GPU have deterministic G2 but no auxiliary model or active semantic G2; verify actual device placement.'
     if(!$SkipLaunch){& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $InstallRoot 'launch/LFO.ps1') -Device $Profile -Priority High -InstallRoot $InstallRoot;if($LASTEXITCODE -ne 0){throw 'Installed launcher failed.'}}
+}catch{
+    if($mutationStarted -and !$committed){
+        $failure=$_
+        try{
+            Stop-ProductionDatabase $InstallRoot
+            $failedRoot=Join-Path $backupRoot 'failed-upgrade'
+            $null=New-Item -ItemType Directory -Path $failedRoot
+            foreach($name in 'config','launch','data','app'){
+                $live=Join-Path $InstallRoot $name
+                $saved=Join-Path $backupRoot $name
+                if(Test-Path -LiteralPath $live){Move-Item -LiteralPath $live -Destination (Join-Path $failedRoot $name)}
+                Copy-BackupTree $saved $live
+            }
+            if($oldApp -ine (Join-Path $InstallRoot 'app') -and !(Test-Path -LiteralPath $oldApp)){
+                Copy-BackupTree (Join-Path $backupRoot (Split-Path -Leaf $oldApp)) $oldApp
+            }
+            Write-Warning ('Previous application, config and data restored. Snapshot: '+$backupRoot)
+        }catch{
+            Write-Warning ('Automatic rollback incomplete. Do not start LFO. Snapshot: '+$backupRoot+'; '+$_.Exception.Message)
+        }
+        throw $failure
+    }
+    if($backupRoot){Write-Warning ('Backup retained: '+$backupRoot)}
+    throw
 }finally{Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue}
