@@ -1,6 +1,6 @@
 # Windows bootstrap for v9.7.2
 
-Use Windows PowerShell 5.1. The [release wrapper](../install/Install-LFO972.ps1) pins runtime commit 384a356a3cfb5f5f2342bb90840269037c4d96fe. The installer Git blob is pinned to 2e1f86db5132dc037b922ab4a885220edcce56e1. CPU and GPU provision aliases for the same Qwen3.5 4B Q4 weights. UMA expects a running loopback Ollama with the Qwen3.5 35B Q8 base and verifies the 16k reference alias. No required FLM or NPU. Older immutable wrappers still select their historical versions.
+Use Windows PowerShell 5.1. The original [immutable release wrapper](https://github.com/tomasgal/local-frontier-orchestrator/blob/v9.7.2/install/Install-LFO972.ps1) pins runtime commit 384a356a3cfb5f5f2342bb90840269037c4d96fe. The installer Git blob is pinned to 2e1f86db5132dc037b922ab4a885220edcce56e1. CPU and GPU provision aliases for the same Qwen3.5 4B Q4 weights. UMA expects a running loopback Ollama with the Qwen3.5 35B Q8 base and verifies the 16k reference alias. No required FLM or NPU. Older immutable wrappers still select their historical versions.
 
 ## Offline candidate test
 
@@ -23,3 +23,16 @@ Verify the wrapper checksum and immutable commit against the published acceptanc
 ~~~
 
 Use matching CPU or UMA arguments throughout for those profiles. Fresh install may fetch dependencies and run database acceptance. Existing mode checks source and launcher identity without upgrading. Never point a fresh installation at the stable root. See [migration and rollback](RELEASE-v9.7.2.md).
+
+
+## Maintenance candidate
+
+The original immutable v9.7.2 wrapper is a clean-install wrapper and does not upgrade a nonempty root. It also requires a running Ollama for UMA. Post-release maintenance addresses these restrictions and the Windows PowerShell process/module-path issues. The candidate is pinned below; it is **not a published maintenance release**.
+
+- Use a single stable production installation root, by default `%LOCALAPPDATA%\LFO`. Keep development separate. Close all chat sessions before upgrading.
+- The maintenance wrapper detects compatible existing Ollama installations locally, reuses local models and uses the existing production memory/database directories for supported upgrades. It snapshots config/data and supports rollback. Unsupported legacy layouts or settings stop rather than being silently overwritten.
+- CPU/GPU and UMA remain distinct provisioning profiles. UMA requires a compatible installed Ollama and reference model store; discovery does not download the large UMA base model.
+- The small maintenance updater is for already-installed v9.7.2, not for older versions. It verifies source identity, runs staged offline regressions and updates application code and launcher metadata without copying the databases. Keep the existing rollback backup.
+- Both GPU and UMA maintenance startups were operator-confirmed. Separate live restart, historical-memory readback and full final-wrapper upgrade matrix remain pending.
+
+Pinned distribution candidate: `91eb4ef87888bcd76c7b1a5769c8917fbf30b9a8`. Review the [wrapper](https://github.com/tomasgal/local-frontier-orchestrator/blob/91eb4ef87888bcd76c7b1a5769c8917fbf30b9a8/install/Install-LFO972.ps1) (Git blob `122f5ecb3edab5c109a7fb01e8da3e16b1abf360`) or [maintenance updater](https://github.com/tomasgal/local-frontier-orchestrator/blob/91eb4ef87888bcd76c7b1a5769c8917fbf30b9a8/install/Update-LFO972Patch.ps1) (Git blob `5578d1825b9b2bc5b698e2fe0cd416c8e2a43512`). These are candidate artifacts, not replacements of the original immutable release assets.
