@@ -191,14 +191,15 @@ try{
     $sha=[Security.Cryptography.SHA1]::Create()
     try{$actual=([BitConverter]::ToString($sha.ComputeHash([byte[]]($prefix+$bytes)))).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose()}
     if($actual -cne $installerBlob){throw 'Installer Git blob identity mismatch.'}
-    $args=@('-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$tmp+'"'),'-SourceRef',$source,'-Profile',$Profile,'-InstallRoot',('"'+$InstallRoot+'"'),'-SkipLaunch')
-    if($reuseUmaAlias){$args+='-SkipModelPull'}
-    if($ImportDirectory){$args+=@('-ImportDirectory',('"'+$ImportDirectory+'"'))}
-    if($ExportDirectory){$args+=@('-ExportDirectory',('"'+$ExportDirectory+'"'))}
-    # Wait for the installer process, not its persistent service descendants.
-    $proc=Start-Process powershell.exe -ArgumentList $args -NoNewWindow -PassThru
-    $proc.WaitForExit()
-    if($proc.ExitCode -ne 0){throw ('Base installer failed: '+$proc.ExitCode)}
+    $installerArgs=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$tmp,'-SourceRef',$source,'-Profile',$Profile,'-InstallRoot',$InstallRoot,'-SkipLaunch')
+    if($reuseUmaAlias){$installerArgs+='-SkipModelPull'}
+    if($ImportDirectory){$installerArgs+=@('-ImportDirectory',$ImportDirectory)}
+    if($ExportDirectory){$installerArgs+=@('-ExportDirectory',$ExportDirectory)}
+    # Invoke the console executable synchronously; do not wait on its service tree
+    # or depend on a Process object's ExitCode after it has terminated.
+    & powershell.exe @installerArgs
+    $installerExit=$LASTEXITCODE
+    if($null -eq $installerExit -or $installerExit -ne 0){throw ('Base installer failed: '+$installerExit)}
     $statePath=Join-Path $InstallRoot 'config/install-state.json'
     $state=Get-Content -LiteralPath $statePath -Raw -Encoding UTF8|ConvertFrom-Json
     if($state.SourceCommit -cne $source -or $state.LFO.RuntimeContract -cne 'v9.7.2' -or $state.LFO.DefaultProfile -cne $Profile){throw 'Installed state differs from pinned profile contract.'}
