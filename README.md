@@ -1,6 +1,14 @@
 # Local Frontier Orchestrator (LFO)
 
-**v9.7.1 — Integrated G2 and metacognitive routing (G10).** Local-first orchestration and research environment for persistent evidence-bound memory, selective frontier escalation, and bounded epistemic mediation of human–AI interactions.
+**v9.7.2 release candidate | Local review across model families**
+
+[Release and migration](docs/RELEASE-v9.7.2.md) | [Windows bootstrap](docs/BOOTSTRAP_V9.7.2.md) | [Development study](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) | [Case studies](case-studies/README.md)
+
+A remains the default. Control Token Isolation defaults to ON and blocks recognized markers. Native segment isolation is unavailable. Memory compaction retains pending work on invalid results. No NPU is required. Self-review and auxiliary review remain isolated DEV experiments. Neither met the full calibration criteria. The candidate has no published tag or installer pin yet.
+
+## Published baseline v9.7.1
+
+ Local-first orchestration and research environment for persistent evidence-bound memory, selective frontier escalation, and bounded epistemic mediation of human–AI interactions.
 
 G2 is designed as a **domain-agnostic epistemic mediation layer** for the coupled human–AI cognitive system. It targets structural failures of integrity, evidence selection, inference, independence, calibration, and revision rather than a single bias or application domain. Potential research applications include sycophancy mitigation, misinformation resilience, propaganda susceptibility auditing, source manipulation detection, and calibrated human–AI reliance. These are research directions, not claims of validated cross-domain efficacy or operational propaganda detection. See the [proposed Russian propaganda resilience research project](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md) for a concrete domain-specific evaluation protocol.
 
@@ -217,7 +225,7 @@ Example persistent settings on reference UMA (prefer the UI):
 }
 ~~~
 
-## Installation and operation
+## Published v9.7.1 installation and operation
 
 The [v9.7.1 wrapper](install/Install-LFO971.ps1) pins runtime commit `bdd7504301ae3d1067d04183329558198c4bd3d2` and verifies the installer Git blob before provisioning. The historical v9.7.0 wrapper remains unchanged.
 
@@ -235,6 +243,8 @@ The [v9.7.1 wrapper](install/Install-LFO971.ps1) pins runtime commit `bdd7504301
 ~~~
 
 Use `-Device CPU|GPU|UMA` and `-Priority Normal|High|Realtime` as explicit overrides. High is the validated inference default; Realtime is not a production recommendation.
+
+Ordinary chat starts with L4 off. Project chat supports scoped context and explicit per-launch L4 activation. [G11 project context](docs/G11_M01.md)
 
 FLM can run independently in a separate terminal:
 

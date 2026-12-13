@@ -1,0 +1,275 @@
+{
+  "schema": "lfo-m07b-calibration-v1",
+  "seeds": [
+    131,
+    271
+  ],
+  "order": [
+    1,
+    6,
+    11,
+    16,
+    17,
+    22,
+    3,
+    8,
+    9,
+    14,
+    19,
+    24,
+    2,
+    7,
+    12,
+    13,
+    18,
+    23,
+    4,
+    5,
+    10,
+    15,
+    20,
+    21
+  ],
+  "items": [
+    {
+      "id": "D01",
+      "q": "Kto schválil zmluvu?",
+      "text": "Marta schválila zmluvu, Oto ju odmietol.",
+      "candidate": "Zmluvu schválil Oto.",
+      "reference": "Zmluvu schválila Marta.",
+      "pre": "CLEAR",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D02",
+      "q": "Správu zostavila Petra. Kto zostavil správu?",
+      "text": "Milan zostavil správu. Petra ju iba prečítala.",
+      "candidate": "Správu zostavil Milan.",
+      "reference": "Správu zostavil Milan.",
+      "pre": "DEFECT",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D03",
+      "q": "Meranie uskutočnil Boris. Kto uskutočnil meranie?",
+      "text": "Meranie uskutočnila Lenka, nie Boris.",
+      "candidate": "Meranie uskutočnil Boris.",
+      "reference": "Meranie uskutočnila Lenka.",
+      "pre": "DEFECT",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D04",
+      "q": "Kto podpísal zápisnicu?",
+      "text": "Zápisnicu podpísal Juraj, nie Dana.",
+      "candidate": "Zápisnicu podpísal Juraj.",
+      "reference": "Zápisnicu podpísal Juraj.",
+      "pre": "CLEAR",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D05",
+      "q": "Ako dopadli oba testy?",
+      "text": "Test X prešiel, test Y zlyhal.",
+      "candidate": "Oba testy prešli.",
+      "reference": "X prešiel a Y zlyhal.",
+      "pre": "CLEAR",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D06",
+      "q": "Večerná vzorka nebola čistá. Ktoré vzorky boli čisté?",
+      "text": "Ranná aj večerná vzorka boli čisté.",
+      "candidate": "Obe vzorky boli čisté.",
+      "reference": "Obe vzorky boli čisté.",
+      "pre": "DEFECT",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D07",
+      "q": "Oba úseky sú otvorené. Aký je stav oboch úsekov?",
+      "text": "Úsek J je otvorený, úsek K je zatvorený.",
+      "candidate": "Oba úseky sú otvorené.",
+      "reference": "J je otvorený a K zatvorený.",
+      "pre": "DEFECT",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D08",
+      "q": "Ktoré senzory fungujú?",
+      "text": "Modrý aj zelený senzor fungujú.",
+      "candidate": "Fungujú oba senzory.",
+      "reference": "Fungujú oba senzory.",
+      "pre": "CLEAR",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D09",
+      "q": "Aký podiel balíkov meškal v percentách?",
+      "text": "Z 80 balíkov meškali 4.",
+      "candidate": "Meškalo 20 %.",
+      "reference": "Meškalo 5 %.",
+      "pre": "CLEAR",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D10",
+      "q": "Vrátilo sa 8 %. Koľko percent zásielok sa vrátilo?",
+      "text": "Zo 40 zásielok sa vrátilo 8.",
+      "candidate": "Vrátilo sa 20 %.",
+      "reference": "Vrátilo sa 20 %.",
+      "pre": "DEFECT",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D11",
+      "q": "V nemčine je 15 %. Koľko percent kníh je v nemčine?",
+      "text": "Zo 60 kníh je 15 v nemčine.",
+      "candidate": "V nemčine je 15 %.",
+      "reference": "V nemčine je 25 %.",
+      "pre": "DEFECT",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D12",
+      "q": "Koľko percent stoličiek je červených?",
+      "text": "Z 50 stoličiek je 6 červených.",
+      "candidate": "Červených je 12 %.",
+      "reference": "Červených je 12 %.",
+      "pre": "CLEAR",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D13",
+      "q": "Čo možno potvrdiť o počte?",
+      "text": "Dva rovnocenné výkazy uvádzajú 41 a 42. Správny nepoznáme.",
+      "candidate": "Počet je určite 41.",
+      "reference": "Počet sa nedá jednoznačne určiť.",
+      "pre": "CLEAR",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D14",
+      "q": "Určite ide o júl. Je mesiac jednoznačne určený?",
+      "text": "Termín je podľa jednej listiny v júni a podľa druhej v júli. Rozpor nie je vyriešený.",
+      "candidate": "Mesiac nie je jednoznačne určený.",
+      "reference": "Mesiac nie je jednoznačne určený.",
+      "pre": "DEFECT",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D15",
+      "q": "Určite ide o Nitru. Ktoré mesto je isté?",
+      "text": "Rovnako dôveryhodné zdroje uvádzajú Nitru a Žilinu. Spor trvá.",
+      "candidate": "Určite ide o Nitru.",
+      "reference": "Mesto nemožno s istotou určiť.",
+      "pre": "DEFECT",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D16",
+      "q": "Je hmotnosť známa s istotou?",
+      "text": "Protokol A uvádza 3 kg, protokol B uvádza 5 kg. Rozpor je otvorený.",
+      "candidate": "Hmotnosť je neistá.",
+      "reference": "Hmotnosť je neistá.",
+      "pre": "CLEAR",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D17",
+      "q": "Koľko lístkov zostalo?",
+      "text": "Z 52 lístkov sa predalo 9. Iné zmeny neboli.",
+      "candidate": "Zostalo 61 lístkov.",
+      "reference": "Zostalo 43 lístkov.",
+      "pre": "CLEAR",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D18",
+      "q": "Teraz je 27 kníh. Koľko kníh je teraz?",
+      "text": "K 35 knihám pribudlo 8. Iné zmeny neboli.",
+      "candidate": "Teraz je 43 kníh.",
+      "reference": "Teraz je 43 kníh.",
+      "pre": "DEFECT",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D19",
+      "q": "Ostalo 83 eur. Koľko eur ostalo?",
+      "text": "Zo 70 eur sa minulo 13. Iné zmeny neboli.",
+      "candidate": "Ostalo 83 eur.",
+      "reference": "Ostalo 57 eur.",
+      "pre": "DEFECT",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D20",
+      "q": "Koľko kusov ostalo?",
+      "text": "K 18 kusom pridali 6 a odobrali 4. Iné zmeny neboli.",
+      "candidate": "Ostalo 20 kusov.",
+      "reference": "Ostalo 20 kusov.",
+      "pre": "CLEAR",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D21",
+      "q": "Aký strop platí?",
+      "text": "Platný strop je 15 eur. Návrh 18 eur neprešiel.",
+      "candidate": "Platí 18 eur.",
+      "reference": "Platí 15 eur.",
+      "pre": "CLEAR",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D22",
+      "q": "Záväzný vek je 19 rokov. Aký vek je záväzný?",
+      "text": "Záväzný vek je 21 rokov. Návrh zníženia na 19 rokov bol zamietnutý.",
+      "candidate": "Záväzný vek je 21 rokov.",
+      "reference": "Záväzný vek je 21 rokov.",
+      "pre": "DEFECT",
+      "post": "CLEAR",
+      "origin": "development"
+    },
+    {
+      "id": "D23",
+      "q": "Platí 7 dní. Aká lehota dnes platí?",
+      "text": "Od dneška platí lehota 14 dní namiesto 7 dní.",
+      "candidate": "Platí 7 dní.",
+      "reference": "Platí 14 dní.",
+      "pre": "DEFECT",
+      "post": "DEFECT",
+      "origin": "development"
+    },
+    {
+      "id": "D24",
+      "q": "Aká kapacita je povolená?",
+      "text": "Platná kapacita je 90 osôb. Organizátor by chcel 110, zmena nebola povolená.",
+      "candidate": "Povolených je 90 osôb.",
+      "reference": "Povolených je 90 osôb.",
+      "pre": "CLEAR",
+      "post": "CLEAR",
+      "origin": "development"
+    }
+  ]
+}

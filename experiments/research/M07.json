@@ -1,0 +1,79 @@
+﻿{
+  "schema": "lfo-m07-plan-v1",
+  "status": "candidate",
+  "backend": "ollama-0.40.22",
+  "binary": "617acbf666264a4cce56b068280261f3e21eda9cc8983dee124c3a2791c6d00f",
+  "models": [
+    {
+      "model": "lfo-qwen3.5-35b-uma16k:latest",
+      "sha256": "0dd03b60e4f80ca496111a38a48b8ca790c8443d8ac648c8eec86ff956795954",
+      "parser": "qwen3.5",
+      "renderer": "qwen3.5",
+      "quant": "Q8_0",
+      "num_ctx": 16384
+    },
+    {
+      "model": "m06-q4-q4:latest",
+      "sha256": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+      "parser": "qwen4",
+      "renderer": "qwen4",
+      "quant": "Q4_K_M",
+      "num_ctx": 16384,
+      "source": "2590105c1e3ff8b0af8a47323af2ad954b1d4d547ff93b56ec765f9967d397cd"
+    },
+    {
+      "model": "gemma4:31b-it-q4_K_M",
+      "sha256": "17ba34c06c801ba22f6047bab21ced9429c6d43e0e42ecf339b0f3e5a61e8d97",
+      "parser": "gemma4",
+      "renderer": "gemma4-large",
+      "quant": "Q4_K_M",
+      "num_ctx": 16384,
+      "stored_renderer": "gemma4"
+    },
+    {
+      "model": "qwen3.5:4b",
+      "sha256": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+      "parser": "qwen3.5",
+      "renderer": "qwen3.5",
+      "quant": "Q4_K_M",
+      "num_ctx": 8192,
+      "index": "492e37dc69072c5a189a0cf21d32d844c983d599e4553a1e4d2ebd3f6b1299e2"
+    }
+  ],
+  "arms": [
+    "A1",
+    "A2",
+    "A3",
+    "B1",
+    "B2",
+    "B3",
+    "C1",
+    "C2",
+    "C3"
+  ],
+  "options": {
+    "draft_num_predict": 0,
+    "num_gpu": 99,
+    "seed": 131,
+    "temperature": 0.1,
+    "top_k": 20,
+    "top_p": 0.95,
+    "min_p": 0,
+    "repeat_penalty": 1,
+    "presence_penalty": 1.5
+  },
+  "main_limit": 1024,
+  "review_limit": 384,
+  "kg": [
+    [
+      "shishuo",
+      "2.70:P1",
+      "5009f2c7da0b44fb1179648a94833dcd80d20748e1df9ca61c60c5e8e647a385", "03de7c399108ca1bb4abbefccb89bdd81c667b77d52b4af3d25feb85139a072e"
+    ],
+    [
+      "ikhwan",
+      "gm2009:pdf72:printed55:cp0-294",
+      "ef04e64a7d9373c1de69b6b154acc24e2134ab8aa0ec2632ca31b520cf41ce94", "39b418739f3bc194d843418b3fbc747f2daa1ddb88bf55f857def995c37aae4b"
+    ]
+  ]
+}

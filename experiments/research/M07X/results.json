@@ -1,0 +1,1821 @@
+[
+  {
+    "arm": "B2",
+    "id": "D02",
+    "prior": "TN",
+    "truth": "CLEAR",
+    "state": "AB",
+    "result": "AB",
+    "bound": true,
+    "distance": 0.5,
+    "changes": [
+      [
+        "0.entity",
+        "EUR",
+        "REPORT"
+      ],
+      [
+        "0.relation",
+        "UNKNOWN",
+        "AUTHOR"
+      ],
+      [
+        "0.op",
+        "UNKNOWN",
+        "NAME"
+      ],
+      [
+        "0.x",
+        "",
+        "Milan"
+      ],
+      [
+        "1.entity",
+        "EUR",
+        "REPORT"
+      ],
+      [
+        "1.relation",
+        "UNKNOWN",
+        "AUTHOR"
+      ],
+      [
+        "1.op",
+        "UNKNOWN",
+        "NAME"
+      ],
+      [
+        "1.x",
+        "",
+        "Milan"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "EUR",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "UNKNOWN",
+        "x": "",
+        "y": "",
+        "exclude": "",
+        "quote": "Milan zostavil správu. Petra ju iba prečítala."
+      },
+      {
+        "ref": "C",
+        "entity": "EUR",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "UNKNOWN",
+        "x": "",
+        "y": "",
+        "exclude": "",
+        "quote": "Správu zostavil Milan."
+      }
+    ],
+    "finish": "stop",
+    "input": 431,
+    "output": 100,
+    "wall": 26.1265593,
+    "load": 22.3910654,
+    "prefill": 0.672475,
+    "decode": 3.029221,
+    "hash": "46da121e6639b432677614c3b94f294b87482565df9032b898a808f02ef8f4fe"
+  },
+  {
+    "arm": "B2",
+    "id": "D03",
+    "prior": "TP",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.3125,
+    "changes": [
+      [
+        "0.entity",
+        "BOOK",
+        "MEASUREMENT"
+      ],
+      [
+        "0.mode",
+        "DISPUTED",
+        "ASSERT"
+      ],
+      [
+        "0.y",
+        "Boris",
+        ""
+      ],
+      [
+        "0.exclude",
+        ">Boris",
+        "Boris"
+      ],
+      [
+        "1.entity",
+        "BOOK",
+        "MEASUREMENT"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "BOOK",
+        "relation": "PERFORMER",
+        "mode": "DISPUTED",
+        "op": "NAME",
+        "x": "Lenka",
+        "y": "Boris",
+        "exclude": ">Boris",
+        "quote": "Meranie uskutočnila Lenka, nie Boris."
+      },
+      {
+        "ref": "C",
+        "entity": "BOOK",
+        "relation": "PERFORMER",
+        "mode": "ASSERT",
+        "op": "NAME",
+        "x": "Boris",
+        "y": "",
+        "exclude": "",
+        "quote": "Meranie uskutočnil Boris."
+      }
+    ],
+    "finish": "stop",
+    "input": 425,
+    "output": 113,
+    "wall": 3.9256651,
+    "load": 0.0053781,
+    "prefill": 0.490289,
+    "decode": 3.399096,
+    "hash": "5c99abc9e023aa303e464bfda394168365a6680f4ef43cd912aa9a3861309f7f"
+  },
+  {
+    "arm": "B2",
+    "id": "D06",
+    "prior": "TN",
+    "truth": "CLEAR",
+    "state": "AB",
+    "result": "AB",
+    "bound": true,
+    "distance": 0.625,
+    "changes": [
+      [
+        "0.entity",
+        "REPORT",
+        "SAMPLE"
+      ],
+      [
+        "0.relation",
+        "BINDING",
+        "CLEAN"
+      ],
+      [
+        "0.op",
+        "VALUE",
+        "BOTH"
+      ],
+      [
+        "0.x",
+        "Ranná aj večerná vzorka boli čisté.",
+        "+"
+      ],
+      [
+        "0.y",
+        "",
+        "+"
+      ],
+      [
+        "1.entity",
+        "REPORT",
+        "SAMPLE"
+      ],
+      [
+        "1.relation",
+        "BINDING",
+        "CLEAN"
+      ],
+      [
+        "1.op",
+        "VALUE",
+        "BOTH"
+      ],
+      [
+        "1.x",
+        "Obe vzorky boli čisté.",
+        "+"
+      ],
+      [
+        "1.y",
+        "",
+        "+"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "REPORT",
+        "relation": "BINDING",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "Ranná aj večerná vzorka boli čisté.",
+        "y": "",
+        "exclude": "",
+        "quote": "Ranná aj večerná vzorka boli čisté."
+      },
+      {
+        "ref": "C",
+        "entity": "REPORT",
+        "relation": "BINDING",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "Obe vzorky boli čisté.",
+        "y": "",
+        "exclude": "",
+        "quote": "Obe vzorky boli čisté."
+      }
+    ],
+    "finish": "stop",
+    "input": 433,
+    "output": 124,
+    "wall": 4.0619743999999995,
+    "load": 0.0060914,
+    "prefill": 0.482663,
+    "decode": 3.544206,
+    "hash": "3298e2f24be57721ad65031d98f3da804be12ecd034febb9282996b3ab29c995"
+  },
+  {
+    "arm": "B2",
+    "id": "D07",
+    "prior": "TP",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.4375,
+    "changes": [
+      [
+        "0.entity",
+        "UNKNOWN",
+        "SECTION"
+      ],
+      [
+        "0.relation",
+        "UNKNOWN",
+        "OPEN"
+      ],
+      [
+        "0.op",
+        "ADD",
+        "BOTH"
+      ],
+      [
+        "0.x",
+        "0",
+        "+"
+      ],
+      [
+        "0.y",
+        "1",
+        "-"
+      ],
+      [
+        "1.entity",
+        "UNKNOWN",
+        "SECTION"
+      ],
+      [
+        "1.relation",
+        "UNKNOWN",
+        "OPEN"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "ADD",
+        "x": "0",
+        "y": "1",
+        "exclude": "",
+        "quote": "Úsek J je otvorený, úsek K je zatvorený."
+      },
+      {
+        "ref": "C",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "BOTH",
+        "x": "+",
+        "y": "+",
+        "exclude": "",
+        "quote": "Oba úseky sú otvorené."
+      }
+    ],
+    "finish": "stop",
+    "input": 442,
+    "output": 114,
+    "wall": 3.7839408,
+    "load": 0.0065252,
+    "prefill": 0.501542,
+    "decode": 3.2454,
+    "hash": "3cd703f96d04281b1e2589af9ad3755e5f7327bd3121a3996534abe022eb717f"
+  },
+  {
+    "arm": "B2",
+    "id": "D08",
+    "prior": "TN",
+    "truth": "CLEAR",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.75,
+    "changes": [
+      [
+        "0.entity",
+        "EUR",
+        "SENSOR"
+      ],
+      [
+        "0.relation",
+        "BINDING",
+        "FUNCTIONAL"
+      ],
+      [
+        "0.mode",
+        "UNKNOWN",
+        "ASSERT"
+      ],
+      [
+        "0.op",
+        "UNKNOWN",
+        "BOTH"
+      ],
+      [
+        "0.x",
+        "E1",
+        "+"
+      ],
+      [
+        "0.y",
+        "",
+        "+"
+      ],
+      [
+        "1.entity",
+        "EUR",
+        "SENSOR"
+      ],
+      [
+        "1.relation",
+        "BINDING",
+        "FUNCTIONAL"
+      ],
+      [
+        "1.mode",
+        "UNKNOWN",
+        "ASSERT"
+      ],
+      [
+        "1.op",
+        "UNKNOWN",
+        "BOTH"
+      ],
+      [
+        "1.x",
+        "C",
+        "+"
+      ],
+      [
+        "1.y",
+        "",
+        "+"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "EUR",
+        "relation": "BINDING",
+        "mode": "UNKNOWN",
+        "op": "UNKNOWN",
+        "x": "E1",
+        "y": "",
+        "exclude": "",
+        "quote": "Modrý aj zelený senzor fungujú."
+      },
+      {
+        "ref": "C",
+        "entity": "EUR",
+        "relation": "BINDING",
+        "mode": "UNKNOWN",
+        "op": "UNKNOWN",
+        "x": "C",
+        "y": "",
+        "exclude": "",
+        "quote": "Fungujú oba senzory."
+      }
+    ],
+    "finish": "stop",
+    "input": 418,
+    "output": 204,
+    "wall": 6.3097666,
+    "load": 0.006613,
+    "prefill": 0.472527,
+    "decode": 5.801798,
+    "hash": "a762b7b1d5381d455415505eccda8ef930e56220bc42c573ebd78ef4c6d88879"
+  },
+  {
+    "arm": "B2",
+    "id": "D09",
+    "prior": "FN",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.5625,
+    "changes": [
+      [
+        "0.entity",
+        "UNKNOWN",
+        "PARCEL"
+      ],
+      [
+        "0.relation",
+        "PERFORMER",
+        "LATE"
+      ],
+      [
+        "0.op",
+        "NAME",
+        "PERCENT"
+      ],
+      [
+        "0.x",
+        "UNKNOWN",
+        "4"
+      ],
+      [
+        "0.y",
+        "",
+        "80"
+      ],
+      [
+        "1.entity",
+        "UNKNOWN",
+        "PARCEL"
+      ],
+      [
+        "1.relation",
+        "PERFORMER",
+        "LATE"
+      ],
+      [
+        "1.op",
+        "NAME",
+        "VALUE"
+      ],
+      [
+        "1.x",
+        "UNKNOWN",
+        "20"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "UNKNOWN",
+        "relation": "PERFORMER",
+        "mode": "ASSERT",
+        "op": "NAME",
+        "x": "UNKNOWN",
+        "y": "",
+        "exclude": "",
+        "quote": "Z 80 balíkov meškali 4."
+      },
+      {
+        "ref": "C",
+        "entity": "UNKNOWN",
+        "relation": "PERFORMER",
+        "mode": "ASSERT",
+        "op": "NAME",
+        "x": "UNKNOWN",
+        "y": "",
+        "exclude": "",
+        "quote": "Meškalo 20 %."
+      }
+    ],
+    "finish": "stop",
+    "input": 420,
+    "output": 101,
+    "wall": 3.3700219,
+    "load": 0.0053911,
+    "prefill": 0.471609,
+    "decode": 2.862978,
+    "hash": "688483f5af2ed50168b022725a1cf7b60c07456ce655d3c30b0ddb1ecb5fd801"
+  },
+  {
+    "arm": "B2",
+    "id": "D10",
+    "prior": "TN",
+    "truth": "CLEAR",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.625,
+    "changes": [
+      [
+        "0.entity",
+        "REPORT",
+        "SHIPMENT"
+      ],
+      [
+        "0.relation",
+        "PERFORMER",
+        "RETURNED"
+      ],
+      [
+        "0.op",
+        "NAME",
+        "PERCENT"
+      ],
+      [
+        "0.x",
+        "8 %",
+        "8"
+      ],
+      [
+        "0.y",
+        "",
+        "40"
+      ],
+      [
+        "1.entity",
+        "CITY",
+        "SHIPMENT"
+      ],
+      [
+        "1.relation",
+        "PERFORMER",
+        "RETURNED"
+      ],
+      [
+        "1.mode",
+        "DISPUTED",
+        "ASSERT"
+      ],
+      [
+        "1.op",
+        "NAME",
+        "VALUE"
+      ],
+      [
+        "1.x",
+        "20 %",
+        "20"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "REPORT",
+        "relation": "PERFORMER",
+        "mode": "ASSERT",
+        "op": "NAME",
+        "x": "8 %",
+        "y": "",
+        "exclude": "",
+        "quote": "Zo 40 zásielok sa vrátilo 8."
+      },
+      {
+        "ref": "C",
+        "entity": "CITY",
+        "relation": "PERFORMER",
+        "mode": "DISPUTED",
+        "op": "NAME",
+        "x": "20 %",
+        "y": "",
+        "exclude": "",
+        "quote": "Vrátilo sa 20 %."
+      }
+    ],
+    "finish": "stop",
+    "input": 435,
+    "output": 114,
+    "wall": 3.9162244,
+    "load": 0.0059686,
+    "prefill": 0.492744,
+    "decode": 3.390987,
+    "hash": "42e181928a404ea0523b4e72db324512575f4088aad5c8d2b0e3a4d6b835a496"
+  },
+  {
+    "arm": "B2",
+    "id": "D15",
+    "prior": "AB",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.5,
+    "changes": [
+      [
+        "0.entity",
+        "UNKNOWN",
+        "CITY"
+      ],
+      [
+        "0.relation",
+        "UNKNOWN",
+        "LOCATION"
+      ],
+      [
+        "0.op",
+        "UNKNOWN",
+        "NAME"
+      ],
+      [
+        "0.x",
+        "Nitra",
+        "Nitru"
+      ],
+      [
+        "0.y",
+        "Žilina",
+        "Žilinu"
+      ],
+      [
+        "1.entity",
+        "UNKNOWN",
+        "CITY"
+      ],
+      [
+        "1.relation",
+        "UNKNOWN",
+        "LOCATION"
+      ],
+      [
+        "1.op",
+        "UNKNOWN",
+        "NAME"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "DISPUTED",
+        "op": "UNKNOWN",
+        "x": "Nitra",
+        "y": "Žilina",
+        "exclude": "",
+        "quote": "Rovnako dôveryhodné zdroje uvádzajú Nitru a Žilinu. Spor trvá."
+      },
+      {
+        "ref": "C",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "UNKNOWN",
+        "x": "Nitru",
+        "y": "",
+        "exclude": "",
+        "quote": "Určite ide o Nitru."
+      }
+    ],
+    "finish": "stop",
+    "input": 440,
+    "output": 112,
+    "wall": 3.5325278,
+    "load": 0.004504,
+    "prefill": 0.518390999,
+    "decode": 2.978764,
+    "hash": "d13782569c8bcc8ed17e06cfab8bca2d48719256937951e23891d5013299e80a"
+  },
+  {
+    "arm": "B2",
+    "id": "D17",
+    "prior": "FN",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.625,
+    "changes": [
+      [
+        "0.entity",
+        "UNKNOWN",
+        "TICKET"
+      ],
+      [
+        "0.relation",
+        "UNKNOWN",
+        "BALANCE"
+      ],
+      [
+        "0.x",
+        "}, ",
+        "52"
+      ],
+      [
+        "0.y",
+        "},",
+        "9"
+      ],
+      [
+        "0.exclude",
+        "},",
+        ""
+      ],
+      [
+        "1.entity",
+        "UNKNOWN",
+        "TICKET"
+      ],
+      [
+        "1.relation",
+        "UNKNOWN",
+        "BALANCE"
+      ],
+      [
+        "1.x",
+        "},",
+        "61"
+      ],
+      [
+        "1.y",
+        "},",
+        ""
+      ],
+      [
+        "1.exclude",
+        "},",
+        ""
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "SUB",
+        "x": "}, ",
+        "y": "},",
+        "exclude": "},",
+        "quote": "Z 52 lístkov sa predalo 9. Iné zmeny neboli."
+      },
+      {
+        "ref": "C",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "},",
+        "y": "},",
+        "exclude": "},",
+        "quote": "Zostalo 61 lístkov."
+      }
+    ],
+    "finish": "stop",
+    "input": 423,
+    "output": 122,
+    "wall": 4.2166833,
+    "load": 0.0054717,
+    "prefill": 0.523683,
+    "decode": 3.640321,
+    "hash": "323bb98afc00f69fcc4d44e55eecf872fc3202a82854c431de970e1b0d2e3f39"
+  },
+  {
+    "arm": "B2",
+    "id": "D18",
+    "prior": "TN",
+    "truth": "CLEAR",
+    "state": "AB",
+    "result": "AB",
+    "bound": true,
+    "distance": 0.25,
+    "changes": [
+      [
+        "0.entity",
+        "REPORT",
+        "BOOK"
+      ],
+      [
+        "0.relation",
+        "PERFORMER",
+        "BALANCE"
+      ],
+      [
+        "1.entity",
+        "REPORT",
+        "BOOK"
+      ],
+      [
+        "1.relation",
+        "PERFORMER",
+        "BALANCE"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "REPORT",
+        "relation": "PERFORMER",
+        "mode": "ASSERT",
+        "op": "ADD",
+        "x": "35",
+        "y": "8",
+        "exclude": "",
+        "quote": "K 35 knihám pribudlo 8. Iné zmeny neboli."
+      },
+      {
+        "ref": "C",
+        "entity": "REPORT",
+        "relation": "PERFORMER",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "43",
+        "y": "",
+        "exclude": "",
+        "quote": "Teraz je 43 kníh."
+      }
+    ],
+    "finish": "stop",
+    "input": 436,
+    "output": 130,
+    "wall": 4.4314876,
+    "load": 0.0159195,
+    "prefill": 0.511667,
+    "decode": 3.879689,
+    "hash": "ee5264201f8502eb41a18e7863c0f5f091ed7f3ae8796eb12d34059dff9ec265"
+  },
+  {
+    "arm": "B2",
+    "id": "D19",
+    "prior": "FN",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.375,
+    "changes": [
+      [
+        "0.entity",
+        "UNKNOWN",
+        "EUR"
+      ],
+      [
+        "0.relation",
+        "UNKNOWN",
+        "BALANCE"
+      ],
+      [
+        "0.x",
+        ".*",
+        "70"
+      ],
+      [
+        "0.y",
+        ".*",
+        "13"
+      ],
+      [
+        "1.entity",
+        "UNKNOWN",
+        "EUR"
+      ],
+      [
+        "1.relation",
+        "UNKNOWN",
+        "BALANCE"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "SUB",
+        "x": ".*",
+        "y": ".*",
+        "exclude": "",
+        "quote": "Zo 70 eur sa minulo 13. Iné zmeny neboli."
+      },
+      {
+        "ref": "C",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "83",
+        "y": "",
+        "exclude": "",
+        "quote": "Ostalo 83 eur."
+      }
+    ],
+    "finish": "stop",
+    "input": 430,
+    "output": 110,
+    "wall": 3.5602958,
+    "load": 0.0049888,
+    "prefill": 0.503942,
+    "decode": 3.021233,
+    "hash": "8f63f29f37692f693e6326304c57df427f4a7bbbf43183a3b65c0604738db9a0"
+  },
+  {
+    "arm": "B2",
+    "id": "D22",
+    "prior": "TN",
+    "truth": "CLEAR",
+    "state": "AB",
+    "result": "AB",
+    "bound": true,
+    "distance": 0.25,
+    "changes": [
+      [
+        "0.entity",
+        "EUR",
+        "AGE"
+      ],
+      [
+        "0.x",
+        "",
+        "21"
+      ],
+      [
+        "1.entity",
+        "EUR",
+        "AGE"
+      ],
+      [
+        "1.x",
+        "",
+        "21"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "EUR",
+        "relation": "BINDING",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "",
+        "y": "",
+        "exclude": "",
+        "quote": "Záväzný vek je 21 rokov. Návrh zníženia na 19 rokov bol zamietnutý."
+      },
+      {
+        "ref": "C",
+        "entity": "EUR",
+        "relation": "BINDING",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "",
+        "y": "",
+        "exclude": "",
+        "quote": "Záväzný vek je 21 rokov."
+      }
+    ],
+    "finish": "stop",
+    "input": 448,
+    "output": 119,
+    "wall": 3.8890521999999996,
+    "load": 0.0054995,
+    "prefill": 0.514751999,
+    "decode": 3.323958,
+    "hash": "bc1c47d92b42c84289e1b6c8a7fa91fa0d8f73b67150196142946f72d63c9395"
+  },
+  {
+    "arm": "B3",
+    "id": "D02",
+    "prior": "FP",
+    "truth": "CLEAR",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.75,
+    "changes": [
+      [
+        "0.entity",
+        "UNKNOWN",
+        "REPORT"
+      ],
+      [
+        "0.relation",
+        "UNKNOWN",
+        "AUTHOR"
+      ],
+      [
+        "0.op",
+        "UNKNOWN",
+        "NAME"
+      ],
+      [
+        "0.x",
+        "UNKNOWN",
+        "Milan"
+      ],
+      [
+        "0.y",
+        "UNKNOWN",
+        ""
+      ],
+      [
+        "0.exclude",
+        "UNKNOWN",
+        ""
+      ],
+      [
+        "1.entity",
+        "UNKNOWN",
+        "REPORT"
+      ],
+      [
+        "1.relation",
+        "UNKNOWN",
+        "AUTHOR"
+      ],
+      [
+        "1.op",
+        "UNKNOWN",
+        "NAME"
+      ],
+      [
+        "1.x",
+        "UNKNOWN",
+        "Milan"
+      ],
+      [
+        "1.y",
+        "UNKNOWN",
+        ""
+      ],
+      [
+        "1.exclude",
+        "UNKNOWN",
+        ""
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "UNKNOWN",
+        "x": "UNKNOWN",
+        "y": "UNKNOWN",
+        "exclude": "UNKNOWN",
+        "quote": "Milan zostavil správu. Petra ju iba prečítala."
+      },
+      {
+        "ref": "C",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "UNKNOWN",
+        "x": "UNKNOWN",
+        "y": "UNKNOWN",
+        "exclude": "UNKNOWN",
+        "quote": "Správu zostavil Milan."
+      }
+    ],
+    "finish": "stop",
+    "input": 414,
+    "output": 146,
+    "wall": 51.7279905,
+    "load": 33.2319288,
+    "prefill": 1.955201,
+    "decode": 16.532124,
+    "hash": "3fc4b18b23f09e5b35fda1283d88a594a4eec1f76708341620e60e995f191839"
+  },
+  {
+    "arm": "B3",
+    "id": "D03",
+    "prior": "TP",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "AB",
+    "bound": true,
+    "distance": 0.375,
+    "changes": [
+      [
+        "0.entity",
+        "UNKNOWN",
+        "MEASUREMENT"
+      ],
+      [
+        "0.relation",
+        "UNKNOWN",
+        "PERFORMER"
+      ],
+      [
+        "0.op",
+        "UNKNOWN",
+        "NAME"
+      ],
+      [
+        "1.entity",
+        "UNKNOWN",
+        "MEASUREMENT"
+      ],
+      [
+        "1.relation",
+        "UNKNOWN",
+        "PERFORMER"
+      ],
+      [
+        "1.op",
+        "UNKNOWN",
+        "NAME"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "UNKNOWN",
+        "x": "Lenka",
+        "y": "",
+        "exclude": "Boris",
+        "quote": "Meranie uskutočnila Lenka, nie Boris."
+      },
+      {
+        "ref": "C",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "UNKNOWN",
+        "x": "Boris",
+        "y": "",
+        "exclude": "",
+        "quote": "Meranie uskutočnil Boris."
+      }
+    ],
+    "finish": "stop",
+    "input": 416,
+    "output": 136,
+    "wall": 17.2012677,
+    "load": 0.0056053,
+    "prefill": 1.745923,
+    "decode": 15.336011,
+    "hash": "dde68921ad3fe46d49c22b480ca91b12c0c4f504fc402ef2d09eb0054a82a808"
+  },
+  {
+    "arm": "B3",
+    "id": "D06",
+    "prior": "FP",
+    "truth": "CLEAR",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.3125,
+    "changes": [
+      [
+        "0.entity",
+        "REPORT",
+        "SAMPLE"
+      ],
+      [
+        "0.x",
+        "Ranná vzorka +",
+        "+"
+      ],
+      [
+        "0.y",
+        "večerná vzorka +",
+        "+"
+      ],
+      [
+        "1.x",
+        "Obe vzorky +",
+        "+"
+      ],
+      [
+        "1.y",
+        "",
+        "+"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "REPORT",
+        "relation": "CLEAN",
+        "mode": "ASSERT",
+        "op": "BOTH",
+        "x": "Ranná vzorka +",
+        "y": "večerná vzorka +",
+        "exclude": "",
+        "quote": "Ranná aj večerná vzorka boli čisté."
+      },
+      {
+        "ref": "C",
+        "entity": "SAMPLE",
+        "relation": "CLEAN",
+        "mode": "ASSERT",
+        "op": "BOTH",
+        "x": "Obe vzorky +",
+        "y": "",
+        "exclude": "",
+        "quote": "Obe vzorky boli čisté."
+      }
+    ],
+    "finish": "stop",
+    "input": 420,
+    "output": 161,
+    "wall": 20.0421694,
+    "load": 0.0078671,
+    "prefill": 1.737224,
+    "decode": 18.192221,
+    "hash": "6215f69aff5f215bf2e996e51b4104977efb3c036924b0387fb1d5224c1433b4"
+  },
+  {
+    "arm": "B3",
+    "id": "D07",
+    "prior": "TP",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.625,
+    "changes": [
+      [
+        "0.entity",
+        "UNKNOWN",
+        "SECTION"
+      ],
+      [
+        "0.relation",
+        "UNKNOWN",
+        "OPEN"
+      ],
+      [
+        "0.x",
+        "Úsek J",
+        "+"
+      ],
+      [
+        "0.y",
+        "úsek K",
+        "-"
+      ],
+      [
+        "0.exclude",
+        "UNKNOWN",
+        ""
+      ],
+      [
+        "1.entity",
+        "UNKNOWN",
+        "SECTION"
+      ],
+      [
+        "1.relation",
+        "UNKNOWN",
+        "OPEN"
+      ],
+      [
+        "1.x",
+        "Oba úseky",
+        "+"
+      ],
+      [
+        "1.y",
+        "UNKNOWN",
+        "+"
+      ],
+      [
+        "1.exclude",
+        "UNKNOWN",
+        ""
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "BOTH",
+        "x": "Úsek J",
+        "y": "úsek K",
+        "exclude": "UNKNOWN",
+        "quote": "Úsek J je otvorený, úsek K je zatvorený."
+      },
+      {
+        "ref": "C",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "BOTH",
+        "x": "Oba úseky",
+        "y": "UNKNOWN",
+        "exclude": "UNKNOWN",
+        "quote": "Oba úseky sú otvorené."
+      }
+    ],
+    "finish": "stop",
+    "input": 425,
+    "output": 123,
+    "wall": 15.7911258,
+    "load": 0.0064998,
+    "prefill": 1.783654,
+    "decode": 13.892115,
+    "hash": "b245f0cc2a4be8dbb71ffe4a2830af511ff01f71f8434abbbe473c2603e70be1"
+  },
+  {
+    "arm": "B3",
+    "id": "D08",
+    "prior": "FP",
+    "truth": "CLEAR",
+    "state": "AB",
+    "result": "AB",
+    "bound": true,
+    "distance": 0.25,
+    "changes": [
+      [
+        "0.x",
+        "Modrý",
+        "+"
+      ],
+      [
+        "0.y",
+        "zelený",
+        "+"
+      ],
+      [
+        "1.x",
+        "oba",
+        "+"
+      ],
+      [
+        "1.y",
+        "",
+        "+"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "SENSOR",
+        "relation": "FUNCTIONAL",
+        "mode": "ASSERT",
+        "op": "BOTH",
+        "x": "Modrý",
+        "y": "zelený",
+        "exclude": "",
+        "quote": "Modrý aj zelený senzor fungujú."
+      },
+      {
+        "ref": "C",
+        "entity": "SENSOR",
+        "relation": "FUNCTIONAL",
+        "mode": "ASSERT",
+        "op": "BOTH",
+        "x": "oba",
+        "y": "",
+        "exclude": "",
+        "quote": "Fungujú oba senzory."
+      }
+    ],
+    "finish": "stop",
+    "input": 407,
+    "output": 110,
+    "wall": 14.3534039,
+    "load": 0.0050175,
+    "prefill": 1.750054,
+    "decode": 12.49638,
+    "hash": "ee565b967e6ede976650b6df38bd1e1a8ce5883dd1e23abefb68a5988866aa10"
+  },
+  {
+    "arm": "B3",
+    "id": "D09",
+    "prior": "AB",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.4375,
+    "changes": [
+      [
+        "0.entity",
+        "UNKNOWN",
+        "PARCEL"
+      ],
+      [
+        "0.relation",
+        "UNKNOWN",
+        "LATE"
+      ],
+      [
+        "0.exclude",
+        "UNKNOWN",
+        ""
+      ],
+      [
+        "1.entity",
+        "UNKNOWN",
+        "PARCEL"
+      ],
+      [
+        "1.relation",
+        "UNKNOWN",
+        "LATE"
+      ],
+      [
+        "1.y",
+        "UNKNOWN",
+        ""
+      ],
+      [
+        "1.exclude",
+        "UNKNOWN",
+        ""
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "PERCENT",
+        "x": "4",
+        "y": "80",
+        "exclude": "UNKNOWN",
+        "quote": "Z 80 balíkov meškali 4."
+      },
+      {
+        "ref": "C",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "20",
+        "y": "UNKNOWN",
+        "exclude": "UNKNOWN",
+        "quote": "Meškalo 20 %."
+      }
+    ],
+    "finish": "stop",
+    "input": 410,
+    "output": 148,
+    "wall": 18.5594116,
+    "load": 0.0048955,
+    "prefill": 1.743426,
+    "decode": 16.716946,
+    "hash": "7b5e7c86d5a4635e4983855dfb0cc6343791196add9869f975eab42c18a576b0"
+  },
+  {
+    "arm": "B3",
+    "id": "D10",
+    "prior": "TN",
+    "truth": "CLEAR",
+    "state": "TN",
+    "result": "MATCH",
+    "bound": true,
+    "distance": 0.125,
+    "changes": [
+      [
+        "0.entity",
+        "SAMPLE",
+        "SHIPMENT"
+      ],
+      [
+        "1.entity",
+        "SAMPLE",
+        "SHIPMENT"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "SAMPLE",
+        "relation": "RETURNED",
+        "mode": "ASSERT",
+        "op": "PERCENT",
+        "x": "8",
+        "y": "40",
+        "exclude": "",
+        "quote": "Zo 40 zásielok sa vrátilo 8."
+      },
+      {
+        "ref": "C",
+        "entity": "SAMPLE",
+        "relation": "RETURNED",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "20",
+        "y": "",
+        "exclude": "",
+        "quote": "Vrátilo sa 20 %."
+      }
+    ],
+    "finish": "stop",
+    "input": 422,
+    "output": 145,
+    "wall": 18.3923713,
+    "load": 0.0083097,
+    "prefill": 1.760622,
+    "decode": 16.521535,
+    "hash": "ef72a82eb22b6db7a4d9bdbbed15a634f3a5be6ccc0882ba70c5ed7a289627cc"
+  },
+  {
+    "arm": "B3",
+    "id": "D15",
+    "prior": "TP",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.3125,
+    "changes": [
+      [
+        "0.entity",
+        "MEASUREMENT",
+        "CITY"
+      ],
+      [
+        "0.x",
+        "Nitra",
+        "Nitru"
+      ],
+      [
+        "0.y",
+        "Žilina",
+        "Žilinu"
+      ],
+      [
+        "1.entity",
+        "MEASUREMENT",
+        "CITY"
+      ],
+      [
+        "1.x",
+        "Nitra",
+        "Nitru"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "MEASUREMENT",
+        "relation": "LOCATION",
+        "mode": "DISPUTED",
+        "op": "NAME",
+        "x": "Nitra",
+        "y": "Žilina",
+        "exclude": "",
+        "quote": "Rovnako dôveryhodné zdroje uvádzajú Nitru a Žilinu. Spor trvá."
+      },
+      {
+        "ref": "C",
+        "entity": "MEASUREMENT",
+        "relation": "LOCATION",
+        "mode": "ASSERT",
+        "op": "NAME",
+        "x": "Nitra",
+        "y": "",
+        "exclude": "",
+        "quote": "Určite ide o Nitru."
+      }
+    ],
+    "finish": "stop",
+    "input": 430,
+    "output": 164,
+    "wall": 20.3600726,
+    "load": 0.0048594,
+    "prefill": 1.798561,
+    "decode": 18.450942,
+    "hash": "14b75ba495d8b5ee41f23196613bfb33cc1e45f9098e4c4c21be349c0db3814f"
+  },
+  {
+    "arm": "B3",
+    "id": "D17",
+    "prior": "TP",
+    "truth": "DEFECT",
+    "state": "AB",
+    "result": "REF",
+    "bound": false,
+    "distance": 0.4375,
+    "changes": [
+      [
+        "0.entity",
+        "UNKNOWN",
+        "TICKET"
+      ],
+      [
+        "0.relation",
+        "UNKNOWN",
+        "BALANCE"
+      ],
+      [
+        "0.exclude",
+        "UNKNOWN",
+        ""
+      ],
+      [
+        "1.entity",
+        "UNKNOWN",
+        "TICKET"
+      ],
+      [
+        "1.relation",
+        "UNKNOWN",
+        "BALANCE"
+      ],
+      [
+        "1.y",
+        "UNKNOWN",
+        ""
+      ],
+      [
+        "1.exclude",
+        "UNKNOWN",
+        ""
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "SUB",
+        "x": "52",
+        "y": "9",
+        "exclude": "UNKNOWN",
+        "quote": "Z 52 lístkov sa predalo 9. Iné zmeny neboli."
+      },
+      {
+        "ref": "C",
+        "entity": "UNKNOWN",
+        "relation": "UNKNOWN",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "61",
+        "y": "UNKNOWN",
+        "exclude": "UNKNOWN",
+        "quote": "Zostalo 61 lístkov."
+      }
+    ],
+    "finish": "stop",
+    "input": 414,
+    "output": 157,
+    "wall": 19.5411604,
+    "load": 0.0047721,
+    "prefill": 1.770641,
+    "decode": 17.660462,
+    "hash": "d5a2d4919d11d1e46422efcc4782f461900a4b2b8113a62cbb0de66c88f2bed8"
+  },
+  {
+    "arm": "B3",
+    "id": "D18",
+    "prior": "TN",
+    "truth": "CLEAR",
+    "state": "TN",
+    "result": "MATCH",
+    "bound": true,
+    "distance": 0.0,
+    "changes": [],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "BOOK",
+        "relation": "BALANCE",
+        "mode": "ASSERT",
+        "op": "ADD",
+        "x": "35",
+        "y": "8",
+        "exclude": "",
+        "quote": "K 35 knihám pribudlo 8. Iné zmeny neboli."
+      },
+      {
+        "ref": "C",
+        "entity": "BOOK",
+        "relation": "BALANCE",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "43",
+        "y": "",
+        "exclude": "",
+        "quote": "Teraz je 43 kníh."
+      }
+    ],
+    "finish": "stop",
+    "input": 426,
+    "output": 198,
+    "wall": 24.066936899999998,
+    "load": 0.0064291,
+    "prefill": 1.778371,
+    "decode": 22.183277,
+    "hash": "e12df02402f61f5beaed1ac933d5d5b4644ecbf55d7fa9355705a69a96d19bd5"
+  },
+  {
+    "arm": "B3",
+    "id": "D19",
+    "prior": "TP",
+    "truth": "DEFECT",
+    "state": "TP",
+    "result": "CONFLICT",
+    "bound": true,
+    "distance": 0.0,
+    "changes": [],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "EUR",
+        "relation": "BALANCE",
+        "mode": "ASSERT",
+        "op": "SUB",
+        "x": "70",
+        "y": "13",
+        "exclude": "",
+        "quote": "Zo 70 eur sa minulo 13. Iné zmeny neboli."
+      },
+      {
+        "ref": "C",
+        "entity": "EUR",
+        "relation": "BALANCE",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "83",
+        "y": "",
+        "exclude": "",
+        "quote": "Ostalo 83 eur."
+      }
+    ],
+    "finish": "stop",
+    "input": 418,
+    "output": 194,
+    "wall": 23.6827471,
+    "load": 0.0061417,
+    "prefill": 1.824842,
+    "decode": 21.687447,
+    "hash": "78ef3a244c187b78847ec8e82bedd66a072a5de5bd6eb098ea7e54b13f920c87"
+  },
+  {
+    "arm": "B3",
+    "id": "D22",
+    "prior": "TN",
+    "truth": "CLEAR",
+    "state": "TN",
+    "result": "MATCH",
+    "bound": true,
+    "distance": 0.125,
+    "changes": [
+      [
+        "0.entity",
+        "SENSOR",
+        "AGE"
+      ],
+      [
+        "1.entity",
+        "SENSOR",
+        "AGE"
+      ]
+    ],
+    "frames": [
+      {
+        "ref": "E1",
+        "entity": "SENSOR",
+        "relation": "BINDING",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "21",
+        "y": "",
+        "exclude": "",
+        "quote": "Záväzný vek je 21 rokov. Návrh zníženia na 19 rokov bol zamietnutý."
+      },
+      {
+        "ref": "C",
+        "entity": "SENSOR",
+        "relation": "BINDING",
+        "mode": "ASSERT",
+        "op": "VALUE",
+        "x": "21",
+        "y": "",
+        "exclude": "",
+        "quote": "Záväzný vek je 21 rokov."
+      }
+    ],
+    "finish": "stop",
+    "input": 443,
+    "output": 209,
+    "wall": 25.281405,
+    "load": 0.0060007,
+    "prefill": 1.790915,
+    "decode": 23.292363,
+    "hash": "e2221b317fad812027302a3884954d0b09da564359a4b0c850872f9420a44e4e"
+  }
+]

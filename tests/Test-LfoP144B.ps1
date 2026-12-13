@@ -1,10 +1,11 @@
+param([string]$WorkDirectory = ([IO.Path]::GetTempPath().TrimEnd('\')))
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $utf8 = [Text.UTF8Encoding]::new($false)
 $settings = @{num_ctx=8192;num_gpu=99;seed=14302}
 $base = 'http://127.0.0.1:1'
 $configTemplate = Get-Content -LiteralPath (Join-Path $repo 'config/QwenChat.config.psd1') -Raw -Encoding UTF8
-$work = 'C:\Work\Codex'
+$work = (Resolve-Path -LiteralPath $WorkDirectory).ProviderPath
 $runRoot = Join-Path $work ('p144b-unit-' + [guid]::NewGuid().ToString('N'))
 $count = 0
 . (Join-Path $PSScriptRoot 'LfoP143Checkpoint.ps1')

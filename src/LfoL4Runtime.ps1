@@ -46,27 +46,41 @@ function Get-LfoL4RuntimeWindow {
 
 # Ordinary runtime: writes after L0; analytics only by explicit command.
 function Initialize-LfoL4Recording {
-    param([string]$LogDirectory,[bool]$ProvenanceEnabled,[hashtable]$Settings=@{})
+    param([string]$LogDirectory,[bool]$ProvenanceEnabled,[hashtable]$Settings=@{},
+        [ValidateSet('DISABLED','PROJECT','LEGACY')][string]$Activation='LEGACY',[string]$ProjectId)
     $ErrorActionPreference='Stop'
     $script:LfoL4Recording=[pscustomobject]@{Status='DISABLED';Connection=$null;LogDirectory=$LogDirectory;StoreId=''}
     try {
-        $enabled=[bool]$Settings.Enabled
-        if($env:LFO_L4_ENABLED){$enabled=$env:LFO_L4_ENABLED -in @('1','true','on')}
+        $enabled=$Activation -ceq 'PROJECT'
+        if($Activation -ceq 'LEGACY'){
+            $enabled=[bool]$Settings.Enabled
+            if($env:LFO_L4_ENABLED){$enabled=$env:LFO_L4_ENABLED -in @('1','true','on')}
+        }
         if(-not $enabled){return $script:LfoL4Recording}
         if(-not $ProvenanceEnabled){throw 'Enable Memory and Memory.L0StageSourcesEnabled.'}
         $endpoint=[string]$Settings.Endpoint
         $credentialPath=[string]$Settings.CredentialPath
-        if($env:LFO_L4_ENDPOINT){$endpoint=$env:LFO_L4_ENDPOINT}
-        if($env:LFO_L4_RUNTIME_CREDENTIAL){$credentialPath=$env:LFO_L4_RUNTIME_CREDENTIAL}
+        if($Activation -ceq 'LEGACY'){
+            if($env:LFO_L4_ENDPOINT){$endpoint=$env:LFO_L4_ENDPOINT}
+            if($env:LFO_L4_RUNTIME_CREDENTIAL){$credentialPath=$env:LFO_L4_RUNTIME_CREDENTIAL}
+        }
         if(-not $endpoint -or -not $credentialPath){throw 'Configure L4.Endpoint and L4.CredentialPath (or LFO_L4 environment variables).'}
+        if($Activation -ceq 'PROJECT'){
+            $binding=Join-Path (Split-Path -Parent $LogDirectory) 'g11-project.id'
+            if(!(Test-LfoKnowledgeId $ProjectId) -or [IO.File]::ReadAllText($binding) -cne $ProjectId){throw 'L4 requires a matching project store.'}
+        }
         $credential=Import-Clixml -LiteralPath $credentialPath
-        $script:LfoL4Recording.Connection=New-LfoEpistemicConnection -Endpoint $endpoint -Credential $credential -TimeoutSec 3
+        $connection=New-LfoEpistemicConnection -Endpoint $endpoint -Credential $credential -TimeoutSec 3
+        if($Activation -ceq 'PROJECT'){
+            Set-LfoProjectBinding (Join-Path $LogDirectory 'g11-l4-destination.id') ($ProjectId+'|'+$connection.Endpoint+'|'+$connection.Namespace+'|'+$connection.Database)
+        }
         $script:LfoL4Recording.StoreId=Register-LfoEpistemicL0Store $LogDirectory
+        $script:LfoL4Recording.Connection=$connection
         # Connection is validated on use. No bootstrap, credentials or schema creation.
         $script:LfoL4Recording.Status='CONFIGURED'
     } catch {
         $script:LfoL4Recording.Status='UNAVAILABLE'
-        Write-Host ('[L4 UNAVAILABLE: '+$_.Exception.Message+']') -ForegroundColor Yellow
+        Write-Host '[L4 unavailable; chat continues.]' -ForegroundColor Yellow
     }
     return $script:LfoL4Recording
 }

@@ -11,6 +11,8 @@ foreach ($statement in $ast.EndBlock.Statements) {
         . ([scriptblock]::Create($statement.Extent.Text))
     }
 }
+. (Join-Path $repo 'src/LfoModelControl.ps1')
+. (Join-Path $repo 'src/LfoProjectContext.ps1')
 . (Join-Path $repo 'src/LfoStructuredMemory.ps1')
 . (Join-Path $repo 'src/LfoTurnTelemetry.ps1')
 . (Join-Path $repo 'src/LfoG2PostArithmetic.ps1')
@@ -378,9 +380,14 @@ try {
         if ($script:Messages[-1].content -match 'fails') { throw "fixture frontier failure`nsecond diagnostic line" }
         return 'Research result.'
     }
+    function New-FixtureBody([string]$phaseName) {
+        @{model='fixture:local'; messages=@(@{role='user';content=$phaseName})} | ConvertTo-Json -Compress -Depth 4
+    }
     function Invoke-RestMethod {
         param($Uri,$Method,$ContentType,$Body,$TimeoutSec)
         if ($Method -eq 'Get') { throw [Net.WebException]::new('fixture startup failure',[Net.WebExceptionStatus]::ConnectFailure) }
+        $request = [Text.UTF8Encoding]::new($false,$true).GetString($Body) | ConvertFrom-Json
+        $Body = $request.messages[0].content
         $script:Calls += [string]$Body
         if ($Body -eq 'synthesis') { throw [TimeoutException]::new("fixture synthesis timeout`nsecond diagnostic line") }
         if ($Body -eq 'recovery') { throw [TimeoutException]::new("fixture recovery timeout`nsecond diagnostic line") }
@@ -391,9 +398,9 @@ try {
             default { return (New-FixtureResponse '{"route":"LOCAL","answer":"Local answer.","memory_note":"-","memory_ops":[]}') }
         }
     }
-    function Invoke-QwenLocalApi { Invoke-LfoChatApi -Phase 'local_generation' -Body 'local' }
-    function Invoke-QwenAnswerRecovery { Invoke-LfoChatApi -Phase 'answer_recovery' -Body 'recovery' }
-    function Invoke-QwenSynthesis { Invoke-LfoChatApi -Phase 'frontier_synthesis' -Body 'synthesis' }
+    function Invoke-QwenLocalApi { Invoke-LfoChatApi -Phase 'local_generation' -Body (New-FixtureBody 'local') }
+    function Invoke-QwenAnswerRecovery { Invoke-LfoChatApi -Phase 'answer_recovery' -Body (New-FixtureBody 'recovery') }
+    function Invoke-QwenSynthesis { Invoke-LfoChatApi -Phase 'frontier_synthesis' -Body (New-FixtureBody 'synthesis') }
     function Invoke-QwenMemoryNote { $script:Calls += 'memory'; throw 'Unexpected memory-model call' }
     $loop = $ast.EndBlock.Statements[-1]
     Assert ($loop -is [Management.Automation.Language.WhileStatementAst]) 'Interactive loop not found'

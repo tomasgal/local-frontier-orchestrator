@@ -1,6 +1,7 @@
 # L4-D1 bounded offline local-model detector evaluator.
 # Transport/protocol errors are hard experiment failures. Predictions are never written to R1.
 
+. (Join-Path $PSScriptRoot 'LfoModelControl.ps1')
 function Get-LfoModelDetectorFormat {
     param([string[]]$AllowedLabels)
     return @{
@@ -82,7 +83,7 @@ function Invoke-LfoDetectorHttp {
     )
     $body=$BodyObject|ConvertTo-Json -Depth 20 -Compress
     try{
-        return Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/chat') -Method Post -ContentType 'application/json; charset=utf-8' -Body $body -TimeoutSec $TimeoutSec
+        return Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/chat') -Method Post -ContentType 'application/json; charset=utf-8' -Body (ConvertTo-LfoModelBytes $body) -TimeoutSec $TimeoutSec
     }catch{
         $detail=$_.Exception.Message
         try{

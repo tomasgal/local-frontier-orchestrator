@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('ExpandParameterSweep','ValidateReplayBank','BuildModelAuditManifest','AnalyzeModelAudit')]
+    [ValidateSet('ExpandParameterSweep','ValidateReplayBank','BuildModelAuditManifest','AnalyzeModelAudit','PrepareM07','AnalyzeStudy','AnalyzePairs','AnalyzePlateau','ReplayTwoKG')]
     [string]$Mode,
 
     [Parameter(Mandatory = $true)]
@@ -522,6 +522,15 @@ function Invoke-LfoResearchAnalyzeModelAudit {
 }
 
 $resolved = Resolve-LfoResearchInput -Path $InputPath
+
+if ($Mode -in 'PrepareM07','AnalyzeStudy','AnalyzePairs','AnalyzePlateau','ReplayTwoKG') {
+    . "$PSScriptRoot/LfoResearchM07.ps1"
+    $report = Invoke-LfoM07 $Mode (Read-LfoResearchJson $resolved)
+    if ($OutputPath) {
+        Write-LfoResearchUtf8 $OutputPath ($report | ConvertTo-Json -Depth 40)
+    } else { $report }
+    return
+}
 
 switch ($Mode) {
     'ExpandParameterSweep' {

@@ -1,7 +1,12 @@
 param(
     [ValidateSet('GPU','CPU','UMA')][string]$Profile,
     [string]$InstallRoot,
-    [switch]$NoChat
+    [switch]$NoChat,
+    [string]$ProjectConfig,
+    [string]$KnowledgeCorpus,
+    [string]$KnowledgeConfig,
+    [string]$Question,
+    [ValidateSet('On','Off')][string]$L4
 )
 
 if ([string]::IsNullOrWhiteSpace($InstallRoot)) { $InstallRoot = Split-Path -Parent $PSScriptRoot }
@@ -16,5 +21,11 @@ if ([string]::IsNullOrWhiteSpace($Profile)) {
 $lfo = Join-Path ([string]$state.AppRoot) 'LFO.ps1'
 if (-not (Test-Path -LiteralPath $lfo -PathType Leaf)) { $lfo = Join-Path $PSScriptRoot 'LFO.ps1' }
 if (-not (Test-Path -LiteralPath $lfo -PathType Leaf)) { throw 'v9.6.3 LFO.ps1 entrypoint is missing. Rerun the current bootstrap.' }
-& $lfo -Device $Profile -InstallRoot $InstallRoot
+$projectArgs = @{}
+if ($ProjectConfig) { $projectArgs.ProjectConfig = $ProjectConfig }
+if ($KnowledgeCorpus) { $projectArgs.KnowledgeCorpus = $KnowledgeCorpus }
+if ($KnowledgeConfig) { $projectArgs.KnowledgeConfig = $KnowledgeConfig }
+if ($PSBoundParameters.ContainsKey('Question')) { $projectArgs.Question = $Question }
+if ($L4) { $projectArgs.L4 = $L4 }
+& $lfo -Device $Profile -InstallRoot $InstallRoot @projectArgs
 exit $LASTEXITCODE

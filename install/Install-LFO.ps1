@@ -39,7 +39,7 @@ $CpuModel = 'lfo-qwen3.5-4b-cpu5k:latest'
 $UmaBaseModel = 'qwen3.5:35b-a3b-q8_0'
 $UmaModel = 'lfo-qwen3.5-35b-uma16k:latest'
 $UmaContext = 16384
-$RuntimeContract = 'v9.7.1'
+$RuntimeContract = 'v9.7.2'
 
 function Step([string]$Text) { Write-Host "`n==> $Text" -ForegroundColor Cyan }
 function Info([string]$Text) { Write-Host "    $Text" }
@@ -880,8 +880,9 @@ $configText=[regex]::Replace($configText,"(?m)^\s*Model\s*=\s*'[^']*'","    Mode
 $configText=[regex]::Replace($configText,"(?m)^\s*BaseUri\s*=\s*'[^']*'","    BaseUri = '"+(Quote-PsSingle $ollamaBase)+"'",1)
 $configText=[regex]::Replace($configText,'(?m)^\s*L0StageSourcesEnabled\s*=\s*\$false','        L0StageSourcesEnabled = $true',1)
 $configText=[regex]::Replace($configText,"(?m)^\s*DataDirectory\s*=\s*'[^']*'","        DataDirectory = '"+(Quote-PsSingle $memoryDir)+"'",1)
-$l4Default="    L4 = @{ Enabled = `$true; Endpoint = ''; CredentialPath = '' }"
-$l4Line=("    L4 = @{{ Enabled = `$true; Endpoint = '{0}'; CredentialPath = '{1}' }}" -f (Quote-PsSingle $surrealBase),(Quote-PsSingle $runtimeCredPath))
+$l4Enabled=if($configText.Contains("    L4 = @{ Enabled = `$false; Endpoint = ''; CredentialPath = '' }")){'$false'}else{'$true'}
+$l4Default="    L4 = @{ Enabled = $l4Enabled; Endpoint = ''; CredentialPath = '' }"
+$l4Line=("    L4 = @{{ Enabled = {0}; Endpoint = '{1}'; CredentialPath = '{2}' }}" -f $l4Enabled,(Quote-PsSingle $surrealBase),(Quote-PsSingle $runtimeCredPath))
 $l4Occurrences=($configText.Length-$configText.Replace($l4Default,'').Length)/$l4Default.Length
 Assert-Lfo ($l4Occurrences -eq 1) ("Expected exactly one default L4 config line, found "+$l4Occurrences+".")
 $configText=$configText.Replace($l4Default,$l4Line)
@@ -892,7 +893,7 @@ $parsedInstallConfig=Import-PowerShellDataFile -LiteralPath $installConfigPath
 Assert-Lfo ([string]$parsedInstallConfig.BaseUri -ceq $ollamaBase) 'Generated LFO config has the wrong Ollama BaseUri.'
 Assert-Lfo ([bool]$parsedInstallConfig.Memory.L0StageSourcesEnabled) 'Generated LFO config did not enable L0 stage-source provenance.'
 Assert-Lfo ([string]$parsedInstallConfig.Memory.DataDirectory -ceq $memoryDir) 'Generated LFO config has the wrong memory directory.'
-Assert-Lfo ([bool]$parsedInstallConfig.L4.Enabled) 'Generated LFO config did not enable L4 recording.'
+Assert-Lfo ($parsedInstallConfig.L4.Enabled -eq ($l4Enabled -ceq '$true')) 'Generated LFO config changed the packaged L4 default.'
 Assert-Lfo ([string]$parsedInstallConfig.L4.Endpoint -ceq $surrealBase) 'Generated LFO config has the wrong L4 endpoint.'
 Assert-Lfo ([string]$parsedInstallConfig.L4.CredentialPath -ceq $runtimeCredPath) 'Generated LFO config has the wrong L4 runtime credential path.'
 
@@ -935,7 +936,7 @@ foreach($name in @('Start-LFO.ps1','Start-LFO-GPU.ps1','Start-LFO-CPU.ps1','Star
     Copy-Item -LiteralPath $src -Destination (Join-Path $LaunchRoot $name) -Force
 }
 Copy-Item -LiteralPath (Join-Path $AppRoot 'LFO.ps1') -Destination (Join-Path $LaunchRoot 'LFO.ps1') -Force
-foreach($name in @('lfo-config.ps1','lfo-config.cmd')){
+foreach($name in @('lfo-config.ps1','lfo-config.cmd','shi.ps1')){
     Copy-Item -LiteralPath (Join-Path $AppRoot $name) -Destination (Join-Path $LaunchRoot $name) -Force
 }
 # Add double-clickable BAT wrappers without changing the PowerShell launch contract.

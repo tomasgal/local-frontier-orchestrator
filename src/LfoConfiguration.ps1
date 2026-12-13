@@ -1,5 +1,6 @@
 # Shared data-only settings; bootstrap state and frozen contracts remain untouched.
 . (Join-Path $PSScriptRoot 'LfoG2ModelConfig.ps1')
+. (Join-Path $PSScriptRoot 'LfoModelControl.ps1')
 function Get-LfoConfigurationPath([string]$InstallRoot){Join-Path $InstallRoot 'config/user-settings.json'}
 function Get-LfoConfigurationRegistry {
     param([hashtable]$BaseConfig,$InstallState,[string]$RepositoryRoot)
@@ -56,12 +57,25 @@ function Get-LfoConfigurationRegistry {
     $inventory=Get-LfoG2ModelInventory ([string]$InstallState.Ollama.BaseUri)
     $available=@($inventory.Models)
     AddEntry 'Models.G2.Main' 'Models' $roles.Main 'model' (@('AUTO')+$available) 'Restart' 'AUTO uses the host profile; only listed installed Ollama models can be selected in this menu.'
+    if ($runtimeVersion -cin @('v9.7.2','v9.7.2-dev')) {
+        AddEntry 'Models.ControlTokenIsolation' 'Models' 'ON' 'enum' @('ON','OFF') 'Live' 'All model roles. ON rejects known control markers before dispatch. Native segment isolation unavailable. OFF preserves legacy rendering.'
+        $r['Models.ControlTokenIsolation'].DisplayLabel='Control Token Isolation'
+    }
+    if ($runtimeVersion -ceq 'v9.7.2-dev') {
+        AddEntry 'Models.G2.Variant' 'Models' 'A' 'enum' @('A','B','C') 'Restart' 'Isolated DEV semantic evaluation: A baseline, B main, C auxiliary.'
+        AddEntry 'Models.G2.Auxiliary' 'Models' 'qwen3.5:4b' 'model' (@('NONE')+$available) 'Restart' 'C PRE and POST detector. Select an installed tag explicitly. NONE disables it. No fallback.'
+        AddEntry 'Models.G2.KeepAlive' 'Models' '5m' 'enum' @('1m','5m','15m','30m') 'Restart' 'Ollama residency after a role call.'
+        AddEntry 'Models.G2.UnloadAfter' 'Models' 'TTL' 'enum' @('TTL','ROLE') 'Restart' 'ROLE releases weights at each role boundary. TTL allows reuse.'
+    }
     AddEntry 'Models.G2.Reviewer' 'Models' $roles.Reviewer 'model' (@('MAIN','NONE')+$available) 'Restart' 'MAIN reuses the main model. NONE disables reference review. Deterministic G2 works independently.'
     AddEntry 'Models.G2.Primary' 'Models' ([string]$roles.Primary.ModelId) 'string' @() 'Managed' 'SystemOne primary binding in G2Hybrid.config.psd1; model readiness is checked by inference.' $false
+    $npuStatus=if($InstallState.LFO.DefaultProfile -in 'CPU','GPU'){'inactive'}else{'conditional'}
+    $r['Models.G2.Primary'].DisplayLabel="G2.Primary (NPU $npuStatus)"
     $pool=@($roles.Secondaries|ForEach-Object {$_.ModelId})
     for($i=0;$i -lt 3;$i++){
         $v=if($i -lt $pool.Count){[string]$pool[$i]}else{'NONE'}
         AddEntry ('Models.G2.Secondary'+($i+1)) 'Models' $v 'enum' (@('NONE')+$pool) 'Restart' 'Select a configured secondary binding; runtime identity checks are mandatory.'
+        $r['Models.G2.Secondary'+($i+1)].DisplayLabel="G2.Secondary$($i+1) (NPU $npuStatus)"
     }
     $i=0
     foreach($m in $roles.Catalog){
@@ -118,7 +132,7 @@ function ConvertTo-LfoConfigurationValue($Entry,$Value){
     if(-not $Entry.Editable){throw 'Managed setting is read-only.'}
     switch($Entry.Kind){
         'bool' {if($Value -isnot [bool]){throw 'Boolean required.'};return $Value}
-        'enum' {if($Value -cnotin $Entry.Choices){throw 'Unknown choice.'};return [string]$Value}
+        'enum' {if(($Entry.Id -ceq 'Models.ControlTokenIsolation' -and $Value -isnot [string]) -or $Value -cnotin $Entry.Choices){throw 'Unknown choice.'};return [string]$Value}
         'model' {if($Value -isnot [string]){throw 'Model id required'};Assert-LfoG2ModelId $Value;return [string]$Value}
         'int' {
             $n=0
@@ -138,8 +152,11 @@ function ConvertTo-LfoConfigurationValue($Entry,$Value){
 }
 function Read-LfoConfiguration($Registry,[string]$Path){
     $values=@{}
+    # Migrate in memory only. Explicit values below always win.
+    if($Registry.Contains('Models.ControlTokenIsolation')){$values['Models.ControlTokenIsolation']=$Registry['Models.ControlTokenIsolation'].Default}
+    if($Registry.Contains('Models.G2.Auxiliary')){$values['Models.G2.Auxiliary']=$Registry['Models.G2.Auxiliary'].Default}
     if(-not (Test-Path -LiteralPath $Path -PathType Leaf)){return $values}
-    $data=Get-Content -LiteralPath $Path -Raw -Encoding UTF8|ConvertFrom-Json
+    $data=Read-LfoUtf8Text $Path | ConvertFrom-Json
     if($data.schemaVersion -ne 1 -or $null -eq $data.settings){throw 'Unsupported configuration file.'}
     foreach($p in $data.settings.PSObject.Properties){
         if(-not $Registry.Contains($p.Name)){throw ('Unknown configuration setting: '+$p.Name)}
@@ -172,7 +189,7 @@ function Save-LfoConfiguration($Registry,$Values,[string]$Path){
     $null=New-Item -ItemType Directory -Force -Path $dir
     $temp=Join-Path $dir ('.settings-'+[guid]::NewGuid().ToString('N')+'.tmp')
     try{
-        [IO.File]::WriteAllText($temp,($payload|ConvertTo-Json -Depth 8),(New-Object Text.UTF8Encoding($false)))
+        [IO.File]::WriteAllText($temp,($payload|ConvertTo-Json -Depth 8),([Text.UTF8Encoding]::new($false,$true)))
         if([IO.File]::Exists($Path)){
             # Windows PowerShell 5.1 can marshal $null as an empty string.
             # Use a unique real backup path for atomic replacement.

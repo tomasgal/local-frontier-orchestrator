@@ -1,5 +1,9 @@
 # Roadmap
 
+## v9.7.2 candidate
+
+M07 technical integration passed. Calibration closed negative. Confirmatory freeze remains on hold. [M08 release gates](RELEASE-v9.7.2.md) remain open. Active evidence acquisition moves to G24 ERO v9.7.6.
+
 ## v9.7.0 G2 — 2026-11-29
 
 P132C DEV technical acceptance passed 13/13 gates and 25 live turns. P133 reference installed smoke, reversible production promotion and production OBSERVE confirmation passed (`P133_PRODUCTION_PASS`, operator console); receipt JSON not independently inspected. See [release notes](RELEASE_V9.7.0.md), [bootstraps](BOOTSTRAP_V9.7.0.md) and [G2 report](../research/g2/G2_IMPLEMENTATION_REPORT.md). G4/v10 remains separate.
@@ -347,7 +351,7 @@ This sequence intentionally separates **dev3 correctness validation**, **dev4 ob
 Post-dev5 dissemination:
 
 - prepare a short technical replication/transferability note summarizing the dev3 baseline, dev4 observability, dev5 end-to-end results, host classes, methodology, positive transfers, negative results, and observability overhead;
-- send the note to **Daniel Correa Villa**, author of *Pushing Four Raspberry Pis to the Memory Wall* (DOI: 10.5281/zenodo.20357376), via the verified public Hellomatik contact **administracion@hellomatik.com**;
+- send the note to **Daniel Correa Villa**, author of *Pushing Four Raspberry Pis to the Memory Wall* (DOI: 10.5281/zenodo.20357376), via the public Hellomatik contact;
 - if direct email routing is unclear or no reply arrives, use the author's public GitHub account **@danielcorrea-hellomatik** as a secondary contact path rather than guessing an unpublished personal email address.
 
 

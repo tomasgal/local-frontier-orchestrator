@@ -6,6 +6,11 @@ param(
     [switch]$Resume,
     [switch]$Configure,
     [switch]$Ascii,
+    [string]$ProjectConfig,
+    [string]$KnowledgeCorpus,
+    [string]$KnowledgeConfig,
+    [string]$Question,
+    [ValidateSet('On','Off')][string]$L4,
 
     # Internal re-entry used by unattended experiments. Not part of the public CLI.
     [switch]$InternalBatchChild,
@@ -17,7 +22,6 @@ param(
     [string]$DataDirectory,
     [string]$BatchInputPath,
     [ValidateSet('Normal','High','Realtime')][string]$Priority,
-    [ValidateSet('On','Off')][string]$L4,
     [string]$L4Endpoint,
     [string]$L4CredentialPath,
     [switch]$BatchLocalOnly
@@ -70,7 +74,7 @@ function Resolve-LfoInstallRoot {
         ". Pass -InstallRoot <path> if your LFO bootstrap root is elsewhere.")
 }
 
-$script:Lfo963Version = '9.7.1'
+$script:Lfo963Version = '9.7.2'
 
 function Get-LfoInstallState {
     param([Parameter(Mandatory=$true)][string]$InstallRoot)
@@ -430,6 +434,22 @@ function Start-LfoOwnedSurreal {
     } catch {
         Stop-LfoOwnedProcessTree $p
         throw
+    }
+}
+
+function Start-LfoInteractiveL4($Project, [string]$Selection, $State, $Config, [string]$Logs) {
+    if ($Selection -ne 'On') { return [pscustomobject]@{ Status='OFF'; Owned=$null } }
+    if (!$Project) { throw 'Use -L4 On with -ProjectConfig.' }
+    try {
+        if (!$Config.Memory.Enabled -or !$Config.Memory.L0StageSourcesEnabled) { throw 'L4 requires durable L0 provenance.' }
+        $settings = Get-LfoProjectL4Settings $Config $State
+        $owned = if (!(Test-LfoSurrealReady $settings.Endpoint)) {
+            Start-LfoOwnedSurreal -State $State -Port ([uri]$settings.Endpoint).Port -Priority Normal -LogDirectory $Logs
+        }
+        [pscustomobject]@{ Status='ON'; Owned=$owned }
+    } catch {
+        Write-Warning 'Project L4 is unavailable. Chat will continue.'
+        [pscustomobject]@{ Status='UNAVAILABLE'; Owned=$null }
     }
 }
 
@@ -1400,7 +1420,13 @@ function Invoke-LfoInternalBatchChild {
 
 
 try {
+    if (($KnowledgeCorpus -or $KnowledgeConfig -or $PSBoundParameters.ContainsKey('Question')) -and ($InternalBatchChild -or $Configure -or $Experiment -or $Resume)) { throw 'Knowledge options apply to interactive chat only.' }
+    if ($PSBoundParameters.ContainsKey('Question') -and ((!$KnowledgeCorpus -and !$ProjectConfig) -or [string]::IsNullOrWhiteSpace($Question) -or $Question.Length -gt 8192)) { throw 'Use -Question with a project or corpus and a nonempty question up to 8192 characters.' }
+    if ($KnowledgeConfig -and !$ProjectConfig -and !$KnowledgeCorpus) { throw 'Knowledge configuration requires a project or corpus.' }
     [void](Invoke-LfoInternalBatchChild)
+
+    if (($ProjectConfig -or $L4) -and ($Configure -or $Experiment -or $Resume)) { throw 'Project options apply to interactive chat.' }
+    if ($L4 -eq 'On' -and !$ProjectConfig -and !$KnowledgeCorpus) { throw 'Use -L4 On with -ProjectConfig or -KnowledgeCorpus.' }
 
     $scriptRoot = $PSScriptRoot
     $selfPath = $MyInvocation.MyCommand.Path
@@ -1425,6 +1451,23 @@ try {
 
     . (Join-Path ([string]$state.AppRoot) 'src/LfoConfiguration.ps1')
     . (Join-Path ([string]$state.AppRoot) 'src/LfoG2InstalledRuntime.ps1')
+    $project = $null
+    $knowledgeHost = $null
+    if ($KnowledgeCorpus -and !$ProjectConfig) {
+        $ProjectConfig = Join-Path ([string]$state.AppRoot) 'config/knowledge-workspace.psd1'
+    }
+    if ($ProjectConfig) {
+        . (Join-Path ([string]$state.AppRoot) 'src/LfoKnowledgeHost.ps1')
+        $ProjectConfig = (Resolve-Path -LiteralPath $ProjectConfig).ProviderPath
+        $project = Read-LfoProjectContext $ProjectConfig
+        if (!$KnowledgeConfig) {
+            $candidate = Join-Path $resolvedInstallRoot 'config/knowledge-providers.psd1'
+            if (Test-Path -LiteralPath $candidate -PathType Leaf) { $KnowledgeConfig = $candidate }
+        }
+        if ($KnowledgeConfig) { $KnowledgeConfig = (Resolve-Path -LiteralPath $KnowledgeConfig).ProviderPath }
+        $knowledgeHost = Get-LfoKnowledgeHost $project $KnowledgeConfig
+        Set-LfoInitialKnowledgeSelection $knowledgeHost $project $KnowledgeCorpus
+    }
     $baseConfig=Import-PowerShellDataFile -LiteralPath ([string]$state.LFO.ConfigPath)
     $userRegistry=Get-LfoConfigurationRegistry $baseConfig $state ([string]$state.AppRoot)
     $userSettings=Read-LfoConfiguration $userRegistry (Get-LfoConfigurationPath $resolvedInstallRoot)
@@ -1452,6 +1495,7 @@ try {
     New-Item -ItemType Directory -Force -Path $logs | Out-Null
     $ownedOllama = $null
     $ownedSurreal = $null
+    $ownedKnowledgeSurreal = $null
     $ownedFlm = $null
     $qwenAdapter = $null
     try {
@@ -1471,13 +1515,20 @@ try {
             Write-Warning "Ollama is already running, but its configured process tree could not be identified for priority verification."
         }
 
-        $surrealUri = [string]$state.SurrealDB.BaseUri
-        if ([string]::IsNullOrWhiteSpace($surrealUri)) { throw 'SurrealDB BaseUri is missing from install-state.json.' }
-        if (-not (Test-LfoSurrealReady $surrealUri)) {
-            $surrealPort = ([uri]$surrealUri).Port
-            $ownedSurreal = Start-LfoOwnedSurreal -State $state -Port $surrealPort -Priority Normal -LogDirectory $logs
-            $surrealUri = $ownedSurreal.BaseUri
+        # Activate only the initially selected KG service; ordinary chat does not probe it.
+        if ($project.Provider -and $knowledgeHost.Services.ContainsKey($project.Provider)) {
+            $service = $knowledgeHost.Services[$project.Provider]
+            if ($service.Kind -ceq 'INSTALLED_SURREAL' -and !(Test-LfoSurrealReady $service.Endpoint)) {
+                # Never create a new datastore or start a second listener on a different endpoint.
+                if ($service.Endpoint -cne ([uri]$state.SurrealDB.BaseUri).GetLeftPart([UriPartial]::Authority) -or
+                    !(Test-Path -LiteralPath (Join-Path $state.SurrealDB.DataDirectory 'observations.db') -PathType Container)) {
+                    throw 'Knowledge service is unavailable; configured existing datastore required.'
+                }
+                $ownedKnowledgeSurreal = Start-LfoOwnedSurreal -State $state -Port ([uri]$service.Endpoint).Port -Priority Normal -LogDirectory (Join-Path $logs 'knowledge')
+            }
         }
+        $l4Session = Start-LfoInteractiveL4 $project $L4 $state $baseConfig $logs
+        $ownedSurreal = $l4Session.Owned
 
         # On-demand reference NPU service. Reuse an existing listener; never
         # download models or stop an independently owned FastFlowLM process.
@@ -1511,10 +1562,6 @@ try {
         $env:LFO_INSTALL_ROOT = $resolvedInstallRoot
         $env:LFO_IMPORT_DIR = if ($state.LFO.ImportDirectory) { [string]$state.LFO.ImportDirectory } else { Join-Path $resolvedInstallRoot 'import' }
         $env:LFO_EXPORT_DIR = if ($state.LFO.ExportDirectory) { [string]$state.LFO.ExportDirectory } else { Join-Path $resolvedInstallRoot 'export' }
-        $env:LFO_L4_ENABLED = '1'
-        $env:LFO_L4_ENDPOINT = $surrealUri
-        $env:LFO_L4_RUNTIME_CREDENTIAL = [string]$state.SurrealDB.RuntimeCredentialPath
-        $env:LFO_L4_OBSERVABILITY = '1'
 
         Write-Host ''
         Write-Host 'Local Frontier Orchestrator (LFO)' -ForegroundColor Cyan
@@ -1523,7 +1570,7 @@ try {
         Write-Host ("Device:      {0} (requested: {1})" -f $resolvedDevice,$requestedDevice)
         Write-Host ("Model:       {0}" -f [string]$modelSpec.Model)
         Write-Host ("Priority:    {0} (default: High)" -f $runtimePriority)
-        Write-Host 'L4:          ON'
+        Write-Host ('L4:          ' + $l4Session.Status)
         Write-Host ("Logs:        {0}" -f $logs)
         Write-Host ''
 
@@ -1532,11 +1579,21 @@ try {
             '-Model',[string]$modelSpec.Model,'-ConfigPath',$config,
             '-ContextLengthHint',[string]$modelSpec.Context,'-BaseUriOverride',$ollamaUri
         )
+        if ($ProjectConfig) { $args += @('-ProjectConfig',$ProjectConfig) }
+        if ($KnowledgeConfig) { $args += @('-KnowledgeConfig',$KnowledgeConfig) }
+        if ($KnowledgeCorpus) { $args += @('-KnowledgeCorpus',$KnowledgeCorpus) }
+        if ($Question) { $args += '-KnowledgeQuestionFromEnvironment' }
+        if ($l4Session.Status -ceq 'ON') { $args += '-ProjectL4' }
         $argLine = (@($args | ForEach-Object { Quote-LfoArgument ([string]$_) }) -join ' ')
         $psi = New-Object Diagnostics.ProcessStartInfo
         $psi.FileName = 'powershell.exe'
         $psi.Arguments = $argLine
         $psi.UseShellExecute = $false
+        [void]$psi.EnvironmentVariables.Remove('LFO_KNOWLEDGE_QUESTION')
+        if ($Question) { $psi.EnvironmentVariables['LFO_KNOWLEDGE_QUESTION'] = $Question }
+        foreach ($name in @('LFO_L4_ENABLED','LFO_L4_ENDPOINT','LFO_L4_RUNTIME_CREDENTIAL','LFO_L4_OBSERVABILITY')) {
+            $psi.EnvironmentVariables.Remove($name)
+        }
         $psi.CreateNoWindow = $false
         $chat = New-Object Diagnostics.Process
         $chat.StartInfo = $psi
@@ -1554,11 +1611,12 @@ try {
         if ($null -ne $ownedFlm) { Stop-LfoOwnedProcessTree $ownedFlm }
         if ($null -ne $ownedOllama) { Stop-LfoOwnedProcessTree $ownedOllama }
         if ($null -ne $ownedSurreal) { Stop-LfoOwnedProcessTree $ownedSurreal.Process }
+        if ($null -ne $ownedKnowledgeSurreal) { Stop-LfoOwnedProcessTree $ownedKnowledgeSurreal.Process }
     }
     exit 0
 } catch {
     Write-Host ''
-    Write-Host 'LFO 9.7.1 FAILED' -ForegroundColor Red
+    Write-Host 'LFO 9.7.2 FAILED' -ForegroundColor Red
     Write-Host $_.Exception.Message -ForegroundColor Red
     if ($VerbosePreference -ne 'SilentlyContinue' -and $_.ScriptStackTrace) {
         Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray

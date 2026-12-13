@@ -205,6 +205,7 @@ function Get-LfoL3RuntimeContextPlan(
 ) {
     $empty = [pscustomobject]@{
         Status = 'disabled'
+        Selected = @()
         L0Text = ''
         L2Text = ''
         L0Count = 0
@@ -258,6 +259,7 @@ function Get-LfoL3RuntimeContextPlan(
         $l2 = @($plan.Selected | Where-Object { $_.SourceLayer -eq 'L2' })
         return [pscustomobject]@{
             Status = 'ok'
+            Selected = @($plan.Selected)
             L0Text = (($l0 | ForEach-Object { [string]$_.Text }) -join [Environment]::NewLine)
             L2Text = (($l2 | ForEach-Object { [string]$_.Text }) -join [Environment]::NewLine)
             L0Count = $l0.Count
@@ -272,6 +274,7 @@ function Get-LfoL3RuntimeContextPlan(
     } catch {
         return [pscustomobject]@{
             Status = 'failed'
+            Selected = @()
             L0Text = ''
             L2Text = ''
             L0Count = 0

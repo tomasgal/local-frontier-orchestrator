@@ -1,0 +1,4 @@
+@{
+    ProjectId = 'knowledge'
+    ContextPolicy = 'SCOPED'
+}

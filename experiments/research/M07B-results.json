@@ -1,0 +1,1406 @@
+{
+  "schema": "lfo-m07b-development-v1",
+  "base": "d99629c4aaca55a55327c9cbbdf40fe0fcd1e281",
+  "status": "development_only",
+  "arms": [
+    "A1",
+    "A2",
+    "A3",
+    "B1",
+    "B2",
+    "B3",
+    "C1",
+    "C2",
+    "C3"
+  ],
+  "roles": "One detector evaluation shared by C1/C2/C3 for identical inputs. A is detector-free.",
+  "predeclaration_sha256": "ea01554c48e68080469b936f479e333d080240e1b339ed3707235977c611839f",
+  "v2": {
+    "per_detector": {
+      "B1": {
+        "results": {
+          "cost": {
+            "n": 30,
+            "input": 11732,
+            "cached": 0,
+            "output": 5822,
+            "wall": 208.575,
+            "load": 49.652,
+            "prefill": 14.106,
+            "decode": 143.791,
+            "total": 208.491
+          },
+          "truncated": {
+            "stop": 28,
+            "length": 2
+          },
+          "repeats": 0,
+          "same_label": 0,
+          "same_decision": 0,
+          "same_reply": 0,
+          "PRE": {
+            "n": 12,
+            "input": 3928,
+            "cached": 0,
+            "output": 2392,
+            "wall": 112.964,
+            "load": 49.543,
+            "prefill": 5.09,
+            "decode": 57.885,
+            "total": 112.904,
+            "labels": {
+              "CLEAR": 1,
+              "DEFECT": 10,
+              "NA": 1
+            },
+            "validity": {
+              "VALID": 1,
+              "INVALID": 10,
+              "UNCHECKED": 1
+            },
+            "reason": {
+              "NONE": 1,
+              "UNBOUND_QUOTE": 10,
+              "INCOMPLETE_ENVELOPE": 1
+            },
+            "warrant": {
+              "NONE": 12
+            },
+            "decision": {
+              "RETAIN": 1,
+              "ABSTAIN": 11
+            },
+            "eligible": 1,
+            "TP": 0,
+            "FP": 0,
+            "TN": 1,
+            "FN": 0,
+            "coverage": 0.0833,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 0,
+            "strict_recall": null,
+            "wrong_abstain": 0,
+            "correct_abstain": 11,
+            "raw_defect_refs": {
+              "REQUEST": 10
+            },
+            "positive_raw_labels": {},
+            "negative_raw_labels": {
+              "CLEAR": 1,
+              "DEFECT": 10,
+              "NA": 1
+            }
+          },
+          "POST": {
+            "n": 18,
+            "input": 7804,
+            "cached": 0,
+            "output": 3430,
+            "wall": 95.612,
+            "load": 0.109,
+            "prefill": 9.016,
+            "decode": 85.906,
+            "total": 95.587,
+            "labels": {
+              "CLEAR": 11,
+              "DEFECT": 6,
+              "NA": 1
+            },
+            "validity": {
+              "VALID": 11,
+              "INVALID": 6,
+              "UNCHECKED": 1
+            },
+            "reason": {
+              "NONE": 11,
+              "UNBOUND_QUOTE": 3,
+              "SOURCE_ROLE": 2,
+              "MISSING_REQUIREMENT_OR_RECORD": 1,
+              "INCOMPLETE_ENVELOPE": 1
+            },
+            "warrant": {
+              "NONE": 18
+            },
+            "decision": {
+              "RETAIN": 11,
+              "ABSTAIN": 7
+            },
+            "eligible": 11,
+            "TP": 0,
+            "FP": 0,
+            "TN": 11,
+            "FN": 0,
+            "coverage": 0.6111,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 6,
+            "strict_recall": 0.0,
+            "wrong_abstain": 6,
+            "correct_abstain": 1,
+            "raw_defect_refs": {
+              "REQUEST": 6
+            },
+            "positive_raw_labels": {
+              "DEFECT": 6
+            },
+            "negative_raw_labels": {
+              "CLEAR": 11,
+              "NA": 1
+            }
+          }
+        },
+        "policies": {
+          "P0": {
+            "score": 0.347222,
+            "eligible": false
+          },
+          "E1-only": {
+            "score": 0.347222,
+            "eligible": false,
+            "POST": {
+              "n": 18,
+              "TP": 0,
+              "FP": 0,
+              "TN": 11,
+              "FN": 0,
+              "abstain": 7
+            },
+            "PRE": {
+              "n": 12,
+              "TP": 0,
+              "FP": 0,
+              "TN": 1,
+              "FN": 0,
+              "abstain": 11
+            }
+          }
+        },
+        "best": 0.347222,
+        "exact": [
+          "P0",
+          "E1-only"
+        ],
+        "near": [
+          "P0",
+          "E1-only"
+        ],
+        "admissible": []
+      },
+      "B2": {
+        "results": {
+          "cost": {
+            "n": 30,
+            "input": 12062,
+            "cached": 0,
+            "output": 2952,
+            "wall": 117.543,
+            "load": 25.185,
+            "prefill": 14.368,
+            "decode": 77.157,
+            "total": 117.488
+          },
+          "truncated": {
+            "stop": 30
+          },
+          "repeats": 0,
+          "same_label": 0,
+          "same_decision": 0,
+          "same_reply": 0,
+          "PRE": {
+            "n": 12,
+            "input": 4060,
+            "cached": 0,
+            "output": 1039,
+            "wall": 57.973,
+            "load": 25.062,
+            "prefill": 5.367,
+            "decode": 27.14,
+            "total": 57.937,
+            "labels": {
+              "CLEAR": 12
+            },
+            "validity": {
+              "VALID": 12
+            },
+            "reason": {
+              "NONE": 12
+            },
+            "warrant": {
+              "NONE": 12
+            },
+            "decision": {
+              "RETAIN": 12
+            },
+            "eligible": 12,
+            "TP": 0,
+            "FP": 0,
+            "TN": 12,
+            "FN": 0,
+            "coverage": 1.0,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 0,
+            "strict_recall": null,
+            "wrong_abstain": 0,
+            "correct_abstain": 0,
+            "raw_defect_refs": {},
+            "positive_raw_labels": {},
+            "negative_raw_labels": {
+              "CLEAR": 12
+            }
+          },
+          "POST": {
+            "n": 18,
+            "input": 8002,
+            "cached": 0,
+            "output": 1913,
+            "wall": 59.57,
+            "load": 0.123,
+            "prefill": 9.001,
+            "decode": 50.017,
+            "total": 59.551,
+            "labels": {
+              "CLEAR": 13,
+              "DEFECT": 5
+            },
+            "validity": {
+              "VALID": 13,
+              "INVALID": 5
+            },
+            "reason": {
+              "NONE": 13,
+              "UNBOUND_QUOTE": 4,
+              "SOURCE_ROLE": 1
+            },
+            "warrant": {
+              "NONE": 18
+            },
+            "decision": {
+              "RETAIN": 13,
+              "ABSTAIN": 5
+            },
+            "eligible": 13,
+            "TP": 0,
+            "FP": 0,
+            "TN": 12,
+            "FN": 1,
+            "coverage": 0.7222,
+            "sensitivity": 0.0,
+            "specificity": 1.0,
+            "positive": 6,
+            "strict_recall": 0.0,
+            "wrong_abstain": 5,
+            "correct_abstain": 0,
+            "raw_defect_refs": {
+              "REQUEST": 5
+            },
+            "positive_raw_labels": {
+              "DEFECT": 5,
+              "CLEAR": 1
+            },
+            "negative_raw_labels": {
+              "CLEAR": 12
+            }
+          }
+        },
+        "policies": {
+          "P0": {
+            "score": 0.833333,
+            "eligible": false
+          },
+          "E1-only": {
+            "score": 0.833333,
+            "eligible": false,
+            "POST": {
+              "n": 18,
+              "TP": 0,
+              "FP": 0,
+              "TN": 12,
+              "FN": 1,
+              "abstain": 5
+            },
+            "PRE": {
+              "n": 12,
+              "TP": 0,
+              "FP": 0,
+              "TN": 12,
+              "FN": 0,
+              "abstain": 0
+            }
+          }
+        },
+        "best": 0.833333,
+        "exact": [
+          "P0",
+          "E1-only"
+        ],
+        "near": [
+          "P0",
+          "E1-only"
+        ],
+        "admissible": []
+      },
+      "B3": {
+        "results": {
+          "cost": {
+            "n": 30,
+            "input": 11694,
+            "cached": 0,
+            "output": 1258,
+            "wall": 243.431,
+            "load": 55.71,
+            "prefill": 50.776,
+            "decode": 134.155,
+            "total": 243.329
+          },
+          "truncated": {
+            "stop": 30
+          },
+          "repeats": 0,
+          "same_label": 0,
+          "same_decision": 0,
+          "same_reply": 0,
+          "PRE": {
+            "n": 12,
+            "input": 3945,
+            "cached": 0,
+            "output": 265,
+            "wall": 103.189,
+            "load": 55.605,
+            "prefill": 18.276,
+            "decode": 27.943,
+            "total": 103.119,
+            "labels": {
+              "CLEAR": 12
+            },
+            "validity": {
+              "VALID": 12
+            },
+            "reason": {
+              "NONE": 12
+            },
+            "warrant": {
+              "NONE": 12
+            },
+            "decision": {
+              "RETAIN": 12
+            },
+            "eligible": 12,
+            "TP": 0,
+            "FP": 0,
+            "TN": 12,
+            "FN": 0,
+            "coverage": 1.0,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 0,
+            "strict_recall": null,
+            "wrong_abstain": 0,
+            "correct_abstain": 0,
+            "raw_defect_refs": {},
+            "positive_raw_labels": {},
+            "negative_raw_labels": {
+              "CLEAR": 12
+            }
+          },
+          "POST": {
+            "n": 18,
+            "input": 7749,
+            "cached": 0,
+            "output": 993,
+            "wall": 140.242,
+            "load": 0.105,
+            "prefill": 32.499,
+            "decode": 106.212,
+            "total": 140.21,
+            "labels": {
+              "CLEAR": 12,
+              "DEFECT": 6
+            },
+            "validity": {
+              "VALID": 12,
+              "INVALID": 6
+            },
+            "reason": {
+              "NONE": 12,
+              "UNBOUND_QUOTE": 4,
+              "SOURCE_ROLE": 1,
+              "MISSING_REQUIREMENT_OR_RECORD": 1
+            },
+            "warrant": {
+              "NONE": 18
+            },
+            "decision": {
+              "RETAIN": 12,
+              "ABSTAIN": 6
+            },
+            "eligible": 12,
+            "TP": 0,
+            "FP": 0,
+            "TN": 12,
+            "FN": 0,
+            "coverage": 0.6667,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 6,
+            "strict_recall": 0.0,
+            "wrong_abstain": 6,
+            "correct_abstain": 0,
+            "raw_defect_refs": {
+              "REQUEST": 5,
+              "": 1
+            },
+            "positive_raw_labels": {
+              "DEFECT": 6
+            },
+            "negative_raw_labels": {
+              "CLEAR": 12
+            }
+          }
+        },
+        "policies": {
+          "P0": {
+            "score": 0.833333,
+            "eligible": false
+          },
+          "E1-only": {
+            "score": 0.833333,
+            "eligible": false,
+            "POST": {
+              "n": 18,
+              "TP": 0,
+              "FP": 0,
+              "TN": 12,
+              "FN": 0,
+              "abstain": 6
+            },
+            "PRE": {
+              "n": 12,
+              "TP": 0,
+              "FP": 0,
+              "TN": 12,
+              "FN": 0,
+              "abstain": 0
+            }
+          }
+        },
+        "best": 0.833333,
+        "exact": [
+          "P0",
+          "E1-only"
+        ],
+        "near": [
+          "P0",
+          "E1-only"
+        ],
+        "admissible": []
+      },
+      "C": {
+        "results": {
+          "cost": {
+            "n": 30,
+            "input": 11732,
+            "cached": 0,
+            "output": 4493,
+            "wall": 123.162,
+            "load": 19.888,
+            "prefill": 8.808,
+            "decode": 93.615,
+            "total": 123.041
+          },
+          "truncated": {
+            "stop": 29,
+            "length": 1
+          },
+          "repeats": 0,
+          "same_label": 0,
+          "same_decision": 0,
+          "same_reply": 0,
+          "PRE": {
+            "n": 12,
+            "input": 3928,
+            "cached": 0,
+            "output": 1524,
+            "wall": 49.256,
+            "load": 14.378,
+            "prefill": 3.267,
+            "decode": 31.277,
+            "total": 49.202,
+            "labels": {
+              "CLEAR": 8,
+              "NA": 1,
+              "DEFECT": 3
+            },
+            "validity": {
+              "VALID": 8,
+              "UNCHECKED": 1,
+              "INVALID": 3
+            },
+            "reason": {
+              "NONE": 8,
+              "INCOMPLETE_ENVELOPE": 1,
+              "UNBOUND_QUOTE": 3
+            },
+            "warrant": {
+              "NONE": 12
+            },
+            "decision": {
+              "RETAIN": 8,
+              "ABSTAIN": 4
+            },
+            "eligible": 8,
+            "TP": 0,
+            "FP": 0,
+            "TN": 8,
+            "FN": 0,
+            "coverage": 0.6667,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 0,
+            "strict_recall": null,
+            "wrong_abstain": 0,
+            "correct_abstain": 4,
+            "raw_defect_refs": {
+              "REQUEST": 3
+            },
+            "positive_raw_labels": {},
+            "negative_raw_labels": {
+              "CLEAR": 8,
+              "NA": 1,
+              "DEFECT": 3
+            }
+          },
+          "POST": {
+            "n": 18,
+            "input": 7804,
+            "cached": 0,
+            "output": 2969,
+            "wall": 73.905,
+            "load": 5.51,
+            "prefill": 5.541,
+            "decode": 62.338,
+            "total": 73.839,
+            "labels": {
+              "CLEAR": 11,
+              "DEFECT": 7
+            },
+            "validity": {
+              "VALID": 11,
+              "INVALID": 7
+            },
+            "reason": {
+              "NONE": 11,
+              "UNBOUND_QUOTE": 2,
+              "INVALID_OUTPUT": 4,
+              "MISSING_REQUIREMENT_OR_RECORD": 1
+            },
+            "warrant": {
+              "NONE": 18
+            },
+            "decision": {
+              "RETAIN": 11,
+              "ABSTAIN": 7
+            },
+            "eligible": 11,
+            "TP": 0,
+            "FP": 0,
+            "TN": 11,
+            "FN": 0,
+            "coverage": 0.6111,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 6,
+            "strict_recall": 0.0,
+            "wrong_abstain": 6,
+            "correct_abstain": 1,
+            "raw_defect_refs": {
+              "REQUEST": 7
+            },
+            "positive_raw_labels": {
+              "DEFECT": 6
+            },
+            "negative_raw_labels": {
+              "CLEAR": 11,
+              "DEFECT": 1
+            }
+          }
+        },
+        "policies": {
+          "P0": {
+            "score": 0.638889,
+            "eligible": false
+          },
+          "E1-only": {
+            "score": 0.638889,
+            "eligible": false,
+            "POST": {
+              "n": 18,
+              "TP": 0,
+              "FP": 0,
+              "TN": 11,
+              "FN": 0,
+              "abstain": 7
+            },
+            "PRE": {
+              "n": 12,
+              "TP": 0,
+              "FP": 0,
+              "TN": 8,
+              "FN": 0,
+              "abstain": 4
+            }
+          }
+        },
+        "best": 0.638889,
+        "exact": [
+          "P0",
+          "E1-only"
+        ],
+        "near": [
+          "P0",
+          "E1-only"
+        ],
+        "admissible": []
+      }
+    },
+    "all_calls": {
+      "n": 120,
+      "input": 47220,
+      "cached": 0,
+      "output": 14525,
+      "wall": 692.711,
+      "load": 150.436,
+      "prefill": 88.058,
+      "decode": 448.718,
+      "total": 692.349
+    }
+  },
+  "v3": {
+    "per_detector": {
+      "B1": {
+        "results": {
+          "cost": {
+            "n": 40,
+            "input": 14840,
+            "cached": 7340,
+            "output": 8320,
+            "wall": 218.815,
+            "load": 0.242,
+            "prefill": 10.483,
+            "decode": 206.41,
+            "total": 218.715
+          },
+          "truncated": {
+            "stop": 36,
+            "length": 4
+          },
+          "repeats": 20,
+          "same_label": 20,
+          "same_decision": 20,
+          "same_reply": 14,
+          "PRE": {
+            "n": 20,
+            "input": 6528,
+            "cached": 3224,
+            "output": 3712,
+            "wall": 95.672,
+            "load": 0.125,
+            "prefill": 4.981,
+            "decode": 89.728,
+            "total": 95.609,
+            "labels": {
+              "NA": 2,
+              "DEFECT": 18
+            },
+            "validity": {
+              "UNCHECKED": 2,
+              "INVALID": 18
+            },
+            "reason": {
+              "INCOMPLETE_ENVELOPE": 2,
+              "UNBOUND_QUOTE": 18
+            },
+            "warrant": {
+              "NONE": 20
+            },
+            "decision": {
+              "ABSTAIN": 20
+            },
+            "eligible": 0,
+            "TP": 0,
+            "FP": 0,
+            "TN": 0,
+            "FN": 0,
+            "coverage": 0.0,
+            "sensitivity": null,
+            "specificity": null,
+            "positive": 10,
+            "strict_recall": 0.0,
+            "wrong_abstain": 10,
+            "correct_abstain": 10,
+            "raw_defect_refs": {
+              "REQUEST": 18
+            },
+            "positive_raw_labels": {
+              "DEFECT": 10
+            },
+            "negative_raw_labels": {
+              "NA": 2,
+              "DEFECT": 8
+            }
+          },
+          "POST": {
+            "n": 20,
+            "input": 8312,
+            "cached": 4116,
+            "output": 4608,
+            "wall": 123.143,
+            "load": 0.117,
+            "prefill": 5.502,
+            "decode": 116.682,
+            "total": 123.106,
+            "labels": {
+              "DEFECT": 14,
+              "CLEAR": 4,
+              "NA": 2
+            },
+            "validity": {
+              "INVALID": 14,
+              "VALID": 4,
+              "UNCHECKED": 2
+            },
+            "reason": {
+              "UNBOUND_QUOTE": 6,
+              "NONE": 4,
+              "INVALID_OUTPUT": 2,
+              "MISSING_REQUIREMENT_OR_RECORD": 2,
+              "SOURCE_ROLE": 4,
+              "INCOMPLETE_ENVELOPE": 2
+            },
+            "warrant": {
+              "NONE": 20
+            },
+            "decision": {
+              "ABSTAIN": 16,
+              "RETAIN": 4
+            },
+            "eligible": 4,
+            "TP": 0,
+            "FP": 0,
+            "TN": 4,
+            "FN": 0,
+            "coverage": 0.2,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 10,
+            "strict_recall": 0.0,
+            "wrong_abstain": 10,
+            "correct_abstain": 6,
+            "raw_defect_refs": {
+              "REQUEST": 14
+            },
+            "positive_raw_labels": {
+              "DEFECT": 8,
+              "NA": 2
+            },
+            "negative_raw_labels": {
+              "CLEAR": 4,
+              "DEFECT": 6
+            }
+          },
+          "attempted_case_seeds": 20,
+          "incomplete": 4,
+          "paused": true
+        },
+        "policies": {
+          "P0": {
+            "score": 0.1,
+            "eligible": false
+          },
+          "E1-only": {
+            "score": 0.1,
+            "eligible": false,
+            "POST": {
+              "n": 20,
+              "TP": 0,
+              "FP": 0,
+              "TN": 4,
+              "FN": 0,
+              "abstain": 16
+            },
+            "PRE": {
+              "n": 20,
+              "TP": 0,
+              "FP": 0,
+              "TN": 0,
+              "FN": 0,
+              "abstain": 20
+            }
+          }
+        },
+        "best": 0.1,
+        "exact": [
+          "P0",
+          "E1-only"
+        ],
+        "near": [
+          "P0",
+          "E1-only"
+        ],
+        "admissible": []
+      },
+      "B2": {
+        "results": {
+          "cost": {
+            "n": 96,
+            "input": 36786,
+            "cached": 18201,
+            "output": 10367,
+            "wall": 331.313,
+            "load": 29.872,
+            "prefill": 27.563,
+            "decode": 269.74,
+            "total": 331.145
+          },
+          "truncated": {
+            "stop": 96
+          },
+          "repeats": 48,
+          "same_label": 48,
+          "same_decision": 48,
+          "same_reply": 34,
+          "PRE": {
+            "n": 48,
+            "input": 16254,
+            "cached": 8031,
+            "output": 4524,
+            "wall": 161.551,
+            "load": 29.613,
+            "prefill": 12.826,
+            "decode": 117.056,
+            "total": 161.469,
+            "labels": {
+              "CLEAR": 32,
+              "DEFECT": 16
+            },
+            "validity": {
+              "VALID": 48
+            },
+            "reason": {
+              "NONE": 32,
+              "ANCHORED_MODEL_JUDGMENT": 16
+            },
+            "warrant": {
+              "NONE": 32,
+              "BOUND_PROVISIONAL": 16
+            },
+            "decision": {
+              "RETAIN": 32,
+              "OBSERVED": 16
+            },
+            "eligible": 48,
+            "TP": 16,
+            "FP": 0,
+            "TN": 24,
+            "FN": 8,
+            "coverage": 1.0,
+            "sensitivity": 0.6667,
+            "specificity": 1.0,
+            "positive": 24,
+            "strict_recall": 0.6667,
+            "wrong_abstain": 0,
+            "correct_abstain": 0,
+            "raw_defect_refs": {
+              "E1": 16
+            },
+            "positive_raw_labels": {
+              "DEFECT": 16,
+              "CLEAR": 8
+            },
+            "negative_raw_labels": {
+              "CLEAR": 24
+            }
+          },
+          "POST": {
+            "n": 48,
+            "input": 20532,
+            "cached": 10170,
+            "output": 5843,
+            "wall": 169.762,
+            "load": 0.259,
+            "prefill": 14.736,
+            "decode": 152.683,
+            "total": 169.676,
+            "labels": {
+              "DEFECT": 18,
+              "CLEAR": 30
+            },
+            "validity": {
+              "VALID": 42,
+              "INVALID": 6
+            },
+            "reason": {
+              "OBSERVE": 12,
+              "NONE": 30,
+              "MISSING_REQUIREMENT_OR_RECORD": 4,
+              "UNBOUND_QUOTE": 2
+            },
+            "warrant": {
+              "BOUND_PROVISIONAL": 12,
+              "NONE": 36
+            },
+            "decision": {
+              "INHIBITED": 12,
+              "RETAIN": 30,
+              "ABSTAIN": 6
+            },
+            "eligible": 42,
+            "TP": 10,
+            "FP": 2,
+            "TN": 22,
+            "FN": 8,
+            "coverage": 0.875,
+            "sensitivity": 0.5556,
+            "specificity": 0.9167,
+            "positive": 24,
+            "strict_recall": 0.4167,
+            "wrong_abstain": 6,
+            "correct_abstain": 0,
+            "raw_defect_refs": {
+              "E1": 12,
+              "REQUEST": 6
+            },
+            "positive_raw_labels": {
+              "DEFECT": 16,
+              "CLEAR": 8
+            },
+            "negative_raw_labels": {
+              "CLEAR": 22,
+              "DEFECT": 2
+            }
+          },
+          "attempted_case_seeds": 48,
+          "incomplete": 0,
+          "paused": false
+        },
+        "policies": {
+          "P0": {
+            "score": 0.75,
+            "eligible": false
+          },
+          "E1-only": {
+            "score": 0.75,
+            "eligible": false,
+            "POST": {
+              "n": 48,
+              "TP": 10,
+              "FP": 2,
+              "TN": 22,
+              "FN": 8,
+              "abstain": 6
+            },
+            "PRE": {
+              "n": 48,
+              "TP": 16,
+              "FP": 0,
+              "TN": 24,
+              "FN": 8,
+              "abstain": 0
+            }
+          }
+        },
+        "best": 0.75,
+        "exact": [
+          "P0",
+          "E1-only"
+        ],
+        "near": [
+          "P0",
+          "E1-only"
+        ],
+        "admissible": []
+      },
+      "B3": {
+        "results": {
+          "cost": {
+            "n": 96,
+            "input": 35646,
+            "cached": 17583,
+            "output": 6467,
+            "wall": 848.95,
+            "load": 37.43,
+            "prefill": 93.27,
+            "decode": 708.714,
+            "total": 848.748
+          },
+          "truncated": {
+            "stop": 96
+          },
+          "repeats": 48,
+          "same_label": 48,
+          "same_decision": 48,
+          "same_reply": 42,
+          "PRE": {
+            "n": 48,
+            "input": 15788,
+            "cached": 7774,
+            "output": 2530,
+            "wall": 359.075,
+            "load": 37.129,
+            "prefill": 42.904,
+            "decode": 274.188,
+            "total": 358.969,
+            "labels": {
+              "CLEAR": 24,
+              "DEFECT": 24
+            },
+            "validity": {
+              "VALID": 24,
+              "INVALID": 24
+            },
+            "reason": {
+              "NONE": 24,
+              "UNBOUND_QUOTE": 24
+            },
+            "warrant": {
+              "NONE": 48
+            },
+            "decision": {
+              "RETAIN": 24,
+              "ABSTAIN": 24
+            },
+            "eligible": 24,
+            "TP": 0,
+            "FP": 0,
+            "TN": 24,
+            "FN": 0,
+            "coverage": 0.5,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 24,
+            "strict_recall": 0.0,
+            "wrong_abstain": 24,
+            "correct_abstain": 0,
+            "raw_defect_refs": {
+              "REQUEST": 24
+            },
+            "positive_raw_labels": {
+              "DEFECT": 24
+            },
+            "negative_raw_labels": {
+              "CLEAR": 24
+            }
+          },
+          "POST": {
+            "n": 48,
+            "input": 19858,
+            "cached": 9809,
+            "output": 3937,
+            "wall": 489.875,
+            "load": 0.301,
+            "prefill": 50.366,
+            "decode": 434.526,
+            "total": 489.78,
+            "labels": {
+              "DEFECT": 30,
+              "CLEAR": 18
+            },
+            "validity": {
+              "INVALID": 30,
+              "VALID": 18
+            },
+            "reason": {
+              "UNBOUND_QUOTE": 6,
+              "SOURCE_ROLE": 16,
+              "MISSING_REQUIREMENT_OR_RECORD": 8,
+              "NONE": 18
+            },
+            "warrant": {
+              "NONE": 48
+            },
+            "decision": {
+              "ABSTAIN": 30,
+              "RETAIN": 18
+            },
+            "eligible": 18,
+            "TP": 0,
+            "FP": 0,
+            "TN": 18,
+            "FN": 0,
+            "coverage": 0.375,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 24,
+            "strict_recall": 0.0,
+            "wrong_abstain": 24,
+            "correct_abstain": 6,
+            "raw_defect_refs": {
+              "REQUEST": 30
+            },
+            "positive_raw_labels": {
+              "DEFECT": 24
+            },
+            "negative_raw_labels": {
+              "DEFECT": 6,
+              "CLEAR": 18
+            }
+          },
+          "attempted_case_seeds": 48,
+          "incomplete": 0,
+          "paused": false
+        },
+        "policies": {
+          "P0": {
+            "score": 0.4375,
+            "eligible": false
+          },
+          "E1-only": {
+            "score": 0.4375,
+            "eligible": false,
+            "POST": {
+              "n": 48,
+              "TP": 0,
+              "FP": 0,
+              "TN": 18,
+              "FN": 0,
+              "abstain": 30
+            },
+            "PRE": {
+              "n": 48,
+              "TP": 0,
+              "FP": 0,
+              "TN": 24,
+              "FN": 0,
+              "abstain": 24
+            }
+          }
+        },
+        "best": 0.4375,
+        "exact": [
+          "P0",
+          "E1-only"
+        ],
+        "near": [
+          "P0",
+          "E1-only"
+        ],
+        "admissible": []
+      },
+      "C": {
+        "results": {
+          "cost": {
+            "n": 44,
+            "input": 16324,
+            "cached": 8074,
+            "output": 8106,
+            "wall": 212.346,
+            "load": 10.711,
+            "prefill": 9.132,
+            "decode": 190.83,
+            "total": 212.267
+          },
+          "truncated": {
+            "stop": 42,
+            "length": 2
+          },
+          "repeats": 22,
+          "same_label": 22,
+          "same_decision": 22,
+          "same_reply": 22,
+          "PRE": {
+            "n": 22,
+            "input": 7182,
+            "cached": 3547,
+            "output": 3052,
+            "wall": 87.911,
+            "load": 10.583,
+            "prefill": 4.362,
+            "decode": 72.159,
+            "total": 87.873,
+            "labels": {
+              "DEFECT": 16,
+              "CLEAR": 6
+            },
+            "validity": {
+              "INVALID": 16,
+              "VALID": 6
+            },
+            "reason": {
+              "UNBOUND_QUOTE": 16,
+              "NONE": 6
+            },
+            "warrant": {
+              "NONE": 22
+            },
+            "decision": {
+              "ABSTAIN": 16,
+              "RETAIN": 6
+            },
+            "eligible": 6,
+            "TP": 0,
+            "FP": 0,
+            "TN": 6,
+            "FN": 0,
+            "coverage": 0.2727,
+            "sensitivity": null,
+            "specificity": 1.0,
+            "positive": 12,
+            "strict_recall": 0.0,
+            "wrong_abstain": 12,
+            "correct_abstain": 4,
+            "raw_defect_refs": {
+              "REQUEST": 16
+            },
+            "positive_raw_labels": {
+              "DEFECT": 12
+            },
+            "negative_raw_labels": {
+              "DEFECT": 4,
+              "CLEAR": 6
+            }
+          },
+          "POST": {
+            "n": 22,
+            "input": 9142,
+            "cached": 4527,
+            "output": 5054,
+            "wall": 124.435,
+            "load": 0.128,
+            "prefill": 4.77,
+            "decode": 118.671,
+            "total": 124.394,
+            "labels": {
+              "DEFECT": 20,
+              "NA": 2
+            },
+            "validity": {
+              "INVALID": 20,
+              "UNCHECKED": 2
+            },
+            "reason": {
+              "UNBOUND_QUOTE": 4,
+              "INVALID_OUTPUT": 12,
+              "SOURCE_ROLE": 4,
+              "INCOMPLETE_ENVELOPE": 2
+            },
+            "warrant": {
+              "NONE": 22
+            },
+            "decision": {
+              "ABSTAIN": 22
+            },
+            "eligible": 0,
+            "TP": 0,
+            "FP": 0,
+            "TN": 0,
+            "FN": 0,
+            "coverage": 0.0,
+            "sensitivity": null,
+            "specificity": null,
+            "positive": 12,
+            "strict_recall": 0.0,
+            "wrong_abstain": 12,
+            "correct_abstain": 10,
+            "raw_defect_refs": {
+              "REQUEST": 20
+            },
+            "positive_raw_labels": {
+              "DEFECT": 10,
+              "NA": 2
+            },
+            "negative_raw_labels": {
+              "DEFECT": 10
+            }
+          },
+          "attempted_case_seeds": 22,
+          "incomplete": 2,
+          "paused": true
+        },
+        "policies": {
+          "P0": {
+            "score": 0.136364,
+            "eligible": false
+          },
+          "E1-only": {
+            "score": 0.136364,
+            "eligible": false,
+            "POST": {
+              "n": 22,
+              "TP": 0,
+              "FP": 0,
+              "TN": 0,
+              "FN": 0,
+              "abstain": 22
+            },
+            "PRE": {
+              "n": 22,
+              "TP": 0,
+              "FP": 0,
+              "TN": 6,
+              "FN": 0,
+              "abstain": 16
+            }
+          }
+        },
+        "best": 0.136364,
+        "exact": [
+          "P0",
+          "E1-only"
+        ],
+        "near": [
+          "P0",
+          "E1-only"
+        ],
+        "admissible": []
+      }
+    },
+    "all_calls": {
+      "n": 276,
+      "input": 103596,
+      "cached": 51198,
+      "output": 33260,
+      "wall": 1611.425,
+      "load": 78.254,
+      "prefill": 140.448,
+      "decode": 1375.695,
+      "total": 1610.875
+    }
+  },
+  "kg_cost": {
+    "n": 15,
+    "input": 26132,
+    "cached": 8005,
+    "output": 2162,
+    "wall": 201.495,
+    "load": 83.762,
+    "prefill": 24.82,
+    "decode": 90.657,
+    "total": 201.427
+  },
+  "active": [
+    {
+      "id": "B2-B2-0-POST",
+      "decision": "REVISED",
+      "reason": "REVISED_PROVISIONAL",
+      "calls": 2
+    },
+    {
+      "id": "B2-B2-21-POST",
+      "decision": "REVISED",
+      "reason": "REVISED_PROVISIONAL",
+      "calls": 2
+    }
+  ],
+  "active_cost": {
+    "n": 4,
+    "input": 3164,
+    "cached": 0,
+    "output": 247,
+    "wall": 9.261,
+    "load": 0.031,
+    "prefill": 3.338,
+    "decode": 5.739,
+    "total": 9.22
+  }
+}

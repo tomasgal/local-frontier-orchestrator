@@ -1,4 +1,4 @@
-# Persistent conversation memory, exact-data retrieval, and research logging for QwenChat.
+﻿# Persistent conversation memory, exact-data retrieval, and research logging for QwenChat.
 # Dot-sourced by src/QwenChat.ps1. Qwen receives no filesystem tool.
 . (Join-Path $PSScriptRoot 'LfoEvidenceProvenance.ps1')
 
@@ -66,6 +66,8 @@ function Initialize-QwenMemoryConfiguration(
     }
 
     $script:DataRoot = [Environment]::ExpandEnvironmentVariables($dataTemplate)
+    $script:LfoBaseDataRoot = $script:DataRoot
+    if ($script:LfoProject) { $script:DataRoot = Get-LfoProjectDataRoot $script:LfoBaseDataRoot $script:LfoProject }
     $script:StateDir = Join-Path $script:DataRoot 'state'
     $script:LogDir = Join-Path $script:DataRoot 'logs'
     $script:WorkingMemoryPath = Join-Path $script:StateDir 'working_memory.txt'
@@ -272,7 +274,7 @@ function Test-DeclarativeStateUpdatePrompt([string]$Prompt) {
     if ($text -match '\?\s*$') { return $false }
 
     $requestPatterns = @(
-        '(?i)^\s*(?:prosím[\s,:-]+)?(?:zhrň|zhrn|sumarizuj|vysvetli|analyzuj|prelož|preloz|porovnaj|napíš|napis|vytvor|nájdi|najdi|povedz|ukáž|ukaz|skontroluj|over|vyhodnoť|vyhodnot|sprav|daj|pozri)\b',
+        '(?i)^\s*(?:prosím[\s,:-]+)?(?:zhrň|zhrn|vypočítaj|vypocitaj|sumarizuj|vysvetli|analyzuj|prelož|preloz|porovnaj|napíš|napis|vytvor|nájdi|najdi|povedz|ukáž|ukaz|skontroluj|over|vyhodnoť|vyhodnot|sprav|daj|pozri)\b',
         '(?i)^\s*(?:please[\s,:-]+)?(?:summari[sz]e|explain|analy[sz]e|translate|compare|write|draft|create|find|tell|show|check|verify|evaluate|review|give|look\s+up)\b',
         '(?i)^\s*(?:what|why|how|when|where|who|which|can|could|would|should|is|are|do|does|did)\b',
         '(?i)^\s*(?:čo|co|prečo|preco|ako|kedy|kde|kto|ktor\p{L}*|vieš|vies|môžeš|mozes|mám|mam)\b'
@@ -474,7 +476,7 @@ function Get-MemoryComparisonFingerprint([string]$Text) {
     return ConvertTo-MemoryFingerprint $semanticText
 }
 
-function Test-MemoryNoteIsTrivialRepeat([string]$Note) {
+function Test-MemoryNoteIsTrivialRepeat([string]$Note,$Pending=$null) {
     if ([string]::IsNullOrWhiteSpace($Note)) { return $false }
 
     # A current explicit correction is state-changing and must never be
@@ -484,7 +486,8 @@ function Test-MemoryNoteIsTrivialRepeat([string]$Note) {
     $fingerprint = Get-MemoryComparisonFingerprint $Note
     if ($fingerprint.Length -lt 6) { return $false }
 
-    foreach ($row in @(Get-PendingNoteRecords)) {
+    if ($null -eq $Pending) { $Pending=@(Get-PendingNoteRecords) }
+    foreach ($row in $Pending) {
         if ((Get-MemoryComparisonFingerprint ([string]$row.note)) -eq $fingerprint) {
             return $true
         }
@@ -501,9 +504,8 @@ function Test-MemoryNoteIsTrivialRepeat([string]$Note) {
     return $false
 }
 
-function Get-PendingMemoryPressure {
-    $pending = @(Get-PendingNoteRecords)
-    $text = Get-PendingNotesText
+function Get-PendingMemoryPressure($Pending = @(Get-PendingNoteRecords)) {
+    $text = Get-PendingNotesText $Pending
 
     return [pscustomobject]@{
         Count = $pending.Count
@@ -529,36 +531,38 @@ function Clear-PendingNotes {
     Write-TextUtf8NoBom $script:PendingNotesPath ''
 }
 
-function Get-ConversationRows {
-    if (-not (Test-Path -LiteralPath $script:LogDir)) { return @() }
-
-    $rows = @()
-    $files = @(
-        Get-ChildItem -LiteralPath $script:LogDir -Filter 'conversation-*.jsonl' -File -ErrorAction SilentlyContinue |
-        Sort-Object Name
-    )
+function Get-ConversationRows([int]$Limit=$script:MemoryRetrievalScanMaxTurns) {
+    if (-not (Test-Path -LiteralPath $script:LogDir)) { return }
+    $bounded = $Limit -gt 0
+    $files = Get-ChildItem -LiteralPath $script:LogDir -Filter 'conversation-*.jsonl' -File -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending:$bounded
+    if ($bounded) { $tail = [Collections.Generic.List[object]]::new() }
 
     foreach ($f in $files) {
-        foreach ($line in (Get-Content -LiteralPath $f.FullName -Encoding UTF8)) {
+        # Read each needed month forward. Only eligible rows consume a slot.
+        if ($bounded) {
+            $remaining = $Limit - $tail.Count
+            $month = [Collections.Generic.Queue[object]]::new()
+        }
+        foreach ($line in [IO.File]::ReadLines($f.FullName,[Text.Encoding]::UTF8)) {
             if ([string]::IsNullOrWhiteSpace($line)) { continue }
             try {
-                $row = $line | ConvertFrom-Json
-            } catch {
-                continue
-            }
-
-            if ([string]$row.event -eq 'turn' -and $row.routing.provider_mode -cne 'DETERMINISTIC_REPLAY' -and
-                [int]$row.epoch -eq [int]$script:RuntimeState.epoch) {
-                $rows += $row
-            }
+                $row = ConvertFrom-Json -InputObject $line -ErrorAction Stop
+                if ([string]$row.event -ne 'turn' -or $row.routing.provider_mode -ceq 'DETERMINISTIC_REPLAY' -or
+                    [int]$row.epoch -ne [int]$script:RuntimeState.epoch) { continue }
+            } catch { continue }
+            if (!$bounded) { $row; continue }
+            if ($month.Count -eq $remaining) { $null=$month.Dequeue() }
+            $month.Enqueue($row)
+        }
+        if ($bounded) {
+            $chunk=$month.ToArray()
+            [array]::Reverse($chunk)
+            $tail.AddRange($chunk)
+            if ($tail.Count -eq $Limit) { break }
         }
     }
-
-    if ($script:MemoryRetrievalScanMaxTurns -gt 0 -and
-        $rows.Count -gt $script:MemoryRetrievalScanMaxTurns) {
-        $rows = @($rows | Select-Object -Last $script:MemoryRetrievalScanMaxTurns)
-    }
-    return @($rows)
+    if ($bounded) { $tail.Reverse(); $tail }
 }
 
 function ConvertTo-SearchText([string]$Text) {
@@ -600,20 +604,20 @@ function Get-SearchTermsFromText([string]$Text) {
     return @($terms)
 }
 
-function Get-RetrievalQueryTerms([string]$Query) {
+function Get-RetrievalQueryTerms([string]$Query,$Core=$null) {
     $direct = @(Get-SearchTermsFromText $Query)
     if ($direct.Count -ge 2) {
         return @($direct | Select-Object -First 24)
     }
 
-    $state = Get-WorkingMemoryRaw
-    $pending = Get-PendingNotesText
+    $state = if ($Core) { $Core.State } else { Get-WorkingMemoryRaw }
+    $pending = if ($Core) { Get-PendingNotesText $Core.Pending } else { Get-PendingNotesText }
     $augmented = @(Get-SearchTermsFromText ("$Query $state $pending"))
 
     return @($augmented | Select-Object -First 24)
 }
 
-function Get-RelevantDataContext([string]$Query) {
+function Get-RelevantDataContext([string]$Query,$Core=$null) {
     if (-not $script:MemoryEnabled -or
         [string]::IsNullOrWhiteSpace($Query) -or
         $script:MemoryRetrievalMaxChars -le 0 -or
@@ -626,7 +630,7 @@ function Get-RelevantDataContext([string]$Query) {
 
     $olderCount = $rows.Count - $script:MemoryRecentTurns
     $older = @($rows | Select-Object -First $olderCount)
-    $terms = @(Get-RetrievalQueryTerms $Query)
+    $terms = @(Get-RetrievalQueryTerms $Query $Core)
     if ($terms.Count -eq 0) { return '' }
 
     $scored = @()
@@ -714,7 +718,7 @@ function Get-MemoryContextData([string]$Query = '') {
     $base = Get-MemoryCoreContextData
     if (-not $script:MemoryEnabled) { return $base }
 
-    $retrieved = Get-RelevantDataContext $Query
+    $retrieved = Get-RelevantDataContext $Query $base
     if (-not [string]::IsNullOrWhiteSpace($retrieved)) {
         $base.Block += [Environment]::NewLine + 'RELEVANT OLD DATA:' + [Environment]::NewLine + $retrieved
     }
@@ -818,7 +822,9 @@ function Get-LfoRelevantCurrentL2([string]$Query) {
 # One read-only L0/L1/recent-message snapshot per turn. Post-write state is rebuilt.
 function Start-LfoTurnContext([string]$Query) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $recent = @(Get-RecentConversationMessages)
+    $evidenceOnly = $script:LfoProject.Policy -ceq 'EVIDENCE_ONLY'
+    $scoped = $script:LfoProject.Policy -ceq 'SCOPED'
+    $recent = if ($evidenceOnly) { ,@(@{role='user';content=$Query}) } else { ,@(Get-RecentConversationMessages) }
     $scopeId = "conversation:$([int]$script:RuntimeState.epoch)"
 
     $l3 = [pscustomobject]@{
@@ -829,7 +835,7 @@ function Start-LfoTurnContext([string]$Query) {
     $l3Seconds = 0.0
     $useL3 = $false
 
-    if ($script:L3ReadEnabled -and
+    if (!$evidenceOnly -and $script:L3ReadEnabled -and
         -not (Test-DeclarativeStateUpdatePrompt $Query) -and
         (Get-Command Get-LfoL3RuntimeContextPlan -ErrorAction SilentlyContinue)) {
         $l3Sw = [Diagnostics.Stopwatch]::StartNew()
@@ -840,8 +846,14 @@ function Start-LfoTurnContext([string]$Query) {
         Add-LfoTurnPhase -Phase 'l3_retrieval' -Kind 'retrieval' -WallSeconds $l3Seconds -Success ($l3.Status -ne 'failed') -InputChars $Query.Length
     }
 
-    if ($useL3) {
-        $memory = Get-MemoryCoreContextData
+    $emptyMemory = [pscustomobject]@{ Block=''; Core=''; RetrievedOldData=''; State=''; Pending=@() }
+    if ($evidenceOnly) {
+        $memory = $emptyMemory
+        $l2 = [pscustomobject]@{ Text=''; Count=0; CandidateKeys=0; Status='excluded_by_policy'; Error=$null }
+        $l3.Status = 'excluded_by_policy'
+        $l2Seconds = 0.0
+    } elseif ($useL3) {
+        $memory = if ($scoped) { $emptyMemory } else { Get-MemoryCoreContextData }
         $retrieved = [string]$l3.L0Text
         if (-not [string]::IsNullOrWhiteSpace($retrieved)) {
             $memory.RetrievedOldData = $retrieved
@@ -857,7 +869,11 @@ function Start-LfoTurnContext([string]$Query) {
         $l2Seconds = 0.0
     } else {
         # Fail open to the existing L0/L1 + L2 retrieval path.
-        $memory = Get-MemoryContextData $Query
+        if ($scoped) {
+            $memory = $emptyMemory
+            $memory.RetrievedOldData = Get-RelevantDataContext $Query
+            if ($memory.RetrievedOldData) { $memory.Block = 'RELEVANT OLD DATA:' + [Environment]::NewLine + $memory.RetrievedOldData }
+        } else { $memory = Get-MemoryContextData $Query }
         $l2 = [pscustomobject]@{ Text=''; Count=0; CandidateKeys=0; Status='disabled'; Error=$null }
         $l2Seconds = 0.0
         if ($script:L2ReadEnabled) {
@@ -918,6 +934,35 @@ function Start-LfoTurnContext([string]$Query) {
         Stats = $stats
         Metacognitive = $null
         ContextPlacement = 'Default'
+    }
+    if ($script:LfoProject) {
+        $knowledge = [pscustomobject]@{ Status='DISABLED'; Items=@(); Omission=$null }
+        if ($script:LfoProject.Provider) {
+            if ((Test-ExplicitMemoryIntentPrompt $Query) -or (Test-ExplicitCorrectionPrompt $Query)) {
+                $knowledge.Omission = 'EXPLICIT_MEMORY_OR_CORRECTION'
+            } else {
+                $turn = New-LfoKnowledgeTurn $script:LfoKnowledgeRegistry $script:LfoProject.Id $script:LfoProject.Provider $script:LfoProject.Corpus
+                if ((Get-LfoKnowledgePlanningOperations $turn).Count -gt 0) {
+                    # Declarative-state heuristics are not a retrieval intent classifier.
+                    # An explicitly selected typed KG delegates relevance to its bounded planner (NONE allowed).
+                    $memoryRecords=@()
+                    if ($useL3 -and $l3.Status -ceq 'ok' -and !$evidenceOnly -and $l3.PSObject.Properties['Selected']) {
+                        $memoryRecords=@($l3.Selected)
+                    }
+                    $knowledge = Invoke-LfoProjectKnowledgePlan $turn $Query $script:LfoProject.Policy -MemoryRecords $memoryRecords -MemoryScope $scopeId
+                } elseif (!(Test-DeclarativeStateUpdatePrompt $Query)) {
+                    $knowledge = Invoke-LfoKnowledgeRetrieval $turn @{provider=$turn.Provider;corpus=$turn.Corpus;capability='SEARCH_TEXT';arguments=@{query=$Query;limit=8}}
+                } else {
+                    $knowledge.Omission = 'LEGACY_DECLARATIVE_GATE'
+                }
+            }
+        }
+        $selection = if ($knowledge.PSObject.Properties['Selection']) { $knowledge.Selection } else { Select-LfoEvidenceContext -Policy $script:LfoProject.Policy -ProjectId $script:LfoProject.Id -Records $knowledge.Items }
+        $evidence = [pscustomobject]@{ Policy=$script:LfoProject.Policy; Status=$knowledge.Status; Items=$selection.Items; Omission=$knowledge.Omission
+            ScopeDrops=$selection.ScopeDrops; RoleDrops=$selection.RoleDrops; BudgetDrops=$selection.BudgetDrops; DuplicateDrops=$selection.DuplicateDrops
+            PlannedCapability=$knowledge.PlannedCapability }
+        if ($knowledge.PSObject.Properties['Adaptive']) { $evidence | Add-Member -NotePropertyName Adaptive -NotePropertyValue $knowledge.Adaptive }
+        $script:LfoTurnContext | Add-Member -NotePropertyName ProjectEvidence -NotePropertyValue $evidence
     }
     $sw.Stop()
     $stats.assembly_seconds = [Math]::Round($sw.Elapsed.TotalSeconds, 4)
@@ -1368,12 +1413,11 @@ $answerText
     }
 }
 
-function Invoke-MemoryCompaction {
-    $pending = @(Get-PendingNoteRecords)
-    if ($pending.Count -eq 0) { return $true }
+function Invoke-MemoryCompaction($Pending = @(Get-PendingNoteRecords)) {
+    if ($pending.Count -eq 0) { return $false }
 
     $state = Get-WorkingMemoryRaw
-    $notes = Get-PendingNotesText
+    $notes = Get-PendingNotesText $Pending
 
     $memoryInput = @"
 STATE:$state
@@ -1386,9 +1430,27 @@ NOTES:$notes
         ([int]$script:Config.Memory.CompactionNumPredict) `
         'memory_compaction'
 
-    $raw = [string]$r.message.content
-    $newState = Clean-MicroText $raw $script:MemoryStateMaxChars
-    Write-TextUtf8NoBom $script:WorkingMemoryPath $newState
+    if ($r.done -isnot [bool] -or !$r.done -or $r.done_reason -cne 'stop' -or $r.error -or
+        $r.message.content -isnot [string]) { throw 'COMPACTION_INCOMPLETE' }
+    $raw=$r.message.content.Trim()
+    $newState=Clean-MicroText $raw $script:MemoryStateMaxChars
+    if ([string]::IsNullOrWhiteSpace($newState) -or $raw.Length -gt $script:MemoryStateMaxChars -or
+        $raw -match '[\r\n]|^(?:[\[{]|~~~|```|(?:MEM|NOTE|NOTES|STATE|CORR)\s*:)' -or
+        $newState -notmatch '[\p{L}\p{N}]') { throw 'COMPACTION_INVALID_STATE' }
+
+    # Publish a complete sibling file before consuming the pending journal.
+    $path=$script:WorkingMemoryPath
+    $tmp=$path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+    $backup=$tmp+'.bak'
+    try {
+        $null=[Text.UTF8Encoding]::new($false,$true).GetByteCount($newState)
+        Write-TextUtf8NoBom $tmp $newState
+        if ([IO.File]::Exists($path)) { [IO.File]::Replace($tmp,$path,$backup) }
+        else { [IO.File]::Move($tmp,$path) }
+    } finally {
+        if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) }
+    }
+    if ([IO.File]::Exists($backup)) { [IO.File]::Delete($backup) }
     Clear-PendingNotes
     return $true
 }
@@ -1414,7 +1476,10 @@ function Get-PolicyFingerprint {
 function Load-RecentConversationFromDisk {
     if (-not $script:MemoryEnabled) { return }
 
-    $turns = @(Get-ConversationRows | Select-Object -Last $script:MemoryRecentTurns)
+    if ($script:MemoryRecentTurns -le 0) { Trim-Messages; return }
+    $limit=$script:MemoryRecentTurns
+    if ($script:MemoryRetrievalScanMaxTurns -gt 0) { $limit=[Math]::Min($limit,$script:MemoryRetrievalScanMaxTurns) }
+    $turns = @(Get-ConversationRows -Limit $limit)
 
     foreach ($t in $turns) {
         $script:Messages += @{
@@ -1535,7 +1600,8 @@ function Protect-LfoPersistenceFromReadSide(
         $null -ne $script:LfoTurnContext.Stats) {
         $readItems = [int]$script:LfoTurnContext.Stats.l2_read_items
     }
-    $enforce = $Route -eq 'LOCAL' -and $readItems -gt 0
+    $providerRead = $null -ne $script:LfoTurnContext.ProjectEvidence -and $script:LfoTurnContext.ProjectEvidence.Items.Count -gt 0
+    $enforce = $Route -eq 'LOCAL' -and ($readItems -gt 0 -or $providerRead)
 
     return [pscustomobject]@{
         Ops = $(if ($enforce) {
@@ -1551,7 +1617,9 @@ function Protect-LfoPersistenceFromReadSide(
         SuppressedRejectedCount = $(if ($enforce) { @($rejected).Count } else { 0 })
         NoteSuppressed = ($enforce -and $null -ne $InlineNote -and
             -not [string]::IsNullOrWhiteSpace([string]$InlineNote.Text))
-        Reason = $(if ($enforce) { 'local-l2-retrieval-is-not-new-evidence' } else { $null })
+        Reason = $(if ($enforce) {
+            if ($readItems -gt 0) { 'local-l2-retrieval-is-not-new-evidence' } else { 'project-retrieval-is-not-new-evidence' }
+        })
     }
 }
 
@@ -1918,6 +1986,7 @@ function Persist-TurnAndMemory(
     $memoryNoteAppended = $false
     $memoryNoteSkipReason = $null
     $memoryCompactionTrigger = $null
+    $pendingForCompaction = $null
     $memoryPressureBeforeCompaction = $null
     $memoryPressureAfter = $null
     $memorySw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -1930,10 +1999,11 @@ function Persist-TurnAndMemory(
                 ''
             }
             $noteText = Normalize-MemoryNoteForPrompt $modelNoteText $Prompt
+            if ($noteText) { $pendingForCompaction = @(Get-PendingNoteRecords) }
 
             if ([string]::IsNullOrWhiteSpace($noteText)) {
                 $memoryNoteSkipReason = 'empty'
-            } elseif (Test-MemoryNoteIsTrivialRepeat $noteText) {
+            } elseif (Test-MemoryNoteIsTrivialRepeat $noteText $pendingForCompaction) {
                 $memoryNoteSkipReason = 'trivial-repeat'
             } else {
                 Append-JsonLine $script:PendingNotesPath ([ordered]@{
@@ -1970,7 +2040,11 @@ function Persist-TurnAndMemory(
             # v9.3: compaction is driven by semantic memory pressure, not by
             # the number of user turns. Empty notes and trivial repeats do not
             # move the cadence.
-            $memoryPressureBeforeCompaction = Get-PendingMemoryPressure
+            if ($null -eq $pendingForCompaction -or $memoryNoteAppended) {
+                $pendingForCompaction = @(Get-PendingNoteRecords)
+            }
+            $memoryPressureBeforeCompaction = Get-PendingMemoryPressure $pendingForCompaction
+            $memoryPressureAfter = $memoryPressureBeforeCompaction
             $memoryCompactionTrigger =
                 Get-MemoryCompactionTrigger $memoryPressureBeforeCompaction
 
@@ -1979,13 +2053,16 @@ function Persist-TurnAndMemory(
             if (-not [string]::IsNullOrWhiteSpace($memoryCompactionTrigger) -and $MemoryNoteSource -cne 'g2-p122-suppressed' -and
                 ($null -eq $Routing -or $Routing.execution.outcome -in @('SUCCEEDED','RECOVERED'))) {
                 try {
-                    $compacted = Invoke-MemoryCompaction
+                    $compacted = Invoke-MemoryCompaction $pendingForCompaction
+                    if (!$compacted) { throw 'COMPACTION_NO_STATE' }
                 } catch {
                     $memoryError = "compaction failed: $($_.Exception.Message)"
+                } finally {
+                    # A failed clear may have partially changed the journal.
+                    $memoryPressureAfter = Get-PendingMemoryPressure
                 }
             }
 
-            $memoryPressureAfter = Get-PendingMemoryPressure
             Save-RuntimeState
         } catch {
             $memoryError = "single-pass memory persistence failed: $($_.Exception.Message)"
@@ -1998,7 +2075,7 @@ function Persist-TurnAndMemory(
             -WallSeconds $memorySw.Elapsed.TotalSeconds -Success ([string]::IsNullOrWhiteSpace($memoryError))
     }
 
-    $memoryAfter = if ($script:MemoryEnabled) {
+    $memoryAfter = if ($script:MemoryEnabled -and $script:Config.ResearchLogging.Enabled -and $script:Config.ResearchLogging.IncludeMemorySnapshots) {
         Get-MemoryContextBlock $Prompt
     } else {
         ''

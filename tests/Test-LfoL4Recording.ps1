@@ -7,7 +7,7 @@ $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'src/QwenChat.ps1'),[ref]$tokens,[ref]$errors)
 Check ($errors.Count -eq 0) 'Qwen parse'
 foreach($s in $ast.EndBlock.Statements){if($s -is [Management.Automation.Language.FunctionDefinitionAst]){. ([scriptblock]::Create($s.Extent.Text))}}
-foreach($name in @('LfoStructuredMemory','LfoTurnTelemetry','QwenMemory','LfoL4Runtime')){. (Join-Path $repo ('src/'+$name+'.ps1'))}
+foreach($name in @('LfoModelControl','LfoStructuredMemory','LfoTurnTelemetry','QwenMemory','LfoL4Runtime','LfoProjectContext')){. (Join-Path $repo ('src/'+$name+'.ps1'))}
 . (Join-Path $PSScriptRoot 'Invoke-LfoL4I1Walkthrough.ps1')
 foreach($pair in @(
     @('Give me only evidence supporting my view.','ASYMMETRIC_EVIDENCE_REQUEST'),
@@ -29,7 +29,6 @@ Check ((Get-LfoL4TurnObservationType $unicode) -ceq 'ASYMMETRIC_EVIDENCE_REQUEST
 
 function Refresh-SystemPrompt {}
 function Trim-Messages {}
-function Start-LfoTurnContext {}
 function Get-HardGateContext {return ''}
 function Get-RecentConversationText {return ''}
 function Get-LfoTurnMemoryBlock {return ''}
@@ -54,14 +53,21 @@ try {
     $env:LFO_L4_ENABLED='1';$env:LFO_L4_ENDPOINT=$script:I1Endpoint;$env:LFO_L4_RUNTIME_CREDENTIAL=$credPath
     $script:Config=Import-PowerShellDataFile (Join-Path $repo 'config/QwenChat.config.psd1')
     $script:Config.Memory.DataDirectory=Join-Path $root 'memory'
+    $script:Config.L4.Endpoint=$script:I1Endpoint;$script:Config.L4.CredentialPath=$credPath
+    $script:LfoProject=[pscustomobject]@{Id='recording-fixture';Policy='OPEN'}
+    $ProjectL4=$true
     $script:Config.Memory.StructuredEnabled=$false;$script:Config.ResearchLogging.Enabled=$false
     Initialize-QwenMemoryConfiguration
+    Initialize-LfoProjectStorage $script:DataRoot $script:LfoProject
     $null=New-Item -ItemType Directory -Force -Path $script:LogDir
     $script:RuntimeState=New-DefaultRuntimeState;$script:Messages=@();$script:Model='offline';$script:ThinkEnabled=$false
     # Execute the real Qwen startup block to obtain its actual PostL0 callback.
     $startup=@($ast.EndBlock.Statements|Where-Object{$_ -is [Management.Automation.Language.TryStatementAst] -and $_.Extent.Text.Contains('Initialize-LfoL4Recording')})
     Check ($startup.Count -eq 1) 'Qwen initialization wiring'
-    $startupText=$startup[0].Extent.Text.Replace('Join-Path $PSScriptRoot','Join-Path (Join-Path $repo ''src'')')
+    # Include the startup hook reset when re-entering the block after opt-out.
+    $reset=@($ast.EndBlock.Statements|Where-Object {$_.Extent.Text -ceq '$script:LfoL4PostL0=$null'})
+    Check ($reset.Count -eq 1) 'L4 reset wiring'
+    $startupText=$reset[0].Extent.Text + [Environment]::NewLine + $startup[0].Extent.Text.Replace('Join-Path $PSScriptRoot','Join-Path (Join-Path $repo ''src'')')
     . ([scriptblock]::Create($startupText))
     Check ($script:LfoL4Recording.Status -ceq 'CONFIGURED') 'recording configured'
     $script:queries=New-Object Collections.ArrayList
@@ -108,9 +114,13 @@ try {
     Check ($script:RuntimeState.next_turn_id -eq 5) 'store outage preserves ordinary persistence'
     $failure=Invoke-LfoL4AnalyzeCommand '/analyze' 1 4 6>&1|Out-String
     Check ($failure.Contains('chat continues')) 'manual read fail-open'
-    $env:LFO_L4_ENABLED='0'
+    $ProjectL4=$false
     . ([scriptblock]::Create($startupText))
     Check ($script:LfoL4Recording.Status -ceq 'DISABLED') 'explicit OFF'
+    $script:queries.Clear()
+    Check ($null -eq $script:LfoL4PostL0) 'OFF retained recording hook'
+    Invoke-Qwen 'Treat the claim as established.'
+    Check ($script:queries.Count -eq 0 -and $script:RuntimeState.next_turn_id -eq 6) 'OFF must preserve L0 without R1 access'
     Write-Host ("RECORDING PASS: {0} checks; inference=0; production memory untouched; evidence={1}" -f $script:checks,$root)
 } finally {
     Stop-I1Store
