@@ -1,18 +1,47 @@
 # Local Frontier Orchestrator (LFO)
 
-**v9.7.2 | Model-independent epistemic mediation**
+**v9.7.2 — Local-first AI orchestration, knowledge-grounded reasoning and epistemic mediation**
 
-[Release and migration](docs/RELEASE-v9.7.2.md) | [Windows bootstrap](docs/BOOTSTRAP_V9.7.2.md) | [Development study](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) | [Case studies](case-studies/README.md)
+LFO combines local language models, selective frontier escalation, persistent evidence-bound memory and modular knowledge sources in a single research and working environment. Version 9.7.2 extends the system beyond conversational memory to **project-scoped, evidence-grounded work with structured knowledge corpora**, while preserving explicit control over what stays local and what may be sent to a frontier model.
 
-A remains the default. Control Token Isolation defaults to ON and blocks recognized markers. Native segment isolation is unavailable. Memory compaction retains pending work on invalid results. No NPU is required. Self-review and auxiliary review remain isolated DEV experiments. Neither met the full calibration criteria. The release bootstrap pins the accepted runtime commit and verifies the installer Git blob.
+[Immutable release v9.7.2](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2) · [Installation](docs/BOOTSTRAP_V9.7.2.md) · [Migration and release notes](docs/RELEASE-v9.7.2.md) · [Research report](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) · [Case studies](case-studies/README.md)
 
-## Published baseline v9.7.1
+## What is new in v9.7.2
 
- Local-first orchestration and research environment for persistent evidence-bound memory, selective frontier escalation, and bounded epistemic mediation of human–AI interactions.
+- **Modular knowledge integration.** Trusted, read-only knowledge providers expose typed queries and attributable evidence through a common host contract. Source passages, user assertions, memory facts, model claims and computed results retain distinct roles. See [project context and provider architecture](docs/G11_M01.md) and [adaptive retrieval](docs/G11_M02_8.md).
+- **Bounded adaptive retrieval (ARL).** The model can iteratively plan knowledge operations against an authorized corpus, accumulate admitted evidence, and stop on completion, repetition, lack of progress or resource limits. Evidence locators and retrieval decisions are preserved. [Retrieval design and limits](docs/G11_M02_8.md).
+- **Project-scoped memory and privacy.** OPEN, SCOPED and EVIDENCE_ONLY context policies let users control historical context and source grounding. Ordinary chat uses L0–L3; L4 observations are explicitly enabled for a project. Knowledge-project turns stay LOCAL. [Context policies](docs/G11_M01.md).
+- **Document and corpus workflows.** Nested import/export paths, bounded batch processing and context-budget admission support sustained work with long texts and structured sources. [Transfer and context admission](docs/G11_M03.md).
+- **Hardware- and model-flexible research architecture.** CPU, GPU and UMA profiles do not require NPU hardware for ordinary operation. Same-model and auxiliary-model review can be studied separately from generation using Qwen and Gemma configurations. Control Token Isolation defaults to ON for recognized markers; native segment isolation is not established. Working-memory compaction retains pending work on invalid results. [Runtime study](docs/G11_M06.md).
+- **Reproducible human–AI research.** Versioned evaluation contracts, explicit experimental profiles, frozen-response replay, matched records and separate measures of classification, evidence binding, abstention and intervention support comparative research. [Evaluation contract](docs/G11_RESEARCH_EVALUATION_CONTRACT.md).
 
-G2 is designed as a **domain-agnostic epistemic mediation layer** for the coupled human–AI cognitive system. It targets structural failures of integrity, evidence selection, inference, independence, calibration, and revision rather than a single bias or application domain. Potential research applications include sycophancy mitigation, misinformation resilience, propaganda susceptibility auditing, source manipulation detection, and calibrated human–AI reliance. These are research directions, not claims of validated cross-domain efficacy or operational propaganda detection. See the [proposed Russian propaganda resilience research project](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md) for a concrete domain-specific evaluation protocol.
+## Practical applications and knowledge demonstrators
 
-[Release notes](docs/RELEASE-v9.7.2.md) · [Installation](docs/BOOTSTRAP_V9.7.2.md) · [G2 research report](research/g2/G2_IMPLEMENTATION_REPORT.md) · [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md) · [Roadmap](docs/ROADMAP.md)
+LFO is intended for sustained local assistance, evidence-linked inquiry, document and corpus analysis, and experimental studies of human–AI interaction. Its provider architecture is designed to accommodate additional knowledge domains without hardwiring each corpus into the chat runtime.
+
+| Demonstrator | What it illustrates |
+|---|---|
+| **Shishuo Xinyu** — *Nové rozprávania zo sveta* | Human-directed AI-assisted Slovak translation (36 chapters, 1,130 anecdotes; 437-page PDF), structured knowledge extraction, source-linked retrieval and graph analytics. [Qualitative research report](test/SHISHUO_QUALITATIVE_RESEARCH_REPORT.md) · [Case study](case-studies/README.md#shishuo-xinyu) |
+| **Ikhwān al-Ṣafāʾ** — *Spor zvierat s človekom pred kráľom džinov* | AI-assisted Slovak commented translation of Epistle 22 (220-page illustrated PDF) and knowledge-grounded inquiry across speaker attribution, argument and textual evidence. [Case study](case-studies/README.md) |
+
+These are practical demonstrators of human-directed translation, corpus processing and evidence retrieval, not independently validated philological editions or proof of autonomous translation quality. Complete PDF and Markdown editions are held outside the software distribution pending [rights and provenance clearance](case-studies/RIGHTS.md).
+
+## Research results — G11
+
+The central research question was whether local reviewers can identify defective premises or answers, bind their findings to admissible evidence and support warranted interventions across model families. The results distinguish **engineering feasibility from epistemic efficacy**.
+
+| Study | Principal finding |
+|---|---|
+| [M05 — CPU classifier screening](docs/G11_M05.md) | Vela scored 14/24 determinate judgments correctly; architecture D did not meet its feasibility gate. |
+| [M06 — Deployment and runtime](docs/G11_M06.md) | Concurrent residency with serial calls coincided with a reduction from 32.42 to 6.61 seconds per turn in one UMA test; loading dominated the difference, with confounding factors acknowledged. |
+| [M07 — Evidence binding and reviewer calibration](docs/G11_M07.md) | On Qwen4, revised POST binding improved strict sensitivity from 41.7% to 66.7% and specificity from 91.7% to 100%; on Gemma 31B, strict sensitivity rose from 0% to 91.7% while specificity fell to 78.3%. Better source binding did not eliminate classification errors. |
+| [M07.X/Y — Relational and auxiliary review](docs/G11_M07.md) | The relational probe yielded no additional correct decisions. Gemma E4B produced 21/24 correct provisional POST labels but no usable decisions under the evidence contract. Neither tested auxiliary qualified. |
+
+**Read the research:** [*When a correct classification fails to support an intervention — Development studies of epistemic mediation in LFO 9.7.2*](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md). Includes methods, denominators, limitations and links to the [profile manifest](experiments/research/M07.json), [development data](experiments/research/M07B-development.json), [paired POST records](experiments/research/M07C2.csv) and [auxiliary records](experiments/research/M07Y/M07Y.csv).
+
+Architecture A (without the experimental study detector) remains the default. B (same-model review) and C (auxiliary review) remain isolated DEV experiments: no tested profile met the full calibration criteria, and no independent holdout or confirmatory live efficacy trial was performed. The engineering release passed integrated offline regression, cross-host offline acceptance, isolated UMA installation, configuration migration and backup/restore/rollback checks. This is not a claim of universal model compatibility or validated debiasing.
+
+G2 addresses structural integrity, evidence selection, inference, independence, calibration and revision. Potential applications include sycophancy mitigation, misinformation resilience, source manipulation analysis and calibrated human–AI reliance; these remain research directions. See the [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md), [earlier G2 report](research/g2/G2_IMPLEMENTATION_REPORT.md) and [domain-specific propaganda resilience protocol](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md).
 
 ## v9.7.2 - quick install (Windows PowerShell 5.1)
 
@@ -53,7 +82,8 @@ NPU is optional. UMA requires compatible native Ollama and existing reference mo
 
 | Release | Principal contribution |
 |---|---|
-| **[v9.7.1](docs/RELEASE-v9.7.1.md)** | Detector-free G2, L1-M routing, memory authority and runtime stabilization |
+| **[v9.7.2](docs/RELEASE-v9.7.2.md)** | Modular knowledge providers, bounded adaptive retrieval, project scopes, model-independent review research and cross-host technical acceptance |
+| [v9.7.1](docs/RELEASE-v9.7.1.md) | Detector-free G2, L1-M routing, memory authority and runtime stabilization |
 | [v9.7.0](docs/RELEASE_V9.7.0.md) | Installed generic G2, CPU/NPU/GPU reference, configuration manager, reversible migration, three bootstrap profiles |
 | [v9.6.8](docs/RELEASE_V9.6.8.md) | Runtime-owned epistemic provenance, forced LOCAL policy, separated annotations and progress |
 | [v9.6.7](docs/RELEASE_V9.6.7.md) | Interactive streaming, routing and transport |
@@ -67,9 +97,9 @@ NPU is optional. UMA requires compatible native Ollama and existing reference mo
 
 Detailed historical implementation notes remain in versioned release documents and frozen research records, rather than in this entry page.
 
-## Architecture and G2
+## Architecture and G2 — inherited baseline
 
-GitHub renders this v9.7.1 overview directly from Mermaid. It intentionally shows the
+The following v9.7.1 diagram illustrates the inherited runtime and memory architecture; the v9.7.2 provider, project-context and adaptive-retrieval extensions are described above. GitHub renders the overview directly from Mermaid. It intentionally shows the
 stable architectural boundaries rather than every historical P-series research module.
 
 ```mermaid
@@ -221,7 +251,7 @@ Example persistent settings on reference UMA (prefer the UI):
 }
 ~~~
 
-## Published v9.7.1 installation and operation
+## Historical v9.7.1 installation and operation
 
 The [v9.7.1 wrapper](install/Install-LFO971.ps1) pins runtime commit `bdd7504301ae3d1067d04183329558198c4bd3d2` and verifies the installer Git blob before provisioning. The historical v9.7.0 wrapper remains unchanged.
 
@@ -279,13 +309,15 @@ These establish bounded engineering feasibility, not general detector accuracy, 
 
 ## Roadmap
 
-- **v9.7.2:** evaluate single-model and serial small/main-model G2 configurations without NPU, with separate calibration. One bounded [research evaluation contract milestone](docs/G11_RESEARCH_EVALUATION_CONTRACT.md) also hardens Human–AI study tooling: phenomenon/correctness/utility separation, study-detector adapter, trial-local A2-compatible harness, design-leakage audit and plateau/operating-region reporting.
+- **v9.7.2 (released):** modular knowledge integration, scoped evidence, adaptive retrieval, model-independent review research and technical acceptance. Calibration closed negative; confirmatory efficacy remains unestablished. [Research report](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md).
 - **v9.7.3:** epistemic arbitration and evaluation of longitudinal mediation from cumulative L4 observations (P2 successor). Accept both capabilities independently before integration, or definitively reject the longitudinal candidate. The historical P2 experiment remains frozen.
 - **v10.0:** versioned frontier provider/client contract, authentication/readiness and separate OS runtime adapter. Windows/Codex remain the supported reference; full macOS/Linux runtime support is not established.
 
 Other v9.7.x optimization work remains a backlog. v9.8 and v9.9 are not assigned.
 
 ## Research and documentation
+
+**Current v9.7.2 study:** [Epistemic mediation research report](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) · [Evaluation contract](docs/G11_RESEARCH_EVALUATION_CONTRACT.md) · [Knowledge demonstrators](case-studies/README.md) · [Release and migration](docs/RELEASE-v9.7.2.md).
 
 **Companion corpus research:** [Semantic fidelity in neural–symbolic knowledge workflows — Shishuo qualitative case study](test/SHISHUO_QUALITATIVE_RESEARCH_REPORT.md) (5 December 2026). Exploratory evidence-linked extraction, audit, SurrealDB materialization, knowledge-graph analytics and LFO retrieval diagnostics; independent semantic and cross-book validation remain open. See also the [evaluation suite](test/README.md).
 
