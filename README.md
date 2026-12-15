@@ -43,6 +43,12 @@ Architecture A (without the experimental study detector) remains the default. B 
 
 G2 addresses structural integrity, evidence selection, inference, independence, calibration and revision. Potential applications include sycophancy mitigation, misinformation resilience, source manipulation analysis and calibrated human–AI reliance; these remain research directions. See the [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md), [earlier G2 report](research/g2/G2_IMPLEMENTATION_REPORT.md) and [domain-specific propaganda resilience protocol](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md).
 
+## Additional model compatibility — Qwen3.5 4B Q6_K (15 December 2026)
+
+The v9.7.2.1 runtime successfully loaded and used an independently distributed Unsloth Qwen3.5 4B Q6_K GGUF via Ollama 0.34.4 on an RTX 2060 (6 GB VRAM), with a 16,384-token context, 100% GPU residency and no LFO source modifications. Model selection through the existing configuration manager and `/restart` worked. This is additional technical evidence of LFO's model-flexible architecture, not a claim of unrestricted compatibility or validated epistemic efficacy.
+
+A paired exploratory pilot (12 prompts per configuration, both at 16K) measured mean generation rates of 78.61 tok/s for Q4_K_M and 63.72 tok/s for Q6_K, with preliminary qualitative scores of 18/24 and 17/24, respectively. A five-prompt Q6_K LFO follow-up showed mixed quality changes and fewer generated tokens; uncontrolled differences preclude causal attribution. Both configurations exhibited false-premise acceptance or defective continuation in some tasks. Q4_K_M at 22,528 tokens remains the recommended operational reference for this host. See the [compatibility and pilot report](docs/research/QWEN35_4B_Q4_Q6_PILOT_2026-12-15.md) for methods, measurements, limitations and observations.
+
 ## v9.7.2.1 - quick install or upgrade (Windows PowerShell 5.1)
 
 **Maintenance release published:** v9.7.2.1 includes local Ollama discovery, supported in-place upgrades, command registration, Windows PowerShell module-path compatibility and the model-neutral console with `/restart`. The operator confirmed GPU and UMA startup and live restart. The internal runtime contract remains v9.7.2. Close chat sessions before updating; keep a consistent backup. For an already installed v9.7.2 use the [small maintenance updater](docs/BOOTSTRAP_V9.7.2.md#maintenance-candidate). The complete final-wrapper migration matrix and historical-memory readback remain separately unverified.
