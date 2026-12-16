@@ -2,12 +2,15 @@
 
 **v9.7.3 — Configurable frontier providers, inference budgets and epistemic arbitration research**
 
-[Release notes](docs/RELEASE-v9.7.3.md) · [Installation](docs/BOOTSTRAP_V9.7.3.md) · [G12 research status](docs/research/LFO_9.7.3_EPISTEMIC_MEDIATION.md)
+[What's new since 9.7.2](docs/UPDATE-v9.7.3.md) · [Pinned installation (9.7.3.1)](docs/RELEASE-v9.7.3.1.md) · [G12 research synthesis](docs/research/LFO_9.7.3_G12_RESEARCH_SYNTHESIS.md) · [Release notes](docs/RELEASE-v9.7.3.md)
 
-- CODEX remains the default frontier provider. Optional direct DeepSeek Flash/Pro uses a separately stored Windows DPAPI credential and explicit reasoning/output settings. Native web is admitted for Flash, not Pro; provider-reported source access is not independent verification.
-- Configurable context length and generation limits; actual model and hardware constraints remain in force.
-- Clear active local model identity, nonfatal credential readiness, and real bootstrap download progress.
-- H0/H0-DIRECT and scoped consolidation remain experimental DEV-only strategies; LEGACY remains the default. No confirmatory efficacy claim is made.
+- **Provider choice and local autonomy.** CODEX remains the default; optional direct DeepSeek Flash/Pro uses an account-bound DPAPI credential and explicit reasoning/output settings. Flash supports native web, Pro does not in this release. Frontier outputs return to local synthesis; no automatic fallback or independent-verification claim.
+- **Inference control.** Context length and generation limits are user-configurable, subject to actual model, backend and hardware admission. Active model identity, nonfatal credential readiness and real bootstrap download progress improve operational transparency.
+- **Evidence-aware arbitration research.** The synthetic development replay eliminated unauthorized acceptances (8/16 to 0/16) at the cost of recall (5/8 to 1/8). H0-DIRECT repaired two spontaneous small-model arithmetic errors in a narrow component panel without another model call; the integrated live pilot made no replacements.
+- **Scoped historical evidence research.** Explicit source identity improved state reconstruction from 30/54 to 51/54; SQLite with the same rules achieved the same observed result. Restoring authorized historical evidence in a short window helped under context loss; no specific L4 advantage or general context-substitution equivalence was established.
+- **Production continuity.** Existing GPU and UMA upgrades preserved the inspected historical L0 data, all 62 tested SQLite rows, 12/12 L2 retrieval aliases, and the available L4 observation. L3 was not verified. Installer-only maintenance fixes multi-account SurrealDB discovery without weakening ACLs.
+
+**G12 technical closure, empirical HOLD.** These studies are developmental, not independent confirmatory evidence. H0/H0-DIRECT, experimental reviewer profiles and candidate scoped consolidation remain explicit DEV/research strategies; LEGACY remains the production default. [Feature-freeze evidence and limitations](docs/research/LFO_9.7.3_EPISTEMIC_MEDIATION.md).
 
 **Maintenance v9.7.3.1:** use the [latest immutable release v9.7.3.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3.1) and [version-pinned bootstrap instructions](docs/RELEASE-v9.7.3.1.md) for CPU/GPU/UMA. This installer-only maintenance fixes SurrealDB discovery under multiple Windows accounts; the chat runtime remains v9.7.3. The original [v9.7.3 release](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3) remains immutable.
 
