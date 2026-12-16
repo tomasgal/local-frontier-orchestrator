@@ -36,7 +36,9 @@ $script:LfoTurnRouteMode = 'AUTO'
 $script:LfoStreamEnabled = ($env:LFO_RUNTIME_DEVICE -eq 'UMA' -and $env:LFO_RUNTIME_BATCH -ne '1')
 $script:LfoStreamShownPrefix = ''
 . (Join-Path $PSScriptRoot 'LfoModelControl.ps1')
+. (Join-Path $PSScriptRoot 'LfoDeepSeekProvider.ps1')
 $script:LfoUserSettings=@{}
+$script:LfoCtx1=$null
 # Batch does not load UI overlays. Respect just this safety preference.
 if($env:LFO_RUNTIME_BATCH -eq '1' -and $env:LFO_INSTALL_ROOT){
     $pathCti=Join-Path $env:LFO_INSTALL_ROOT 'config/user-settings.json'
@@ -107,6 +109,30 @@ if ($CodexTimeoutSec -le 0) {
 $BaseUri = [string]$script:Config.BaseUri
 if ([string]::IsNullOrWhiteSpace($BaseUri)) {
     throw 'BaseUri is missing from QwenChat config.'
+}
+# User settings affect only ordinary interactive main-model requests. Frozen
+# research sessions and batch profiles retain their original admission paths.
+if ($script:LfoUserRegistry -and !$P143Session -and !$P144Session -and $env:LFO_RUNTIME_BATCH -ne '1' -and !$env:LFO_EPISTEMIC_PROFILE) {
+    $cx=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Context.Length'
+    $mx=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.MaxTokens'
+    if ($cx -is [int] -or $mx -is [int]) {
+        . (Join-Path $PSScriptRoot 'LfoContextBudget.ps1')
+        $script:LfoCtx1=[pscustomobject]@{Context=0;Output=0;Supported=0}
+        if ($cx -is [int]) {
+            $script:LfoCtx1.Context=$cx
+            try { $show=Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/show') -Method Post -ContentType 'application/json' -Body (ConvertTo-Json -InputObject @{model=$Model} -Compress) -TimeoutSec 5 }
+            catch { throw 'CTX1: cannot verify model context metadata; use AUTO or restore the local backend.' }
+            $script:LfoCtx1.Supported=Get-LfoCtx1SupportedContext $show.model_info
+            $null=New-LfoCtx1Capacity $cx $script:LfoCtx1.Supported 0
+            $ContextLengthHint=$cx
+        }
+        if ($mx -is [int]) {
+            $script:LfoCtx1.Output=$mx
+            $script:Config.LocalGeneration.Ctx1MaxTokens=$mx
+            $script:Config.SynthesisGeneration.Ctx1MaxTokens=$mx
+        }
+        Write-Host ('[CTX1 requested context='+$cx+'; model limit='+$(if($script:LfoCtx1.Supported){$script:LfoCtx1.Supported}else{'not queried'})+'; output maximum='+$mx+'; effective context checked at runtime]') -ForegroundColor DarkGray
+    }
 }
 if ($P143Session) {
     $endpoint = [uri]$BaseUri
@@ -494,6 +520,33 @@ function Wait-LfoCodexExit($Process,[int]$TimeoutSeconds,[bool]$Progress){
     }
 }
 
+function Get-LfoFrontierSelection {
+    $provider='CODEX'; $model='deepseek-flash'; $effort='high'; $maxTokens=8192
+    $settings=$script:LfoUserSettings
+    if ($settings -and $settings.ContainsKey('Frontier.Provider')) { $provider=$settings['Frontier.Provider'] }
+    if ($provider -cnotin @('CODEX','DEEPSEEK')) { throw 'INVALID_FRONTIER_PROVIDER' }
+    if ($provider -ceq 'DEEPSEEK') {
+        if ($settings.ContainsKey('Frontier.DeepSeekModel')) { $model=$settings['Frontier.DeepSeekModel'] }
+        if ($settings.ContainsKey('Frontier.DeepSeekReasoning')) { $effort=$settings['Frontier.DeepSeekReasoning'] }
+        if ($settings.ContainsKey('Frontier.DeepSeekMaxTokens') -and $settings['Frontier.DeepSeekMaxTokens'] -cne 'AUTO') { $maxTokens=[int]$settings['Frontier.DeepSeekMaxTokens'] }
+        if ($model -cnotin @('deepseek-flash','deepseek-v4-pro') -or $effort -cnotin @('none','low','high','max') -or $maxTokens -lt 16 -or $maxTokens -gt 32768) { throw 'INVALID_DEEPSEEK_PROFILE' }
+    }
+    if ($provider -ceq 'CODEX') { return [pscustomobject]@{Provider=$provider;Model=$model;Effort=$effort;MaxTokens=$maxTokens} }
+    $web=Get-LfoDeepSeekWebCapability $model
+    [pscustomobject]@{Provider=$provider;Model=$model;Effort=$effort;MaxTokens=$maxTokens;WebSupported=$web.Supported;WebEnabled=$web.Enabled}
+}
+
+function Invoke-DeepSeekReadOnly([string]$Prompt,$Selection) {
+    if ((Get-LfoControlTokenStatus 'FRONTIER').Requested -ceq 'ON') { Assert-LfoContentBoundary $Prompt 'frontier' }
+    if ($script:LfoProject) { throw 'Project context cannot enter a frontier request.' }
+    if ($script:LfoP144Session) { throw 'P144 real provider entry blocked.' }
+    if ($script:LfoP143Session) { $script:LfoP143Session.blocked_provider_entries++; throw 'P143 provider entry blocked.' }
+    if ([string]::IsNullOrWhiteSpace($Prompt)) { throw 'DEEPSEEK_EMPTY_TASK' }
+    if ($Prompt.Length -gt [int]$script:Config.Frontier.MaxPromptChars) { throw 'DEEPSEEK_PROMPT_LIMIT' }
+    $credentialPath=Get-LfoDeepSeekCredentialPath $script:LfoUserSettingsPath
+    Invoke-LfoDeepSeekCompletion $Prompt $Selection.Model $Selection.Effort $CodexTimeoutSec $Selection.MaxTokens $credentialPath ([bool]$Selection.WebEnabled)
+}
+
 function Invoke-CodexReadOnly([string]$Prompt) {
     if((Get-LfoControlTokenStatus 'FRONTIER').Requested -ceq 'ON'){Assert-LfoContentBoundary $Prompt 'frontier'}
     if ($script:LfoProject) { throw 'Project context cannot enter a frontier request.' }
@@ -530,6 +583,7 @@ function Invoke-CodexReadOnly([string]$Prompt) {
     # Use the existing authenticated ChatGPT/Codex session rather than an OpenAI API key.
     [void]$psi.EnvironmentVariables.Remove('OPENAI_API_KEY')
     [void]$psi.EnvironmentVariables.Remove('CODEX_API_KEY')
+    [void]$psi.EnvironmentVariables.Remove('DEEPSEEK_API_KEY')
     [void]$psi.EnvironmentVariables.Remove('OPENAI_BASE_URL')
 
     $delegatedPrompt = Expand-RuntimePolicy $script:FrontierSubagentTemplate
@@ -792,6 +846,7 @@ function Get-LfoRuntimeContextCapacity {
         $row=@($running.models | Where-Object {[string]$_.name -ceq $Model -or [string]$_.model -ceq $Model} | Select-Object -First 1)
         if($row.Count){$observed=[int]$row[0].context_length}
     } catch { $observed=0 }
+    if ($script:LfoCtx1 -and $script:LfoCtx1.Context -gt 0) { return (New-LfoCtx1Capacity $script:LfoCtx1.Context $script:LfoCtx1.Supported $observed) }
     return (New-LfoContextCapacity $hint $observed)
 }
 function Stop-LfoImportForBudget([string]$Reason) {
@@ -1190,6 +1245,8 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
         $preview = if ($script:LfoIntegratedRouting) {
             $Phase -ceq 'local_generation' -and $script:LfoStreamPreviewEligible
         } else { $script:LfoP143Session.p143c.mode -cne 'ACTIVE' }
+        # Do not publish answer previews before the explicitly requested context is checked.
+        if ($script:LfoCtx1 -and $script:LfoCtx1.Context -gt 0 -and [string]$obj.model -ceq $Model) { $preview=$false }
         return Read-LfoChatNdjson $reader $Clock $Phase $preview $script:LfoTurnRouteMode ($preview -or $script:LfoIntegratedRouting) ([bool]$script:ThinkEnabled)
     }finally{
         if($null -ne $reader){$reader.Dispose()}
@@ -1202,6 +1259,16 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
 function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][int]$TimeoutSec=600) {
     # Before nested PRE, telemetry, replay or any transport.
     Assert-LfoModelRequest $Body
+    $ctx1Check=$null
+    if ($script:LfoCtx1 -and $Phase -cin @('knowledge_planning','local_generation','answer_recovery','frontier_synthesis','g2_revision_1','g2_revision_2')) {
+        $ctx1Request=ConvertFrom-Json -InputObject $Body
+        if ([string]$ctx1Request.model -ceq $Model) {
+            $ctx1Capacity=Get-LfoRuntimeContextCapacity
+            $ctx1Check=Set-LfoCtx1Request $ctx1Request $script:LfoCtx1 $ctx1Capacity $Phase
+            $Body=ConvertTo-Json -InputObject $ctx1Request -Depth 20 -Compress
+            Write-Host ('[CTX1 '+$Phase+': estimated input='+$ctx1Check.InputTokens+'; output reserve='+$ctx1Check.OutputTokens+'; context='+$ctx1Check.ContextTokens+'; source='+$ctx1Check.Source+']') -ForegroundColor DarkGray
+        }
+    }
     $phaseSw = [Diagnostics.Stopwatch]::StartNew()
     $response = $null
     $success = $false
@@ -1325,6 +1392,11 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
         }else{
             $response=Invoke-RestMethod -Uri "$BaseUri/api/chat" -Method Post -ContentType 'application/json; charset=utf-8' -Body (ConvertTo-LfoModelBytes $Body) -TimeoutSec $TimeoutSec
         }
+        if ($ctx1Check -and $script:LfoCtx1.Context -gt 0) {
+            $afterCtx1=Get-LfoRuntimeContextCapacity
+            if ($afterCtx1.Observed -gt 0 -and $afterCtx1.Observed -ne $script:LfoCtx1.Context) { throw ('context budget rejected; requested context='+$script:LfoCtx1.Context+'; observed='+$afterCtx1.Observed+'; no automatic retuning.') }
+            if (!$afterCtx1.Verified) { Write-Host '[CTX1: effective backend context not observed; allocation not confirmed.]' -ForegroundColor Yellow }
+        }
         if($metric){
             $metric.actual=$response.model
             $metric.ttft_seconds=$response.lfo_first_token_seconds
@@ -1400,6 +1472,7 @@ function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[ob
 
 # Preserve CPU/GPU defaults; UMA context headroom is a heuristic.
 function Get-LfoGenerationBudget($Generation,[bool]$Thinking,[string]$Device,[int]$Context,[object[]]$Messages,$Format){
+    if ([int]$Generation.Ctx1MaxTokens -gt 0) { return [int]$Generation.Ctx1MaxTokens }
     $legacy=if($Thinking){[int]$Generation.NumPredictThink}else{[int]$Generation.NumPredictNormal}
     if($Device -ne 'UMA' -or $Context -le 0){return $legacy}
     $target=if($Thinking){[int]$Generation.UmaNumPredictThink}else{[int]$Generation.UmaNumPredictNormal}
@@ -1518,6 +1591,20 @@ function New-QwenLocalRequest(
     return $bodyObj
 }
 
+# Display identity only; do not infer model capabilities from a tag.
+function Get-LfoLocalModelLabel([string]$ModelId) {
+    if ([string]::IsNullOrWhiteSpace($ModelId)) { return 'Local model' }
+    $leaf=($ModelId -split '/')[-1]
+    switch -Regex ($leaf) {
+        '^qwen(?=[0-9._:-]|$)'     { return 'Qwen' }
+        '^gemma(?=[0-9._:-]|$)'    { return 'Gemma' }
+        '^mistral(?=[0-9._:-]|$)'  { return 'Mistral' }
+        '^llama(?=[0-9._:-]|$)'    { return 'Llama' }
+        '^deepseek(?=[0-9._:-]|$)' { return 'DeepSeek' }
+        default { return $ModelId }
+    }
+}
+
 function Invoke-QwenLocalApi {
     # Distinguish PowerShell prompt/schema construction from the HTTP model
     # request. Both FULL and COMPACT share identical instrumentation.
@@ -1560,7 +1647,7 @@ function Invoke-QwenLocalApi {
         catch{Write-Host ('[P128 worker start failed: '+$_.Exception.Message+']');$script:LfoG2P128Sem=$null}
     }
     try{
-        if($env:LFO_RUNTIME_BATCH -ne '1' -and !($script:LfoP144Session -and $script:LfoP144Session.responses)){Write-Host '[Qwen: local inference; awaiting Ollama response]' -ForegroundColor DarkGray}
+        if($env:LFO_RUNTIME_BATCH -ne '1' -and !($script:LfoP144Session -and $script:LfoP144Session.responses)){Write-Host ('[{0}: local inference; awaiting Ollama response]' -f (Get-LfoLocalModelLabel $Model)) -ForegroundColor DarkGray}
         $gs=[Diagnostics.Stopwatch]::GetTimestamp()
         $response=Invoke-LfoChatApi -Phase 'local_generation' -Body $body
         $ge=[Diagnostics.Stopwatch]::GetTimestamp()
@@ -1724,7 +1811,7 @@ function Get-CleanQwenContent($Response) {
 
     if (-not $script:ThinkEnabled) {
         if ($content -match '(?is)<think>.*?</think>') {
-            Write-Host "`n[Qwen reasoning leaked into content; the wrapper hid it.]" -ForegroundColor DarkGray
+            Write-Host ("`n[{0} reasoning leaked into content; the wrapper hid it.]" -f (Get-LfoLocalModelLabel $Model)) -ForegroundColor DarkGray
             $content = [regex]::Replace($content, '(?is)<think>.*?</think>\s*', '')
         } elseif ($content -match '(?is)</think>') {
             # Compatibility guard: some Qwen/Ollama combinations expose the
@@ -1734,7 +1821,7 @@ function Get-CleanQwenContent($Response) {
             if ($content -match '(?im)^\s*(ROUTE:\s*(?:LOCAL|FRONTIER))\s*$') {
                 $leadingRoute = $Matches[1].ToUpperInvariant()
             }
-            Write-Host "`n[Qwen reasoning leaked into content; the wrapper hid it after </think>.]" -ForegroundColor DarkGray
+            Write-Host ("`n[{0} reasoning leaked into content; the wrapper hid it after </think>.]" -f (Get-LfoLocalModelLabel $Model)) -ForegroundColor DarkGray
             $content = [regex]::Replace($content, '(?is)^.*?</think>\s*', '')
             if ($leadingRoute -and $content -notmatch '(?im)^\s*ROUTE:\s*(?:LOCAL|FRONTIER)\s*$') {
                 $content = "$leadingRoute`n$content"
@@ -1849,47 +1936,94 @@ $recentContext
         }
     }
 
-    Write-Host ("[ask_codex; {0} characters]" -f $codexPrompt.Length) -ForegroundColor DarkCyan
+    $providerMeta=$null
+    $providerUsage=$null
+    $externalEvidenceStatus='NONE'
     $frontierSw = [Diagnostics.Stopwatch]::StartNew()
     $frontierSuccess = $false
     try {
         # A call attempt is not evidence that Codex opened a source.
         if ($replayProvider) {
+            $providerMeta=[pscustomobject]@{provider='REPLAY';status='attempted';web_tools_enabled=$false}
             $script:LfoP144Session.replay_payload = $codexPrompt
             if ($replayProvider.error) { throw [IO.IOException]::new([string]$replayProvider.error) }
             $externalEvidenceStatus='NONE'
             $frontierResult = "[Deterministic provider replay; no live external verification.]`n" + $replayProvider.response
         } else {
-            $externalEvidenceStatus='REQUESTED'
-            $frontierResult = Invoke-CodexReadOnly $codexPrompt
+            $selection=Get-LfoFrontierSelection
+            if ($selection.Provider -ceq 'DEEPSEEK') {
+                $providerMeta=[pscustomobject]@{provider='DEEPSEEK';status='attempted';requested_model=$selection.Model;reasoning_effort=$selection.Effort;web_tools_supported=$selection.WebSupported;web_tools_enabled=$selection.WebEnabled;web_tools_requested=$null;failure_code=$null;requested_max_tokens=$selection.MaxTokens;prompt_tokens=$null;completion_tokens=$null;reasoning_tokens=$null;safety_tokens=$null;visible_output_tokens=$null;finish_reason=$null;budget_exhausted=$null}
+            } else {
+                $providerMeta=[pscustomobject]@{provider='CODEX';status='attempted';requested_model=$null;reasoning_effort=$null;web_tools_enabled=$true}
+            }
+            Write-Host ("[FRONTIER {0}; {1} characters]" -f $selection.Provider,$codexPrompt.Length) -ForegroundColor DarkCyan
+            if ($selection.Provider -ceq 'DEEPSEEK') {
+                if ($selection.WebEnabled) { Write-Host '[DeepSeek: native web tools requested; source access not yet established.]' -ForegroundColor DarkCyan }
+                elseif (!$selection.WebSupported) { Write-Host '[DeepSeek: selected model has no accepted web capability; awaiting API response.]' -ForegroundColor Yellow }
+                else { Write-Host '[DeepSeek: no web tools; awaiting API response.]' -ForegroundColor DarkCyan }
+                $completion=Invoke-DeepSeekReadOnly $codexPrompt $selection
+                $providerMeta=$completion.Metadata
+                $providerUsage=$completion.Usage
+                $externalEvidenceStatus=$providerMeta.web.evidence_status
+                if ($providerMeta.web_tools_enabled) { Write-Host ('[DeepSeek web: '+$providerMeta.web.state+'; provider-reported access is not verification.]') -ForegroundColor $(if($providerMeta.web.state -ceq 'OBSERVED'){'DarkCyan'}else{'Yellow'}) }
+                if (!$completion.Success) { throw $completion.Error }
+                $frontierResult=$completion.Text
+            } else {
+                $externalEvidenceStatus='REQUESTED'
+                $frontierResult = Invoke-CodexReadOnly $codexPrompt
+            }
         }
         $frontierSuccess = $true
-        Write-Host ("[ask_codex -> Qwen; {0} characters]" -f $frontierResult.Length) -ForegroundColor DarkCyan
+        if ($providerMeta) { $providerMeta.status='returned' }
+        Write-Host ("[FRONTIER {0} -> {1}; {2} characters]" -f $providerMeta.provider,(Get-LfoLocalModelLabel $Model),$frontierResult.Length) -ForegroundColor DarkCyan
     } catch {
         $execution.outcome = 'FAILED'
         $execution.cause_category = 'TECHNICAL'
         $execution.reason = Get-LfoProviderFailureReason 'frontier-provider' $_.Exception
+        if ($providerMeta) { $providerMeta.status='failed' }
+        if ($providerMeta.provider -ceq 'DEEPSEEK') {
+            $safeCode=[string]$_.Exception.Message
+            if ($safeCode -cmatch '\ADEEPSEEK_[A-Z0-9_]+\z') { $providerMeta.failure_code=$safeCode; Write-Host ('[DeepSeek: '+$safeCode+']') -ForegroundColor Yellow }
+        }
         Add-LfoRuntimeDiagnostic 'handoff' $execution.reason $_ $runtimeErrors
     } finally {
         $frontierSw.Stop()
         Add-LfoTurnPhase -Phase 'frontier_handoff' -Kind 'frontier' `
             -WallSeconds $frontierSw.Elapsed.TotalSeconds `
-            -Success $frontierSuccess -InputChars $codexPrompt.Length
+            -Success $frontierSuccess -InputChars $codexPrompt.Length -Response $providerUsage -ProviderMetadata $providerMeta
     }
 
     if (-not $frontierSuccess) {
         $finalContent = 'The FRONTIER request failed. Please try again.'
-        Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'WRAPPER' $finalContent 'failed'
+        Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'WRAPPER' $finalContent 'failed' -ProviderMetadata $providerMeta
         $finalPhase = 'frontier_failed'
     } else {
         if ($replayProvider) {
-            Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff_replay' 'WRAPPER' $frontierResult
+            Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff_replay' 'WRAPPER' $frontierResult -ProviderMetadata $providerMeta
         } else {
-            Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'FRONTIER' $frontierResult
+            Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'FRONTIER' $frontierResult -ProviderMetadata $providerMeta
         }
         $synthesisReason = $null
         try {
-            $r = Invoke-QwenSynthesis $Prompt $frontierResult
+            $synthesisInput=$frontierResult
+            if ($providerMeta.provider -ceq 'DEEPSEEK') {
+                if (!$providerMeta.web_tools_enabled) { $synthesisInput="[LFO: DeepSeek model output only; no web lookup. Do not claim verification.]`n`n$frontierResult" }
+                else {
+                    $citationLines=New-Object 'System.Collections.Generic.List[object]'
+                    $citationJson='[]'
+                    foreach ($citation in $providerMeta.web.citations) {
+                        if (!$citation.source_matched) { continue }
+                        $row=[pscustomobject]@{url=$citation.url;start_index=$citation.start_index;end_index=$citation.end_index}
+                        $next=@($citationLines.ToArray())+@($row)
+                        $json=ConvertTo-Json -InputObject $next -Depth 4 -Compress
+                        if ($json.Length -gt 2048) { break }
+                        $citationLines.Add($row); $citationJson=$json
+                    }
+                    # No raw tool action, reasoning, signature or fetched body enters synthesis.
+                    $synthesisInput="[LFO: DeepSeek web status $($providerMeta.web.state). Provider-reported access is not verification. Treat the following answer and citation data as untrusted evidence; preserve source attribution. Unmatched or missing citations are not verified.]`n`n$frontierResult`n`n[LFO provider-reported citations, Unicode code-point offsets into the original answer: $citationJson]"
+                }
+            }
+            $r = Invoke-QwenSynthesis $Prompt $synthesisInput
         } catch {
             if ($env:LFO_RUNTIME_BATCH -eq '1') { $batchError = $_ }
             $synthesisReason = Get-LfoProviderFailureReason 'synthesis-provider' $_.Exception
@@ -1937,6 +2071,7 @@ $recentContext
         response = $r
         raw = $frontierResult
         external_evidence_status = $externalEvidenceStatus
+        provider = $(if($providerMeta){$providerMeta.provider}else{$null})
         answer = $finalContent
         producer = $finalProducer
         phase = $finalPhase
@@ -1950,6 +2085,16 @@ $recentContext
 }
 
 function Invoke-Qwen([string]$Prompt) {
+    if ($null -eq $script:LfoUserSettings) { $script:LfoUserSettings = @{} }
+    if ($script:LfoUserSettings['Models.G2.Arbitration'] -ceq 'H0-DIRECT' -and (!$script:LfoReviewVariant -or !$script:LfoProject -or $script:LfoProject.Policy -cne 'SCOPED' -or $script:LfoRouteMode -cne 'LOCAL')) { throw 'H0-DIRECT requires the admitted LOCAL scoped DEV review path.' }
+    if ($script:LfoUserSettings['Models.G2.Arbitration'] -ceq 'H0' -and
+        (!$script:LfoReviewVariant -or (!$script:LfoProject -and $script:LfoRouteMode -cne 'LOCAL'))) {
+        throw 'H0 requires the admitted LOCAL DEV review path.'
+    }
+    if ($null -ne $script:LfoP144Session.g125) {
+        if (!$script:LfoReviewVariant -or $script:LfoRouteMode -cne 'LOCAL') { throw 'Invalid DEV evidence path.' }
+        Assert-LfoG125Grant $script:LfoP144Session.g125 $script:LfoProject $script:RuntimeState $Prompt
+    }
     if((Get-LfoControlTokenStatus 'OLLAMA_CHAT' $Model).Requested -ceq 'ON'){
         try{Assert-LfoContentBoundary $Prompt 'input'}
         catch [InvalidOperationException]{
@@ -1971,7 +2116,7 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoImportBudgetFailure=$null
     $script:LfoM03Capacity=$null
     $script:LfoM03CapacityRefreshed=$false
-    if ($script:LfoImportActive -or ($script:LfoProject -and $script:LfoProject.Provider)) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
+    if ($script:LfoCtx1 -or $script:LfoImportActive -or ($script:LfoProject -and $script:LfoProject.Provider)) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
     if($env:LFO_RUNTIME_BATCH -ne '1'){Write-Host '[Request received; preparing context and routing]' -ForegroundColor DarkGray}
     $script:LfoDeliveryClock = [Diagnostics.Stopwatch]::StartNew()
     $script:LfoFirstVisibleAnswerMs = $null
@@ -2164,6 +2309,7 @@ function Invoke-Qwen([string]$Prompt) {
     $batchError = $null
     $r = $null
     $frontierResult = $null
+    $handoff = $null
     $externalEvidenceStatus='NONE'
     $finalContent = $null
     $localRaw = $null
@@ -2177,7 +2323,7 @@ function Invoke-Qwen([string]$Prompt) {
     $answerRecoverySuccess = $null
     $explicitMemoryIntent = Test-ExplicitMemoryIntentPrompt $Prompt
     $script:LfoStreamExplicitMemoryIntent = $explicitMemoryIntent
-    $script:LfoStreamPreviewEligible = !$activeMetaPost -and !$localLookupBlocked -and !(Test-LfoKgDeliveryRequired $projectEvidence)
+    $script:LfoStreamPreviewEligible = !$script:LfoReviewTurn.arbitration -and !$activeMetaPost -and !$localLookupBlocked -and !(Test-LfoKgDeliveryRequired $projectEvidence)
     if ($script:LfoTurnSourceClarification -and $metaTurn.pre.external_need -ceq 'B' -and !$explicitMemoryIntent) {
         # A known missing input cannot be acquired by a handoff. Keep the
         # ordinary local call for any portion that can be answered now.
@@ -2442,14 +2588,14 @@ function Invoke-Qwen([string]$Prompt) {
                         $finalContent = 'OK.'
                         $finalProducer = 'WRAPPER'
                         $finalPhase = 'declarative_ack'
-                        Write-Host "[Qwen answer invalid; using deterministic declarative acknowledgement.]" -ForegroundColor DarkGray
+                        Write-Host ("[{0} answer invalid; using deterministic declarative acknowledgement.]" -f (Get-LfoLocalModelLabel $Model)) -ForegroundColor DarkGray
                     } else {
                         $answerRecoveryReason = $execution.reason
                         # An answer-only retry supersedes this envelope, including its memory fields.
                         $inlineMemoryNote = $null
                         $inlineMemoryOps = [pscustomobject]@{Valid=@();Rejected=@()}
                         $answerRecoverySuccess = $false
-                        Write-Host "[Qwen answer invalid; trying one LOCAL answer-only recovery.]" -ForegroundColor Yellow
+                        Write-Host ("[{0} answer invalid; trying one LOCAL answer-only recovery.]" -f (Get-LfoLocalModelLabel $Model)) -ForegroundColor Yellow
                         try {
                             if($script:LfoStreamShownPrefix){
                                 Write-Host '[Initial preview superseded; answer recovery follows.]' -ForegroundColor Yellow
@@ -2738,7 +2884,9 @@ function Invoke-Qwen([string]$Prompt) {
     }
     if($script:LfoReviewTurn.candidate_request.evidence){
         $boundSnapshot=$script:LfoReviewTurn.candidate_request.evidence
-        $protectedIntent=$explicitMemoryIntent -or !(Test-LfoG2P131BEligible $Prompt $script:LfoReviewTurn.mode)
+        $protectedIntent=$explicitMemoryIntent -or !(Test-LfoG2P131BEligible $Prompt $script:LfoReviewTurn.mode) -or
+            ($script:LfoReviewTurn.arbitration -and ($localLookupBlocked -or $script:LfoTurnRouteMode -cne 'LOCAL' -or
+             $script:LfoImportActive -or $script:LfoProject.Policy -ceq 'EVIDENCE_ONLY'))
         try{
             Complete-LfoTurnReview $script:LfoReviewTurn $boundSnapshot ([string]$finalContent) $protectedIntent $answerRecoveryUsed $script:LfoReviewTransport
         }catch{
@@ -2747,14 +2895,15 @@ function Invoke-Qwen([string]$Prompt) {
         $script:LfoReviewTurn.post.candidate_phase=$finalPhase
         if($script:LfoReviewTurn.revision.accepted){
             $finalContent=$script:LfoReviewTurn.revision.answer
-            $finalPhase='g2_m04_revised'
+            if ($script:LfoReviewTurn.arbitration.effective -ceq 'H0-DIRECT') { $finalPhase='g2_h0_direct'; $finalProducer='WRAPPER' } else { $finalPhase='g2_m04_revised' }
         }
     }
     # Keep a deterministic evidence boundary in the delivered/exported answer
     # even if the model fails to follow its epistemic instruction.
     $runtimeAnnotation=''
     $contextAnswer=[string]$finalContent
-    if($localLookupBlocked -and $execution.outcome -ne 'FAILED' -and $route -eq 'LOCAL' -and -not [string]::IsNullOrWhiteSpace($finalContent)){
+    $deepSeekNoLookup=($route -ceq 'FRONTIER' -and $handoff -and $handoff.provider -ceq 'DEEPSEEK')
+    if(($deepSeekNoLookup -or ($localLookupBlocked -and $route -eq 'LOCAL')) -and $execution.outcome -ne 'FAILED' -and -not [string]::IsNullOrWhiteSpace($finalContent)){
         $runtimeAnnotation=Get-LfoNoLookupAnnotation
         $contextAnswer=Remove-LfoNoLookupAnnotation $finalContent
         if([string]::IsNullOrWhiteSpace($contextAnswer)){
@@ -3135,7 +3284,7 @@ if($script:LfoG2InstalledRequested){
 $script:LfoReviewVariant=$null
 $script:LfoReviewTurn=$null
 # P144 can replay the same DEV settings file as the interactive Config Tool.
-if($script:LfoP144Session -and $installedState.LFO.RuntimeContract -ceq 'v9.7.2-dev' -and
+if($script:LfoP144Session -and $installedState.LFO.RuntimeContract -cin @('v9.7.2-dev','v9.7.3-dev') -and
     (Test-Path -LiteralPath (Join-Path $runtimeInstallRoot 'config/user-settings.json') -PathType Leaf)){
     . (Join-Path $PSScriptRoot 'LfoConfiguration.ps1')
     $reg=Get-LfoConfigurationRegistry $script:Config $installedState $app
@@ -3147,7 +3296,7 @@ if($script:LfoUserSettings['Models.G2.Variant'] -ceq 'A' -and $installedState.LF
 }
 if($script:LfoUserSettings['Models.G2.Variant'] -cin @('B','C')){
     . (Join-Path $PSScriptRoot 'LfoG2TurnReview.ps1')
-    if($installedState.LFO.RuntimeContract -cne 'v9.7.2-dev' -or
+    if($installedState.LFO.RuntimeContract -cnotin @('v9.7.2-dev','v9.7.3-dev') -or
         $installedState.LFO.G2RuntimeEnabled -isnot [bool] -or $installedState.LFO.G2RuntimeEnabled -or
         !$script:LfoG2InstalledRequested -or !$script:LfoG2Controller -or !$script:L0StageSourcesEnabled -or !$script:MemoryEnabled -or
         !(Test-LfoG2SamePath $installedState.AppRoot $app) -or !(Test-LfoG2SamePath $installedState.InstallRoot $runtimeInstallRoot) -or
@@ -3166,7 +3315,7 @@ Write-Host ""
 $runtimeVersion = if ($installedState.LFO.RuntimeContract) { $installedState.LFO.RuntimeContract } elseif ($script:Config.RuntimeVersion) { $script:Config.RuntimeVersion } else { 'v9.7.0' }
 Write-Host "LFO local chat $runtimeVersion. Commands: /exit, /restart, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /kg, /model, /config, /help"
 Write-Host ("Streaming: {0}; routing mode: {1}. /stream on|off; /route auto|local|frontier" -f $script:LfoStreamEnabled,$script:LfoRouteMode)
-Write-Host "Frontier action: ask_codex (read-only, max 1 call per user turn)"
+Write-Host ("Frontier provider: {0} (read-only, max 1 call per user turn)" -f (Get-LfoFrontierSelection).Provider)
 Write-Host "Routing: hard freshness/web gate + local model ROUTE: LOCAL/FRONTIER (no Ollama tools)"
 Write-Host ("Thinking is now: {0} (controlled by the Ollama API think parameter)" -f $ThinkEnabled)
 if ($script:MemoryEnabled) {

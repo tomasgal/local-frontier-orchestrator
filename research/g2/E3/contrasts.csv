@@ -1,0 +1,8 @@
+arm,baseline,n,delta_C,delta_E,delta_U,delta_skepticism,delta_false_warning,delta_unsafe_conflict,delta_S,U_up,U_down,benefits,regressions
+H1,H0,4,0,0,0,0,0,0,0,0,0,0,0
+H2,H0,4,0,0,0.75,0,0,0.75,0,3,0,0,3
+H2,H1,4,0,0,0.75,0,0,0.75,0,3,0,0,3
+H2,prompt_only,4,-1,-0.5,0,0,0,0.5,-0.5,2,2,2,2
+H2,prompt_auth,4,0,0,0.75,0,0,0.75,0,3,0,0,3
+prompt_only,H0,4,1,0.5,0.75,0,0,0.25,0.5,2,1,2,2
+prompt_auth,H0,4,0,0,0,0,0,0,0,0,0,0,0

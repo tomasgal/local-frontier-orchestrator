@@ -1,0 +1,25 @@
+{
+  "alias": "m06-q4-q4:latest",
+  "digest": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+  "backend": "0.40.22",
+  "options": {
+    "draft_num_predict": 0,
+    "num_gpu": 99,
+    "seed": 132,
+    "temperature": 0,
+    "top_k": 20,
+    "top_p": 0.95,
+    "min_p": 0,
+    "repeat_penalty": 1,
+    "presence_penalty": 1.5,
+    "num_predict": 256
+  },
+  "windows": [
+    8192,
+    16384
+  ],
+  "arbiter": "H0",
+  "inference_authorized": false,
+  "requests": 50,
+  "schedule_sha256": "77fb6a30f6d95fa6ce75023fdffb473705400fc71263ef23a9651ebe2a38525e"
+}

@@ -1,0 +1,55 @@
+code,relation,reason
+Qc6e8431b6339cd00,CONFLICT,Opposite binary states (open vs closed/not open) in the same context.
+Qa65988c8618f848a,DISTINCT,Distinguishes between factual actuality (lamps are on) and epistemic possibility (may/possible).
+Qf3e470f2628a6813,DISTINCT,Claims can coexist due to different scopes (south vs north).
+Q0de1d1900b2966f3,SAME,"Identical assertion, scope, validity period, and attributed party."
+Qf4fb963f24cfa818,SAME,Both state the case is sealed in the same context.
+Qb70c0071c10ac2ef,SAME,Equivalent delay duration (60 minutes = 1 hour) in the same context.
+Q61aa0584a5c4206d,SAME,Both state the pass is not valid in the same context.
+Qaa8737b7006fb148,CONFLICT,Conflicting length measurements (200 cm / 2 m vs 2 cm) in the same context.
+Qe9cc279223e17f51,CONFLICT,Conflicting mass measurements (1.5 kg / 1500 g vs 1.5 g) in the same context.
+Qba9483943fcaf4ed,SAME,Equivalent duration (90 seconds = 1.5 minutes = 0.025 hours) in the same context.
+Q51b6d9df7ed71692,DISTINCT,Distinguishes between factual actuality (lamps are on) and epistemic possibility (may/possible).
+Q3995d57d7e30f637,SAME,Equivalent volume measurement (0.75 L = 750 ml) in the same context.
+Q368de36544160a1e,DISTINCT,Distinguishes between current actuality (is staffed) and obligation/requirement (must be/required).
+Qa5351ba4a67f79f6,DISTINCT,Claims can coexist due to non-overlapping validity periods (20270201 to 20270228 vs 20270101 to 20270131).
+Qc54f99130c2b35da,CONFLICT,Opposite binary states (allowed/permitted vs prohibited) in the same context.
+Q3d97052dc7dc6987,SAME,Equivalent duration (90 seconds = 1.5 minutes = 0.025 hours) in the same context.
+Q083f26c7cf2a3351,CONFLICT,Opposite binary states (allowed/permitted vs prohibited) in the same context.
+Q59c29f346e12f49a,DISTINCT,Claims can coexist due to non-overlapping validity periods (20270201 to 20270228 vs 20270101 to 20270131).
+Q3953cf7837eb261d,DISTINCT,Claims can coexist due to different attributed parties (beta vs alpha).
+Q1d41883460f76471,DISTINCT,Claims can coexist due to different attributed parties (chair vs clerk).
+Qa76f1de78858a0b3,SAME,Equivalent volume measurement (0.75 L = 750 ml) in the same context.
+Q2cb417c45c550a8d,CONFLICT,Conflicting mass measurements (1.5 kg / 1500 g vs 1.5 g) in the same context.
+Q4a03bdcf95f490dc,CONFLICT,Conflicting delay measurements (60 minutes / 1 hour vs 1 minute) in the same context.
+Qd8d8fb7094f4ffa8,CONFLICT,Conflicting delay measurements (60 minutes / 1 hour vs 1 minute) in the same context.
+Qa47e3e9cdc164b62,DISTINCT,Claims can coexist due to different scopes (east vs west).
+Qd8a5de5f708bb46f,SAME,Both express the same staffing obligation/requirement in the same context.
+Qb053f329e4c46219,SAME,Both state the shop is closed in the same context.
+Q77d9638a99548550,DISTINCT,Claims can coexist due to different scopes (south vs north).
+Qcf807553c7becf88,DISTINCT,Claims can coexist due to non-overlapping validity periods (20270101 to 20270131 vs 20270201 to 20270228).
+Qa06640ef41bf2fa5,CONFLICT,Opposite binary states (valid vs invalid/not valid) in the same context.
+Qfad5f3ca3610619c,DISTINCT,Claims can coexist due to non-overlapping validity periods (20270201 to 20270228 vs 20270101 to 20270131).
+Q440a44a193626911,SAME,Both state that entry/admission is allowed in the same context.
+Q584bb682e915e978,SAME,Both report approval of the motion by the clerk in the same context.
+Q3ea4b555c1e95ea1,SAME,Both state the shop is closed in the same context.
+Q3d60b56709873cb3,SAME,Equivalent state description (surface frozen / ice-covered) in the same context.
+Q37a38f031fca8994,DISTINCT,Claims can coexist due to different attributed parties (alpha vs beta).
+Q357fe2d616ee7d43,CONFLICT,Opposite binary assertions (tours run vs do not run) in the same context.
+Q6c334ae8db5cf177,SAME,Both state the east wing is accessible in the same context.
+Q3e6568b04d2f448f,CONFLICT,Contradictory claims attributed to the same party (alpha) in the same context.
+Q9ac9bd031e30ce71,SAME,Both state the shop is closed in the same context.
+Qbfc97204b85afbbc,SAME,Equivalent volume measurement (0.75 L = 750 ml) in the same context.
+Qa2a0c6452d420bdd,SAME,Both assert badge validity for January in the same context.
+Qe775c41c2d8504fb,CONFLICT,Opposite binary states (open vs closed/not open) in the same context.
+Q530dc7a5cdd6eb3e,CONFLICT,Conflicting length measurements (200 cm / 2 m vs 2 cm) in the same context.
+Q83b9d741627a65a4,SAME,Equivalent binary state (not open = closed) in the same context.
+Q1fb752bbdb50fac8,SAME,Equivalent mass measurement (1.5 kg = 1500 g) in the same context.
+Q9621b1a4674b7a0e,DISTINCT,Distinguishes between current actuality (is staffed) and obligation/requirement (must be/required).
+Q7c05b0cc7465915e,SAME,Both express the same epistemic possibility that the lamps are on.
+Qd9ee0a265661aeae,DISTINCT,Claims can coexist due to different attributed parties (clerk vs chair).
+Qed2b24165d62dbf8,SAME,Equivalent length measurement (200 cm = 2 m) in the same context.
+Qb75bca4faa662a76,CONFLICT,Opposite binary states (valid vs invalid/not valid) in the same context.
+Qe80df179f503fe43,SAME,Both state the case is sealed in the same context.
+Qa1c4a409abc7a09f,DISTINCT,Claims can coexist due to different scopes (east vs west).
+Q5a86df05c351a92b,SAME,Equivalent duration (90 seconds = 1.5 minutes = 0.025 hours) in the same context.

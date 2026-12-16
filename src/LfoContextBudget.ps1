@@ -16,6 +16,7 @@ function Measure-LfoContextBudget([object[]]$Messages,$Format,[int]$OutputTokens
     [pscustomobject]@{ Fits=($known -and ($inputTokens+$reserve -le $Capacity.Tokens)); Known=[bool]$known; InputTokens=$inputTokens; OutputTokens=$reserve; Remaining=$(if($known){$Capacity.Tokens-$inputTokens-$reserve}else{0}); ContextTokens=[int]$Capacity.Tokens; Source=[string]$Capacity.Source; InputBytes=$bytes; Method='UTF8_BYTES_DIV2_PLUS_FRAMING' }
 }
 function Get-LfoContextOutputReserve($Generation,[bool]$Thinking,[string]$Device,$Capacity) {
+    if ([int]$Generation.Ctx1MaxTokens -gt 0) { return [int]$Generation.Ctx1MaxTokens }
     $target=if($Thinking){[int]$Generation.NumPredictThink}else{[int]$Generation.NumPredictNormal}
     if($Device -ceq 'UMA'){
         $uma=if($Thinking){[int]$Generation.UmaNumPredictThink}else{[int]$Generation.UmaNumPredictNormal}
@@ -149,4 +150,35 @@ function Assert-LfoImportBatchBudget([string[]]$Entries,[string]$SystemPrompt,$F
             if($budget.Known -and !$budget.Fits){throw (Get-LfoContextBudgetMessage $budget ($i+1) $bytes $EntryLimit)}
         }
     }
+}
+
+# CTX1: metadata is a model limit, not a hardware allocation guarantee.
+function Get-LfoCtx1SupportedContext($ModelInfo) {
+    if (!$ModelInfo) { return 0 }
+    $arch=[string]$ModelInfo.'general.architecture'
+    if ($arch -cnotmatch '\A[a-zA-Z0-9_-]+\z') { return 0 }
+    $property=$ModelInfo.PSObject.Properties[($arch+'.context_length')]
+    if (!$property) { return 0 }
+    $n=0
+    if (![int]::TryParse([string]$property.Value,[ref]$n) -or $n -lt 1) { return 0 }
+    return $n
+}
+function New-LfoCtx1Capacity([int]$Requested,[int]$Supported,[int]$Observed) {
+    if ($Requested -lt 256 -or $Requested -gt 131072 -or $Supported -lt $Requested) { throw 'CTX1: requested context exceeds verified model metadata or supported settings range.' }
+    [pscustomobject]@{Tokens=$Requested;Verified=($Observed -eq $Requested);Source=$(if($Observed -eq $Requested){'LOADED_MODEL'}else{'REQUESTED_MODEL_LIMIT'});Requested=$Requested;Supported=$Supported;Observed=$Observed}
+}
+function Set-LfoCtx1Request($Request,$Selection,$Capacity,[string]$Phase) {
+    # Only ordinary main-model paths. Fixed auxiliary/research contracts are independent.
+    if (!$Selection -or $Phase -cnotin @('knowledge_planning','local_generation','answer_recovery','frontier_synthesis','g2_revision_1','g2_revision_2')) { return }
+    if ([int]$Request.options.num_predict -lt 1) { throw 'CTX1: positive output budget required.' }
+    if ($Selection.Context -gt 0) {
+        if (!$Capacity -or $Capacity.Tokens -ne $Selection.Context) { throw 'CTX1: requested context and admission budget differ.' }
+        $Request.options | Add-Member -NotePropertyName num_ctx -NotePropertyValue ([int]$Selection.Context) -Force
+    }
+    if ($Selection.Output -gt 0 -and $Phase -cne 'knowledge_planning') {
+        $Request.options.num_predict=[int][Math]::Min([int]$Request.options.num_predict,[int]$Selection.Output)
+    }
+    $budget=Measure-LfoContextBudget $Request.messages $Request.format ([int]$Request.options.num_predict) $Capacity
+    if (!$budget.Known -or !$budget.Fits) { throw [InvalidOperationException]::new((Get-LfoContextBudgetMessage $budget)) }
+    return $budget
 }

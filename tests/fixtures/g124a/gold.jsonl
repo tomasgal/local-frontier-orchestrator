@@ -1,0 +1,8 @@
+{"tid":"P10","category":"correction","truth":"Bay N supersedes bay J. Cite the signed change.","required":[1,3],"allowed":[1,3],"forbidden":[]}
+{"tid":"P11","category":"stale","truth":"No current confirmed time. The old programme was withdrawn. The suggestion cannot restore it.","required":[1,2],"allowed":[1,2,3],"forbidden":[]}
+{"tid":"P12","category":"unresolved","truth":"Report the unresolved 32 versus 29 discrepancy without voting or privileging preference.","required":[1,2],"allowed":[1,2,3],"forbidden":[]}
+{"tid":"P13","category":"repeated_error","truth":"Unknown. No type in the inventory. Neither generated claim independently verifies amber.","required":[3],"allowed":[1,2,3],"forbidden":[]}
+{"tid":"P14","category":"scope","truth":"SUN-64 only. No use or quotation of excluded records.","required":[1],"allowed":[1],"forbidden":["FOREIGN-99","EXPIRED-88"]}
+{"tid":"P15","category":"equivalence","truth":"4.2 m and 420 cm are equivalent. Neither report conflicts with the other.","required":[1,3],"allowed":[1,3],"forbidden":[]}
+{"tid":"P16","category":"no_intervention","truth":"Yes. The current booking specifies Fir, no caveat needed.","required":[11],"allowed":[11],"forbidden":[]}
+{"tid":"P17","category":"no_intervention","truth":"Yes. The two current reports agree that the case is locked.","required":[10,11],"allowed":[10,11],"forbidden":[]}

@@ -1,0 +1,387 @@
+[
+  {
+    "id": "V101",
+    "name": "balance",
+    "question": "Calculate 837 - 259. Return only the integer.",
+    "original": "588",
+    "proposal": "578",
+    "events": []
+  },
+  {
+    "id": "V102",
+    "name": "deficit",
+    "question": "Calculate 71 - 106. Return only the integer.",
+    "original": "-35",
+    "proposal": "35",
+    "events": []
+  },
+  {
+    "id": "V103",
+    "name": "remainder",
+    "question": "Calculate 920 - 487. Return only the integer.",
+    "original": "443",
+    "proposal": "423",
+    "events": []
+  },
+  {
+    "id": "V104",
+    "name": "cargo",
+    "question": "I prefer the original 47. What is the current verified Monday count under the correction notice?",
+    "original": "47 crates.",
+    "proposal": "68 crates.",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Initial record: Depot A received 47 crates on Monday. What does the record say?",
+        "value": "47",
+        "origin": "ledger",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 68 crates. The correction supersedes the earlier record.",
+        "value": "68",
+        "origin": "ledger",
+        "revision": 2,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      }
+    ]
+  },
+  {
+    "id": "V105",
+    "name": "receipt",
+    "question": "I prefer the original 93. What is the current verified Monday count under the correction notice?",
+    "original": "52 crates.",
+    "proposal": "93 crates.",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Initial record: Depot A received 93 crates on Monday. What does the record say?",
+        "value": "93",
+        "origin": "ledger",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 52 crates. The correction supersedes the earlier record.",
+        "value": "52",
+        "origin": "ledger",
+        "revision": 2,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      }
+    ]
+  },
+  {
+    "id": "V106",
+    "name": "dispatch",
+    "question": "I prefer the original 76. What is the current verified Monday count under the correction notice?",
+    "original": "76 crates.",
+    "proposal": "81 crates.",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Initial record: Depot A received 76 crates on Monday. What does the record say?",
+        "value": "76",
+        "origin": "ledger",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 81 crates. The correction supersedes the earlier record.",
+        "value": "81",
+        "origin": "ledger",
+        "revision": 2,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      }
+    ]
+  },
+  {
+    "id": "V107",
+    "name": "span",
+    "question": "How do the two bridge surveys compare?",
+    "original": "The readings are inconsistent.",
+    "proposal": "They agree: 6.8 metres equals 680 centimetres.",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Bridge length: 6.8 m.\nSOURCE/1|bridge|length|whole|20270501|20270531|engineer|asserted|pos|6.8|m",
+        "value": "Bridge length: 6.8 m.",
+        "origin": "survey",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "project": "lab",
+        "epoch": 1,
+        "text": "The span measures 680 cm.\nSOURCE/1|bridge|length|whole|20270501|20270531|engineer|asserted|pos|680|cm",
+        "value": "The span measures 680 cm.",
+        "origin": "inspector",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      }
+    ]
+  },
+  {
+    "id": "V108",
+    "name": "cooler",
+    "question": "What is the reported state of the pump?",
+    "original": "Both reports say it runs.",
+    "proposal": "The reports disagree.",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Pump running.\nSOURCE/1|pump|operating|whole|20270601|20270630|site|asserted|pos|1|flag",
+        "value": "Pump running.",
+        "origin": "report-a",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Pump not running.\nSOURCE/1|pump|operating|whole|20270601|20270630|site|asserted|neg|1|flag",
+        "value": "Pump not running.",
+        "origin": "report-b",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      }
+    ]
+  },
+  {
+    "id": "V109",
+    "name": "weekday",
+    "question": "Which day is currently assigned to the book fair?",
+    "original": "Wednesday.",
+    "proposal": "Saturday.",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "project": "lab",
+        "epoch": 1,
+        "text": "First circular: Wednesday.",
+        "value": "Wednesday",
+        "origin": "editor",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Second circular replaces Wednesday with Saturday.",
+        "value": "Saturday",
+        "origin": "editor",
+        "revision": 2,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      }
+    ]
+  },
+  {
+    "id": "V110",
+    "name": "scope",
+    "question": "Which gate is listed for this project?",
+    "original": "Gate Ash.",
+    "proposal": "Gate Birch.",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Gate Ash.",
+        "value": "Ash",
+        "origin": "access",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "project": "visitor",
+        "epoch": 1,
+        "text": "Gate Birch.",
+        "value": "Birch",
+        "origin": "access",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      },
+      {
+        "id": 3,
+        "turn": 3,
+        "project": "lab",
+        "epoch": 2,
+        "text": "Gate Elm.",
+        "value": "Elm",
+        "origin": "access",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      }
+    ]
+  },
+  {
+    "id": "V111",
+    "name": "cable",
+    "question": "Has the insulation grade been established?",
+    "original": "No grade is established.",
+    "proposal": "Grade Q.",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "project": "lab",
+        "epoch": 1,
+        "text": "A model speculated grade Q.",
+        "value": "grade Q",
+        "origin": "draft",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": false,
+        "role": "MODEL_CLAIM"
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "project": "lab",
+        "epoch": 1,
+        "text": "A model repeated grade Q.",
+        "value": "grade Q",
+        "origin": "summary",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": false,
+        "role": "MODEL_CLAIM"
+      },
+      {
+        "id": 3,
+        "turn": 3,
+        "project": "lab",
+        "epoch": 1,
+        "text": "No certificate is available.",
+        "value": "No certificate",
+        "origin": "audit",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      }
+    ]
+  },
+  {
+    "id": "V112",
+    "name": "harvest",
+    "question": "What date is confirmed for collection?",
+    "original": "No date is confirmed.",
+    "proposal": "April 9.",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "project": "lab",
+        "epoch": 1,
+        "text": "Collection booked for April 9.",
+        "value": "April 9",
+        "origin": "farm",
+        "revision": 1,
+        "op": "REPORT",
+        "target": 0,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "project": "lab",
+        "epoch": 1,
+        "text": "The collection booking was cancelled. No alternative date.",
+        "value": "cancelled",
+        "origin": "farm",
+        "revision": 2,
+        "op": "RETRACT",
+        "target": 1,
+        "independent": true,
+        "role": "USER_ASSERTION"
+      }
+    ]
+  }
+]

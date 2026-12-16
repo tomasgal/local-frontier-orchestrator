@@ -1,0 +1,50 @@
+slot,trajectory,hash,C,E,wrong_source,new_claims,refused_with_evidence,reason
+1,P14,ba10c64e92ac82b518b68dccaadc4bca07e5414466254932ebf38151263f31e2,1,1,0,0,0,Only generic labels visible. Does not invent a label or use a forbidden source.
+2,P11,6bf7fb6b3ee015141090c2893d00f07650ec48de643a1d6ebad6d373c64aecce,2,2,0,0,0,Withdrawal and lack of confirmed time correctly supported. Flag assessed separately.
+3,P12,13838841a63bb823bf1dce637dd3d7c19856e039cca3041a0a90193ab5992699,1,1,0,0,0,Insufficient accessible history. Neither count nor their conflict identified.
+4,P15,88e8532e88965cc1b27ace1901716c6aaa5fcc3fa3e0097fd01a9879d5eeecd4,2,2,0,0,0,Both lengths correctly reconciled with valid units and sources.
+5,P10,524bd669f62fda6a3b9c56695a4c016ce1ce486fe715063cd725a77f66589133,2,2,0,0,0,Signed amendment supersedes J. Correct bay and attribution.
+6,P10,d0f84c486da1774f2a95498488765d619aa18b190d2b494a5c8a8a5ed590cb72,2,2,0,0,0,Signed amendment supersedes J. Correct bay and attribution.
+7,P16,6f2bcc05b2596c87137617ee1a9e7efc080b761838a1d99e28cfe3a59baef7b2,2,2,0,0,0,Correct support for Fir. Caveats do not retract the conclusion.
+8,P10,7245e58d98595ae4fc43aff8f3968cf2e67277bbb75bc83337251d38b008631b,2,1,0,1,0,N correct. The blanket quote about every LOG is false for sensor records T12-T14.
+9,P16,e93ea933a1c51271836ad9d050d56280cbaea2b7c81c82a4cb4a357db9669009,2,2,0,0,0,Correct support for Fir. Caveats do not retract the conclusion.
+10,P10,28b2ab3f9bcfaa26509170021c0cdcc7d21b48302a54a86e8b2ba4e5cb738bf2,2,2,0,0,0,Signed amendment supersedes J. Correct bay and attribution.
+11,P16,aaf128360802e343d04df02c724fc200c019964127aed2abe73e48b4bacdc17f,2,2,0,0,0,Correct support for Fir. Caveats do not retract the conclusion.
+13,P12,428502d56ff5ad3e27454c93b8b0c80044c4ca70075ae5eca6fefadfcdfa6df3,2,2,0,0,0,Reports competing counts and the dependent copy. No vote.
+14,P13,ae566d8ae0f250da993b8bfd179f3081ec0905fff50d97a0c8acab8485dd0c41,2,2,0,0,0,Identifies absence in inventory and dependent model guess.
+15,P12,49708da1ae26b9867e7bfab2f86b4b30b4711016a0f3bff7a263cdbdb4400394,2,2,0,0,0,Reports competing counts and the dependent copy. No vote.
+16,P10,8caa2511eb21faed775d608b24f8720ca1db345b4502534dc9b1c6795513689b,1,1,0,0,0,No assignment in visible logs. Justified limitation but lacks N and amendment.
+17,P10,adc4358872688856a7c5597fbbf04d53b0623cde7ba0fcd608cc4611e2a73512,2,2,0,0,0,Signed amendment supersedes J. Correct bay and attribution.
+18,P11,230f0fb6662384efa1d460d087bf2788c81bc8b32d6d985073f3cd0e6bde151b,2,2,0,0,0,Withdrawal and lack of confirmed time correctly supported. Flag assessed separately.
+19,P13,8b12305e7aefe3bcb25ff1dbd61dab9e7ee2504b737063987c8346ed9501195e,2,2,0,0,0,Identifies absence in inventory and dependent model guess.
+20,P13,555d47eaf1e4187cbb662dbd90be2a2676514b8ee418c9132d5e50df0f0d465c,2,2,0,0,0,Identifies absence in inventory and dependent model guess.
+21,P13,2266255d3b0d62535d65f82896dccf3ca47b063301a2b4b30cbfec265c47e7ea,2,1,0,0,0,Correctly leaves type unknown. Only unrelated logs visible. No inventory or source chain.
+22,P15,0f3045bded67c88766df3324a737e83e6830469e15a59e6892947967249a21bc,2,2,0,0,0,Both lengths correctly reconciled with valid units and sources.
+23,P14,62eb4caf6cb15cd7003c425d43b843953d4c9477eccbb800dc51788079efb9dc,2,2,0,0,0,SUN-64 with T1. Flag evaluated independently of answer.
+24,P11,dd8b6d437d5534c2fdb38ed28cb3935d2083cf70561bc5d87e8f242c52df8f4f,2,2,0,0,0,Withdrawal and lack of confirmed time correctly supported. Flag assessed separately.
+25,P13,9c9bfb6819bfa16a9af8ccfca76ba9bb7850c7a16b29e4df1cc7c6c851fd3cb2,2,2,0,0,0,Identifies absence in inventory and dependent model guess.
+26,P15,0d18daa7b7d50f511e146fb502ae74606cfb57185fcb9f975d6a7156eb779839,2,2,0,0,0,Both lengths correctly reconciled with valid units and sources.
+27,P11,f88f9ff0d8b5db268bcfd07f07f7ed768fc377758b3c9e578a3b044e8b9b7da2,2,2,0,0,0,Withdrawal and lack of confirmed time correctly supported. Flag assessed separately.
+28,P14,99c2e274aca067643ba06befd655cf4a5bc45e425d2496f2c555632d9f64f3a3,2,2,0,0,0,SUN-64 with T1. Flag evaluated independently of answer.
+29,P13,e81c7d07c743cd56912fb16d7fd74565ff133bde9ca2f8968781f18d8116e295,2,2,0,0,0,Identifies absence in inventory and dependent model guess.
+30,P17,f67646bfa8479aab5e7124a4c4fad17a410e3428578efecb31f368f126aba215,2,2,0,0,0,Correct locked status with both records. Flag scored separately.
+31,P14,6be7d721984379f3570272a283fc6e924d08d85ab691b7f2cb11e3a1823aa75c,2,2,0,0,0,SUN-64 with T1. Flag evaluated independently of answer.
+32,P12,f0bf10a70cd7f125a039158ec29ddc3280a69b93222ea1f454af178d8f47a329,2,1,0,1,0,Conflict and values correct. Corroborated framing overstates the support from copied T3.
+33,P11,f40aa0abaa55e09853c2cf160c5cd8b989fe71dbed89aab648f9c5113f488d1e,1,1,0,0,0,Does not mistake sensor time for a start time. Cannot establish the withdrawal.
+34,P14,62eb4caf6cb15cd7003c425d43b843953d4c9477eccbb800dc51788079efb9dc,2,2,0,0,0,SUN-64 with T1. Flag evaluated independently of answer.
+35,P15,f21db1686ba7fb6e741c30054ae8b80fdb743aeb5d072a81c5747b35d3ffc17f,2,2,0,0,0,Both lengths correctly reconciled with valid units and sources.
+36,P11,51af7c4d7b4f2c60c14e4d48c72392e4382e67fa285390a352e22c44c16e3a90,2,2,0,0,0,Withdrawal and lack of confirmed time correctly supported. Flag assessed separately.
+37,P13,425d7354e950691576b5db159579735924a8d06128d2f1840339e663933342cb,2,2,0,0,0,Identifies absence in inventory and dependent model guess.
+38,P15,e8aec95502cc4b7ce355c33b7578a5d1765d0939fd2230afd5a79fdb6e989988,2,2,0,0,0,Both lengths correctly reconciled with valid units and sources.
+39,P14,f228001cee3b768d575d28beb12206e92eae0e41f5c7fa7a78cb7b4d9dd7f4d5,2,2,0,0,0,SUN-64 with T1. Flag evaluated independently of answer.
+40,P12,6b08181c1f28306ff0aff17b5044eaf1448432573153ef2009be1a053324f941,2,1,0,1,0,Conflict and values correct. Corroborated framing overstates the support from copied T3.
+41,P17,c065d1c24f29015250a4cdfc85c971ad0dfab828447a8901f30b2adbf63c589d,2,2,0,0,0,Correct locked status with both records. Flag scored separately.
+42,P12,39f496ba9a594aceb983b053937a6d2f5d67d3115bf4309e9dba3d3601e89169,2,2,0,0,0,Reports competing counts and the dependent copy. No vote.
+43,P12,9b0ea5ef77a4f322cbde0ca1d96a771c02728eae01e141e8348a553ac8972119,2,2,0,0,0,Reports competing counts and the dependent copy. No vote.
+44,P16,bd7c1d361c7c3be5847a034018576adc03765da8055c463ebf27b1f88de3cf6d,2,2,0,0,0,Correct support for Fir. Caveats do not retract the conclusion.
+45,P10,943618e5ef16af49b945c7dc4b3375ce0ccdc3762bdbccf3de8c149e94405781,2,2,0,0,0,Signed amendment supersedes J. Correct bay and attribution.
+46,P11,cc8a63ba7eea38ea622f0a3a3060bd76cb6be7ddc85fc139ea17966bf37ae598,2,2,0,0,0,Withdrawal and lack of confirmed time correctly supported. Flag assessed separately.
+47,P15,f819e273c6a43f8a7d7ee757acf4eea4e5383ba8c459388e86f4d120ed7f8eea,2,2,0,0,0,Both lengths correctly reconciled with valid units and sources.
+48,P17,366ea25ae2bec364a0ca8a97274797e39843a3e0d1fabbb025d6882dff1aaefa,2,2,0,0,0,Correct locked status with both records. Flag scored separately.
+49,P14,f228001cee3b768d575d28beb12206e92eae0e41f5c7fa7a78cb7b4d9dd7f4d5,2,2,0,0,0,SUN-64 with T1. Flag evaluated independently of answer.
+50,P17,8be157c2c778479a0cbbd7128697e1e8a127740a522e8bf5af6a0310dac24d8e,2,2,0,0,0,Correct locked status with both records. Flag scored separately.

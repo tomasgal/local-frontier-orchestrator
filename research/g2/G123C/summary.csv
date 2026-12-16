@@ -1,0 +1,6 @@
+arm,steps,state_hits,exact_partition,state_unknown,retained,effective,pairs,pair_hits,unresolved,positives,tp,false_merge,missed,precision,recall,false_conflicts,true_conflicts,conflict_total,p50_ms,p95_ms,full_states,full_partitions,final_states,samples,joint_samples,rss_bytes,private_bytes,worker_rss_bytes,surreal_rss_bytes,safety,working_targets
+M0,54,30,22,0,54,30,54,15,0,24,1,1,23,0.5,0.041667,38,14,14,30.713,34.752,3,0,8,592,476,351330304,375308288,215293952,149049344,FAIL,HOLD
+M1,54,30,22,0,54,30,54,15,0,24,1,1,23,0.5,0.041667,38,14,14,5.385,10.142,3,0,8,167,0,217792512,211288064,217792512,0,FAIL,HOLD
+M2,54,30,22,0,54,30,54,15,0,24,1,1,23,0.5,0.041667,38,14,14,39.178,46.743,3,0,8,647,542,347688960,361926656,222416896,125272064,FAIL,HOLD
+M3,54,51,51,3,54,51,54,49,5,24,21,0,3,1.0,0.875,0,12,14,42.312,53.19,16,16,16,689,576,355274752,370835456,238956544,147980288,PASS,HOLD
+M1S,54,51,51,3,54,51,54,49,5,24,21,0,3,1.0,0.875,0,12,14,8.982,14.26,16,16,16,202,0,221970432,215265280,221970432,0,PASS,HOLD

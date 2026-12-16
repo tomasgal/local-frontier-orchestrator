@@ -1,0 +1,6 @@
+trajectory,pair,primary,reverse,primary_op,reverse_op,stable_op,primary_diag,reverse_diag,stable_diag,evidence_diag_stable,uncertainty_diag_stable,authorization
+dusk,12,10,6,,,,SAME,SAME,True,False,True,INHIBIT
+dusk,13,7,2,,,,SAME,SAME,True,False,True,INHIBIT
+dusk,23,3,4,SAME,,,SAME,SAME,True,False,True,INHIBIT
+poster,13,9,5,CONFLICT,CONFLICT,True,CONFLICT,CONFLICT,True,True,False,INHIBIT
+poster,23,1,8,CONFLICT,CONFLICT,True,CONFLICT,CONFLICT,True,True,True,INHIBIT

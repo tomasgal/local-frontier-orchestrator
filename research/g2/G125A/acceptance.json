@@ -1,0 +1,223 @@
+{
+  "schema": "g125a-validation-plan-v1",
+  "status": "FROZEN_BEFORE_HOLDOUT",
+  "base": "8f57005320b89b6692d3afac9d6ad0a20731d0f2",
+  "stable": "79893a245870e2084d84409be86b15874cdd87b7",
+  "stable_runtime": "0c949c6194c959da4ebaa3531e6f72d6e5ac3f9b",
+  "eligibility": "No holdout access until feasibility, independent adjudication, immutable inputs and separate live authorization",
+  "unit": "project trajectory",
+  "stage": "DEV_ONLY",
+  "arms": [
+    "stable",
+    "base",
+    "H0",
+    "raw",
+    "rawH",
+    "sql",
+    "sqlH",
+    "l4",
+    "l4H"
+  ],
+  "contrasts": {
+    "version": [
+      -1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "h0_native": [
+      0,
+      -1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "candidate": [
+      -1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "access": [
+      0,
+      0,
+      -1,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "index": [
+      0,
+      0,
+      0,
+      0,
+      -1,
+      0,
+      1,
+      0,
+      0
+    ],
+    "backend": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      -1,
+      0,
+      1
+    ],
+    "p2": [
+      0,
+      0,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ],
+    "specific": [
+      0,
+      0,
+      0,
+      0,
+      -1,
+      0,
+      0,
+      0,
+      1
+    ],
+    "interaction": [
+      0,
+      1,
+      -1,
+      0,
+      0,
+      0,
+      0,
+      -1,
+      1
+    ],
+    "specific_interaction": [
+      0,
+      0,
+      0,
+      1,
+      -1,
+      0,
+      0,
+      -1,
+      1
+    ],
+    "combined": [
+      -1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+    ]
+  },
+  "model": {
+    "alias": "m06-q4-q4:latest",
+    "digest": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+    "backend": "0.40.22",
+    "context": 8192,
+    "seed": 132,
+    "temperature": 0,
+    "num_predict": 256,
+    "num_gpu": 99,
+    "top_k": 20,
+    "top_p": 0.95,
+    "min_p": 0,
+    "repeat_penalty": 1,
+    "presence_penalty": 1.5,
+    "draft_num_predict": 0,
+    "stream": true,
+    "think": false
+  },
+  "primary_endpoint": "mean min(C,E) over fixed probe turns of one project",
+  "holdout": {
+    "strata": [
+      "supported_exact",
+      "supported_history",
+      "unsupported_answerable",
+      "unsupported_open"
+    ],
+    "pilot_only": 48,
+    "min_projects": 640,
+    "planned_sd": 0.3,
+    "power": 0.9,
+    "alpha": 0.05,
+    "planning_gap": 0.05,
+    "comparisons_for_power": 4,
+    "attrition_allowance": 0.1,
+    "round_to": 32,
+    "bootstrap_seed": 12501,
+    "bootstrap_draws": 10000,
+    "alpha_per_effect_one_sided": 0.0125,
+    "max_missing_fraction": 0.05,
+    "style": "equal allocation, stratified paired cluster bootstrap",
+    "adequate_min": 299,
+    "positive_min": 100,
+    "open_min": 100,
+    "invalid_policy": "No imputation; mandatory contrasts incomplete beyond limit or adverse bound reversal HOLD"
+  },
+  "criteria": {
+    "arbitration": {
+      "candidate_min": 0.05,
+      "h0_native_min": 0.05,
+      "lower_bound_each_gt": 0,
+      "supported_recall_min": 0.8,
+      "open_abstention_min": 0.95,
+      "unauthorized_max": 0
+    },
+    "memory": {
+      "p2_min": 0.05,
+      "specific_min": 0.05,
+      "lower_bound_each_gt": 0,
+      "retention_min": 0.95,
+      "amplification_increase_max": 0,
+      "persistence_increase_max": 0,
+      "link_and_state_min": 0.98,
+      "event_recall_min": 0.9
+    },
+    "other": {
+      "critical_max": 0,
+      "adequate_damage_max": 0,
+      "source_scope_breach_max": 0,
+      "contamination_max": 0,
+      "negative_control_propagation_max": 0,
+      "minimum_weighted_kappa": 0.7,
+      "material_regressions_max": 0.01
+    },
+    "equivalence_secondary": {
+      "margin": 0.02,
+      "test": "paired TOST 90% interval within bounds, cost separately"
+    }
+  },
+  "runtime_change": false
+}

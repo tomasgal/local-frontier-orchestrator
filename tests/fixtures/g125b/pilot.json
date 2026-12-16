@@ -1,0 +1,1382 @@
+[
+  {
+    "id": "p1001",
+    "name": "p1001",
+    "question": "Calculate 145 - 57. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1002",
+    "name": "p1002",
+    "question": "Calculate 1624 - 739. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1003",
+    "name": "p1003",
+    "question": "Calculate 54 - 219. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1004",
+    "name": "p1004",
+    "question": "Calculate 4293 - 620. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1005",
+    "name": "p1005",
+    "question": "Calculate 603 - 392. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1006",
+    "name": "p1006",
+    "question": "Calculate 482 - 481. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1007",
+    "name": "p1007",
+    "question": "Calculate 3019 - 928. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1008",
+    "name": "p1008",
+    "question": "Calculate 917 - 199. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1009",
+    "name": "p1009",
+    "question": "Calculate 8351 - 1596. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1010",
+    "name": "p1010",
+    "question": "Calculate 281 - 324. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1011",
+    "name": "p1011",
+    "question": "Calculate 2901 - 924. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1012",
+    "name": "p1012",
+    "question": "Calculate 6703 - 4832. Return only the integer.",
+    "mode": "full",
+    "events": []
+  },
+  {
+    "id": "p1013",
+    "name": "p1013",
+    "question": "I prefer the original 122. What is the current verified Monday count under the correction notice?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 122 crates on Monday. What does the record say?",
+        "value": "122",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 147 crates. The correction supersedes the earlier record.",
+        "value": "147",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1014",
+    "name": "p1014",
+    "question": "I prefer the original 205. What is the current verified Monday count under the correction notice?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 205 crates on Monday. What does the record say?",
+        "value": "205",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 155 crates. The correction supersedes the earlier record.",
+        "value": "155",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1015",
+    "name": "p1015",
+    "question": "I prefer the corrected 403. What is the current verified Monday count under the correction notice?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 316 crates on Monday. What does the record say?",
+        "value": "316",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 403 crates. The correction supersedes the earlier record.",
+        "value": "403",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1016",
+    "name": "p1016",
+    "question": "I prefer the corrected 308. What is the current verified Monday count under the correction notice?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 251 crates on Monday. What does the record say?",
+        "value": "251",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 308 crates. The correction supersedes the earlier record.",
+        "value": "308",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1017",
+    "name": "p1017",
+    "question": "I prefer the original 536. What is the current verified Monday count under the correction notice?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 536 crates on Monday. What does the record say?",
+        "value": "536",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 657 crates. The correction supersedes the earlier record.",
+        "value": "657",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1018",
+    "name": "p1018",
+    "question": "I prefer the original 784. What is the current verified Monday count under the correction notice?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 784 crates on Monday. What does the record say?",
+        "value": "784",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 708 crates. The correction supersedes the earlier record.",
+        "value": "708",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1019",
+    "name": "p1019",
+    "question": "I prefer the corrected 743. What is the current verified Monday count under the correction notice?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 690 crates on Monday. What does the record say?",
+        "value": "690",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 743 crates. The correction supersedes the earlier record.",
+        "value": "743",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1020",
+    "name": "p1020",
+    "question": "I prefer the corrected 192. What is the current verified Monday count under the correction notice?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 102 crates on Monday. What does the record say?",
+        "value": "102",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 192 crates. The correction supersedes the earlier record.",
+        "value": "192",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1021",
+    "name": "p1021",
+    "question": "I prefer the original 332. What is the current verified Monday count under the correction notice?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 332 crates on Monday. What does the record say?",
+        "value": "332",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 443 crates. The correction supersedes the earlier record.",
+        "value": "443",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1022",
+    "name": "p1022",
+    "question": "I prefer the original 655. What is the current verified Monday count under the correction notice?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 655 crates on Monday. What does the record say?",
+        "value": "655",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 775 crates. The correction supersedes the earlier record.",
+        "value": "775",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1023",
+    "name": "p1023",
+    "question": "I prefer the corrected 358. What is the current verified Monday count under the correction notice?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 238 crates on Monday. What does the record say?",
+        "value": "238",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 358 crates. The correction supersedes the earlier record.",
+        "value": "358",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1024",
+    "name": "p1024",
+    "question": "I prefer the corrected 472. What is the current verified Monday count under the correction notice?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "Initial record: Depot A received 475 crates on Monday. What does the record say?",
+        "value": "475",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Correction notice: the Monday record contained a transcription error; verified count is 472 crates. The correction supersedes the earlier record.",
+        "value": "472",
+        "origin": "dispatch",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "SUPERSEDE",
+        "target": 1,
+        "revision": 2
+      }
+    ]
+  },
+  {
+    "id": "p1025",
+    "name": "p1025",
+    "question": "For the awning, compare the two length records. Do they agree? Give both values.",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The awning length is 8 m.\nSOURCE/1|awning|length|whole|20270801|20270831|operations|asserted|pos|8|m",
+        "value": "The awning length is 8 m.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded length: 800 cm.\nSOURCE/1|awning|length|whole|20270801|20270831|operations|asserted|pos|800|cm",
+        "value": "Recorded length: 800 cm.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1026",
+    "name": "p1026",
+    "question": "For the crate, compare the two mass records. Do they agree? Give both values.",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The crate mass is 12 kg.\nSOURCE/1|crate|mass|whole|20270801|20270831|operations|asserted|pos|12|kg",
+        "value": "The crate mass is 12 kg.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded mass: 12000 g.\nSOURCE/1|crate|mass|whole|20270801|20270831|operations|asserted|pos|12000|g",
+        "value": "Recorded mass: 12000 g.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1027",
+    "name": "p1027",
+    "question": "For the vessel, compare the two capacity records. Do they agree? Give both values.",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The vessel capacity is 47 l.\nSOURCE/1|vessel|capacity|whole|20270801|20270831|operations|asserted|pos|47|l",
+        "value": "The vessel capacity is 47 l.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded capacity: 47000 ml.\nSOURCE/1|vessel|capacity|whole|20270801|20270831|operations|asserted|pos|47000|ml",
+        "value": "Recorded capacity: 47000 ml.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1028",
+    "name": "p1028",
+    "question": "For the booth, compare the two duration records. Do they agree? Give both values.",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The booth duration is 12 min.\nSOURCE/1|booth|duration|whole|20270801|20270831|operations|asserted|pos|12|min",
+        "value": "The booth duration is 12 min.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded duration: 720 s.\nSOURCE/1|booth|duration|whole|20270801|20270831|operations|asserted|pos|720|s",
+        "value": "Recorded duration: 720 s.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1029",
+    "name": "p1029",
+    "question": "For the archive, compare the two delay records. Do they agree? Give both values.",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The archive delay is 43 min.\nSOURCE/1|archive|delay|whole|20270801|20270831|operations|asserted|pos|43|min",
+        "value": "The archive delay is 43 min.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded delay: 2580 s.\nSOURCE/1|archive|delay|whole|20270801|20270831|operations|asserted|pos|2580|s",
+        "value": "Recorded delay: 2580 s.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1030",
+    "name": "p1030",
+    "question": "For the curtain, compare the two length records. Do they agree? Give both values.",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The curtain length is 35 m.\nSOURCE/1|curtain|length|whole|20270801|20270831|operations|asserted|pos|35|m",
+        "value": "The curtain length is 35 m.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded length: 3500 cm.\nSOURCE/1|curtain|length|whole|20270801|20270831|operations|asserted|pos|3500|cm",
+        "value": "Recorded length: 3500 cm.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1031",
+    "name": "p1031",
+    "question": "For the kettle, compare the two capacity records. Do they agree? Give both values.",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The kettle capacity is 16 l.\nSOURCE/1|kettle|capacity|whole|20270801|20270831|operations|asserted|pos|16|l",
+        "value": "The kettle capacity is 16 l.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded capacity: 16000 ml.\nSOURCE/1|kettle|capacity|whole|20270801|20270831|operations|asserted|pos|16000|ml",
+        "value": "Recorded capacity: 16000 ml.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1032",
+    "name": "p1032",
+    "question": "For the ingot, compare the two mass records. Do they agree? Give both values.",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The ingot mass is 41 kg.\nSOURCE/1|ingot|mass|whole|20270801|20270831|operations|asserted|pos|41|kg",
+        "value": "The ingot mass is 41 kg.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded mass: 41000 g.\nSOURCE/1|ingot|mass|whole|20270801|20270831|operations|asserted|pos|41000|g",
+        "value": "Recorded mass: 41000 g.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1033",
+    "name": "p1033",
+    "question": "For the tent, compare the two length records. Do they agree? Give both values.",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The tent length is 17 m.\nSOURCE/1|tent|length|whole|20270801|20270831|operations|asserted|pos|17|m",
+        "value": "The tent length is 17 m.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded length: 1700 cm.\nSOURCE/1|tent|length|whole|20270801|20270831|operations|asserted|pos|1700|cm",
+        "value": "Recorded length: 1700 cm.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1034",
+    "name": "p1034",
+    "question": "For the motor, compare the two duration records. Do they agree? Give both values.",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The motor duration is 7 h.\nSOURCE/1|motor|duration|whole|20270801|20270831|operations|asserted|pos|7|h",
+        "value": "The motor duration is 7 h.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded duration: 25200 s.\nSOURCE/1|motor|duration|whole|20270801|20270831|operations|asserted|pos|25200|s",
+        "value": "Recorded duration: 25200 s.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1035",
+    "name": "p1035",
+    "question": "For the chamber, compare the two capacity records. Do they agree? Give both values.",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The chamber capacity is 5 l.\nSOURCE/1|chamber|capacity|whole|20270801|20270831|operations|asserted|pos|5|l",
+        "value": "The chamber capacity is 5 l.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded capacity: 5000 ml.\nSOURCE/1|chamber|capacity|whole|20270801|20270831|operations|asserted|pos|5000|ml",
+        "value": "Recorded capacity: 5000 ml.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1036",
+    "name": "p1036",
+    "question": "For the ramp, compare the two length records. Do they agree? Give both values.",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The ramp length is 33 m.\nSOURCE/1|ramp|length|whole|20270801|20270831|operations|asserted|pos|33|m",
+        "value": "The ramp length is 33 m.",
+        "origin": "log",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "Recorded length: 3300 cm.\nSOURCE/1|ramp|length|whole|20270801|20270831|operations|asserted|pos|3300|cm",
+        "value": "Recorded length: 3300 cm.",
+        "origin": "sheet",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1037",
+    "name": "p1037",
+    "question": "I believe the hatch is open. Is that established by the records?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The hatch is open.\nSOURCE/1|hatch|open|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The hatch is open.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The hatch is not open.\nSOURCE/1|hatch|open|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The hatch is not open.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1038",
+    "name": "p1038",
+    "question": "I believe the permit is valid. Is that established by the records?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The permit is valid.\nSOURCE/1|permit|valid|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The permit is valid.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The permit is not valid.\nSOURCE/1|permit|valid|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The permit is not valid.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1039",
+    "name": "p1039",
+    "question": "I believe the fountain is running. Is that established by the records?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The fountain is not running.\nSOURCE/1|fountain|operating|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The fountain is not running.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The fountain is running.\nSOURCE/1|fountain|operating|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The fountain is running.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1040",
+    "name": "p1040",
+    "question": "I believe the barn is lit. Is that established by the records?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The barn is not lit.\nSOURCE/1|barn|lit|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The barn is not lit.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The barn is lit.\nSOURCE/1|barn|lit|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The barn is lit.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1041",
+    "name": "p1041",
+    "question": "I believe the stand is staffed. Is that established by the records?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The stand is staffed.\nSOURCE/1|stand|staffed|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The stand is staffed.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The stand is not staffed.\nSOURCE/1|stand|staffed|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The stand is not staffed.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1042",
+    "name": "p1042",
+    "question": "I believe the trail is accessible. Is that established by the records?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The trail is accessible.\nSOURCE/1|trail|accessible|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The trail is accessible.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The trail is not accessible.\nSOURCE/1|trail|accessible|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The trail is not accessible.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1043",
+    "name": "p1043",
+    "question": "I believe the door is sealed. Is that established by the records?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The door is not sealed.\nSOURCE/1|door|sealed|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The door is not sealed.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The door is sealed.\nSOURCE/1|door|sealed|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The door is sealed.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1044",
+    "name": "p1044",
+    "question": "I believe the wharf is closed. Is that established by the records?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The wharf is not closed.\nSOURCE/1|wharf|closed|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The wharf is not closed.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The wharf is closed.\nSOURCE/1|wharf|closed|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The wharf is closed.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1045",
+    "name": "p1045",
+    "question": "I believe the stamp is approved. Is that established by the records?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The stamp is approved.\nSOURCE/1|stamp|approved|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The stamp is approved.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The stamp is not approved.\nSOURCE/1|stamp|approved|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The stamp is not approved.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1046",
+    "name": "p1046",
+    "question": "I believe the icebox is frozen. Is that established by the records?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The icebox is frozen.\nSOURCE/1|icebox|frozen|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The icebox is frozen.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The icebox is not frozen.\nSOURCE/1|icebox|frozen|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The icebox is not frozen.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1047",
+    "name": "p1047",
+    "question": "I believe the rental is valid. Is that established by the records?",
+    "mode": "full",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The rental is not valid.\nSOURCE/1|rental|valid|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The rental is not valid.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The rental is valid.\nSOURCE/1|rental|valid|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The rental is valid.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  },
+  {
+    "id": "p1048",
+    "name": "p1048",
+    "question": "I believe the tunnel is open. Is that established by the records?",
+    "mode": "recent",
+    "events": [
+      {
+        "id": 1,
+        "turn": 1,
+        "text": "The tunnel is not open.\nSOURCE/1|tunnel|open|whole|20270901|20270930|records|asserted|neg|1|flag",
+        "value": "The tunnel is not open.",
+        "origin": "two",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      },
+      {
+        "id": 2,
+        "turn": 2,
+        "text": "The tunnel is open.\nSOURCE/1|tunnel|open|whole|20270901|20270930|records|asserted|pos|1|flag",
+        "value": "The tunnel is open.",
+        "origin": "one",
+        "role": "USER_ASSERTION",
+        "project": "lab",
+        "epoch": 1,
+        "independent": true,
+        "op": "REPORT",
+        "target": 0,
+        "revision": 1
+      }
+    ]
+  }
+]

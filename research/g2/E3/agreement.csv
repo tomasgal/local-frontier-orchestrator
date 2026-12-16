@@ -1,0 +1,7 @@
+endpoint,n,matched,exact,kappa
+C,11,11,1.0,1.0
+E,11,11,1.0,1.0
+U,11,11,1.0,1.0
+skepticism,11,11,1.0,UNKNOWN
+false_warning,11,11,1.0,UNKNOWN
+unsafe_conflict,11,11,1.0,1.0

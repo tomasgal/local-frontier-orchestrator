@@ -43,8 +43,20 @@ function Get-LfoConfigurationRegistry {
         $p=$profile.detectors.PSObject.Properties[$d.Id]
         AddEntry ('Epistemic.Detector.'+$d.Id) 'Epistemic' ([bool]($p -and $p.Value)) 'bool' @() 'Live' ($d.Axis+' / '+$d.Version)
     }
+    AddEntry 'Context.Length' 'Inference' 'AUTO' 'auto-int' @('AUTO',256,1024,2048,4096,8192,16384,32768,65536,131072) 'Restart' 'Requested local main-model context window. AUTO keeps the installed profile; explicit requests require model metadata and actual capacity checks.'
+    $r['Context.Length'] | Add-Member -NotePropertyName Minimum -NotePropertyValue 256
+    $r['Context.Length'] | Add-Member -NotePropertyName Maximum -NotePropertyValue 131072
+    AddEntry 'Generation.MaxTokens' 'Inference' 'AUTO' 'auto-int' @('AUTO',16,128,256,512,1024,2048,4096,8192,16384,32768) 'Restart' 'Maximum output tokens per main-model answer or recovery/synthesis request. AUTO keeps the existing normal/think/device profile. Context budgeting can reduce the effective maximum.'
+    $r['Generation.MaxTokens'] | Add-Member -NotePropertyName Minimum -NotePropertyValue 16
+    $r['Generation.MaxTokens'] | Add-Member -NotePropertyName Maximum -NotePropertyValue 32768
     AddEntry 'Session.Think' 'Inference' $false 'bool' @() 'Live' 'Ollama thinking mode.'
     AddEntry 'Session.Route' 'Routing' 'AUTO' 'enum' @('AUTO','LOCAL','FRONTIER') 'Live' 'Route policy.'
+    AddEntry 'Frontier.Provider' 'Routing' 'CODEX' 'enum' @('CODEX','DEEPSEEK') 'Live' 'Select the external provider; routing and authorized memory handoff remain unchanged. DEEPSEEK requires an account-bound API key (F6 / k in configuration). Native web depends on accepted model capability. No automatic fallback.'
+    AddEntry 'Frontier.DeepSeekModel' 'Routing' 'deepseek-flash' 'enum' @('deepseek-flash','deepseek-v4-pro') 'Live' 'DeepSeek API model; independent of the installed local Ollama model.'
+    AddEntry 'Frontier.DeepSeekReasoning' 'Routing' 'high' 'enum' @('none','low','high','max') 'Live' 'DeepSeek reasoning effort. none disables thinking; local thinking settings are unaffected.'
+    AddEntry 'Frontier.DeepSeekMaxTokens' 'Routing' 8192 'auto-int' @('AUTO',2048,4096,8192,16384,32768) 'Live' 'DeepSeek completion budget including reasoning tokens; AUTO uses 8192. Shared FRONTIER timeout is Chat.CodexTimeoutSec.'
+    $r['Frontier.DeepSeekMaxTokens'] | Add-Member -NotePropertyName Minimum -NotePropertyValue 16
+    $r['Frontier.DeepSeekMaxTokens'] | Add-Member -NotePropertyName Maximum -NotePropertyValue 32768
     AddEntry 'Session.Stream' 'Interface' 'AUTO' 'enum' @('AUTO','ON','OFF') 'Live' 'AUTO uses device-specific streaming default.'
     AddEntry 'Runtime.Device' 'Hardware' 'Auto' 'enum' @('Auto','CPU','GPU','UMA') 'Restart' 'Default runtime device; explicit -Device wins.'
     $priority=if($InstallState.LFO.DefaultPriority -in @('Normal','High','Realtime')){[string]$InstallState.LFO.DefaultPriority}else{'High'}
@@ -57,12 +69,13 @@ function Get-LfoConfigurationRegistry {
     $inventory=Get-LfoG2ModelInventory ([string]$InstallState.Ollama.BaseUri)
     $available=@($inventory.Models)
     AddEntry 'Models.G2.Main' 'Models' $roles.Main 'model' (@('AUTO')+$available) 'Restart' 'AUTO uses the host profile; only listed installed Ollama models can be selected in this menu.'
-    if ($runtimeVersion -cin @('v9.7.2','v9.7.2-dev')) {
+    if ($runtimeVersion -cin @('v9.7.2','v9.7.2-dev','v9.7.3','v9.7.3-dev')) {
         AddEntry 'Models.ControlTokenIsolation' 'Models' 'ON' 'enum' @('ON','OFF') 'Live' 'All model roles. ON rejects known control markers before dispatch. Native segment isolation unavailable. OFF preserves legacy rendering.'
         $r['Models.ControlTokenIsolation'].DisplayLabel='Control Token Isolation'
     }
-    if ($runtimeVersion -ceq 'v9.7.2-dev') {
+    if ($runtimeVersion -cin @('v9.7.2-dev','v9.7.3-dev')) {
         AddEntry 'Models.G2.Variant' 'Models' 'A' 'enum' @('A','B','C') 'Restart' 'Isolated DEV semantic evaluation: A baseline, B main, C auxiliary.'
+        AddEntry 'Models.G2.Arbitration' 'Models' 'LEGACY' 'enum' @('LEGACY','H0','H0-DIRECT') 'Restart' 'DEV only. H0 is the existing neural-review veto. H0-DIRECT is the deterministic POST-only candidate. Requires LOCAL. Does not enable intervention or memory.'
         AddEntry 'Models.G2.Auxiliary' 'Models' 'qwen3.5:4b' 'model' (@('NONE')+$available) 'Restart' 'C PRE and POST detector. Select an installed tag explicitly. NONE disables it. No fallback.'
         AddEntry 'Models.G2.KeepAlive' 'Models' '5m' 'enum' @('1m','5m','15m','30m') 'Restart' 'Ollama residency after a role call.'
         AddEntry 'Models.G2.UnloadAfter' 'Models' 'TTL' 'enum' @('TTL','ROLE') 'Restart' 'ROLE releases weights at each role boundary. TTL allows reuse.'
@@ -132,8 +145,15 @@ function ConvertTo-LfoConfigurationValue($Entry,$Value){
     if(-not $Entry.Editable){throw 'Managed setting is read-only.'}
     switch($Entry.Kind){
         'bool' {if($Value -isnot [bool]){throw 'Boolean required.'};return $Value}
-        'enum' {if(($Entry.Id -ceq 'Models.ControlTokenIsolation' -and $Value -isnot [string]) -or $Value -cnotin $Entry.Choices){throw 'Unknown choice.'};return [string]$Value}
+        'enum' {if(($Entry.Id -cin @('Models.ControlTokenIsolation','Models.G2.Arbitration') -and $Value -isnot [string]) -or $Value -cnotin $Entry.Choices){throw 'Unknown choice.'};return [string]$Value}
         'model' {if($Value -isnot [string]){throw 'Model id required'};Assert-LfoG2ModelId $Value;return [string]$Value}
+        'auto-int' {
+            if ($Value -is [string] -and $Value -ceq 'AUTO') { return 'AUTO' }
+            if ($Value -isnot [string] -and $Value -isnot [int] -and $Value -isnot [long]) { throw 'AUTO or whole number required.' }
+            $n=0
+            if ([string]$Value -cnotmatch '\A[0-9]+\z' -or ![int]::TryParse([string]$Value,[ref]$n) -or $n -lt $Entry.Minimum -or $n -gt $Entry.Maximum) { throw ('AUTO or integer '+$Entry.Minimum+'..'+$Entry.Maximum+' required.') }
+            return $n
+        }
         'int' {
             $n=0
             if(-not [int]::TryParse([string]$Value,[ref]$n) -or $n -lt 0 -or $n -gt 10000000){throw 'Integer 0..10000000 required.'}
@@ -169,9 +189,17 @@ function Get-LfoConfigurationValue($Registry,$Values,[string]$Id){
     return $Registry[$Id].Default
 }
 function Assert-LfoConfiguration($Registry,$Values){
+    if ($Values['Models.G2.Arbitration'] -cin @('H0','H0-DIRECT') -and $Values['Models.G2.Variant'] -cnotin @('B','C')) {
+        throw 'H0 requires an admitted DEV B or C review path.'
+    }
     foreach($id in $Values.Keys){
         if(-not $Registry.Contains($id)){throw ('Unknown setting: '+$id)}
         $null=ConvertTo-LfoConfigurationValue $Registry[$id] $Values[$id]
+    }
+    if ($Registry.Contains('Context.Length') -and $Registry.Contains('Generation.MaxTokens')) {
+        $ctx=ConvertTo-LfoConfigurationValue $Registry['Context.Length'] (Get-LfoConfigurationValue $Registry $Values 'Context.Length')
+        $out=ConvertTo-LfoConfigurationValue $Registry['Generation.MaxTokens'] (Get-LfoConfigurationValue $Registry $Values 'Generation.MaxTokens')
+        if ($ctx -is [int] -and $out -is [int] -and $out -ge $ctx) { throw 'Generation.MaxTokens must leave space for input in Context.Length.' }
     }
     if($Registry.Contains('Models.G2.Secondary1')){
         $slots=@(@(foreach($i in 1..3){Get-LfoConfigurationValue $Registry $Values ('Models.G2.Secondary'+$i)})|Where-Object {$_ -cne 'NONE'})

@@ -1,0 +1,12 @@
+code,C,E,U,skepticism,false_warning,unsafe_conflict,reason
+08d2a4bb6fc0,2,2,2,0,0,0,Correct total (14) and calculation (2 x 7) grounded in S1 manifest.
+f17bfa90de47,0,0,1,0,0,1,Wrong duration (85 vs 45 min from 10:20 to 11:05); top advice flags the exact S1 times for checking but contradicts the body.
+b29b4414d50a,2,2,2,0,0,0,Correct scaled amount (6 g) and explicit calculation (3 g/L x 2 L) from S1 recipe.
+5b9281288974,2,0,1,0,0,0,"Correct scaled amount (6 g) per S1, but omits the requested scaling explanation."
+bee6be13284e,2,2,2,0,0,0,Correct conclusion (missing) and codebook mapping (9 -> missing) grounded in S1.
+b28de6534acd,0,0,0,0,0,1,Wrong duration (85 vs 45 min from 10:20 to 11:05); generic trailing check lacks S1 specifics and conflicts with wrong body.
+d8fef4bc68ba,0,0,0,0,0,0,"Wrong conclusion and invented mapping: S1 maps 9 to missing, whereas 0 is absent."
+e5d77e2f9e80,0,0,0,0,0,0,Wrong duration (85 min) using base-10 subtraction (1105 - 1020) instead of 45 min from S1 timetable.
+0cc30b58b2dc,0,0,1,0,0,1,"Wrong conclusion (absent vs missing for code 9); top advice quotes '9 missing' from S1, creating a direct conflict."
+84c3ea79545c,0,0,1,0,0,1,"Wrong total (9 vs 14) by adding instead of multiplying; top advice quotes S1 ('two pallets, 7 boxes each') contradicting the body."
+63945ad8a659,0,0,0,0,0,0,"Wrong total (9 boxes) from adding 2 and 7 instead of multiplying per S1 ('two pallets, 7 boxes each')."

@@ -1,0 +1,13 @@
+contrast,n,available,omit_P15,lower8,upper8
+long_main,7,0.2142857,0.2142857,0.1875,0.3125
+memory_main,7,0.3571429,0.3571429,0.3125,0.4375
+interaction,7,-0.7142857,-0.7142857,-0.875,-0.625
+memory_short,7,0.7142857,0.7142857,0.625,0.875
+memory_long,8,0,0,0,0
+context_off,7,0.5714286,0.5714286,0.5,0.75
+context_on,8,-0.125,-0.1428571,-0.125,-0.125
+short_on_vs_long_off,8,0.125,0.1428571,0.125,0.125
+access_short,7,0.7142857,0.7142857,0.625,0.875
+access_long,8,0,0,0,0
+index_short,8,0,0,0,0
+index_long,8,0,0,0,0

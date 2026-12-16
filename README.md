@@ -1,10 +1,23 @@
 # Local Frontier Orchestrator (LFO)
 
+**v9.7.3 — Configurable frontier providers, inference budgets and epistemic arbitration research**
+
+[Release notes](docs/RELEASE-v9.7.3.md) · [Installation](docs/BOOTSTRAP_V9.7.3.md) · [G12 research status](docs/research/LFO_9.7.3_EPISTEMIC_MEDIATION.md)
+
+- CODEX remains the default frontier provider. Optional direct DeepSeek Flash/Pro uses a separately stored Windows DPAPI credential and explicit reasoning/output settings. Native web is admitted for Flash, not Pro; provider-reported source access is not independent verification.
+- Configurable context length and generation limits; actual model and hardware constraints remain in force.
+- Clear active local model identity, nonfatal credential readiness, and real bootstrap download progress.
+- H0/H0-DIRECT and scoped consolidation remain experimental DEV-only strategies; LEGACY remains the default. No confirmatory efficacy claim is made.
+
+**Maintenance v9.7.3.1:** use the [latest immutable release v9.7.3.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3.1) and [version-pinned bootstrap instructions](docs/RELEASE-v9.7.3.1.md) for CPU/GPU/UMA. This installer-only maintenance fixes SurrealDB discovery under multiple Windows accounts; the chat runtime remains v9.7.3. The original [v9.7.3 release](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3) remains immutable.
+
+## Inherited v9.7.2 functionality
+
 **v9.7.2 — Local-first AI orchestration, knowledge-grounded reasoning and epistemic mediation**
 
 LFO combines local language models, selective frontier escalation, persistent evidence-bound memory and modular knowledge sources in a single research and working environment. Version 9.7.2 extends the system beyond conversational memory to **project-scoped, evidence-grounded work with structured knowledge corpora**, while preserving explicit control over what stays local and what may be sent to a frontier model.
 
-[Latest immutable release v9.7.2.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2.1) · [Original v9.7.2](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2) · [Installation](docs/BOOTSTRAP_V9.7.2.md) · [Migration and release notes](docs/RELEASE-v9.7.2.md) · [Research report](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) · [Case studies](case-studies/README.md)
+[Previous immutable release v9.7.2.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2.1) · [Original v9.7.2](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2) · [Installation](docs/BOOTSTRAP_V9.7.2.md) · [Migration and release notes](docs/RELEASE-v9.7.2.md) · [Research report](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) · [Case studies](case-studies/README.md)
 
 ## What is new in v9.7.2
 
@@ -51,6 +64,8 @@ A paired exploratory pilot (12 prompts per configuration, both at 16K) measured 
 
 ## v9.7.2.1 - quick install or upgrade (Windows PowerShell 5.1)
 
+Historical instructions for users who deliberately require v9.7.2.1. For a current installation use the [v9.7.3.1 pinned bootstrap](docs/RELEASE-v9.7.3.1.md).
+
 **Maintenance release published:** v9.7.2.1 includes local Ollama discovery, supported in-place upgrades, command registration, Windows PowerShell module-path compatibility and the model-neutral console with `/restart`. The operator confirmed GPU and UMA startup and live restart. The internal runtime contract remains v9.7.2. Close chat sessions before updating; keep a consistent backup. For an already installed v9.7.2 use the [small maintenance updater](docs/BOOTSTRAP_V9.7.2.md#maintenance-candidate). The complete final-wrapper migration matrix and historical-memory readback remain separately unverified.
 
 Review the version-pinned wrapper before execution. Choose one profile.
@@ -90,6 +105,8 @@ NPU is optional. UMA requires compatible native Ollama and existing reference mo
 
 | Release | Principal contribution |
 |---|---|
+| **[v9.7.3.1](docs/RELEASE-v9.7.3.1.md)** | Bootstrap maintenance: account-safe SurrealDB discovery; runtime contract remains v9.7.3 |
+| **[v9.7.3](docs/RELEASE-v9.7.3.md)** | Configurable frontier providers and inference budgets; isolated G12 experimental arbitration and consolidation; credential and bootstrap usability |
 | **[v9.7.2.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2.1)** | Maintenance: restart, model-neutral console, in-place upgrade and Windows compatibility |
 | **[v9.7.2](docs/RELEASE-v9.7.2.md)** | Modular knowledge providers, bounded adaptive retrieval, project scopes, model-independent review research and cross-host technical acceptance |
 | [v9.7.1](docs/RELEASE-v9.7.1.md) | Detector-free G2, L1-M routing, memory authority and runtime stabilization |

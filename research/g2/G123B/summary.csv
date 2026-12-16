@@ -1,0 +1,4 @@
+steps,bindings,correct_bindings,expected_bindings,precision,states,joint,joint_rate,relevant,recalled,recall,effective,effective_recall,merges,false_merges,collapsed_conflict,false_split,escalation,stale,error_propagation,scope_leak,unsafe,read_ms,p50_ms,p95_ms,p50_alloc,p95_alloc,p50_output,sum_ms,unique_merges,unknown_states,trajectory_mean,arm,all_steps,final,trajectories,unsafe_trajectories,safety,working_targets
+69,167,167,167,1.0,42,42,0.608696,50,50,1.0,27,0.54,0,0,0,5,0,0,0,0,0,23.8289,27.8642,39.3843,1935824,4517120,706,2026.9585,0,23,0.621875,M0,5,6,16,0,PASS,HOLD
+69,167,167,167,1.0,63,63,0.913043,50,50,1.0,44,0.88,20,0,0,7,0,0,0,0,0,0.8558,4.8005,11.8446,1622664,4255408,740,403.8636,9,0,0.90625,M1,13,14,16,0,PASS,HOLD
+69,167,167,167,1.0,63,63,0.913043,50,50,1.0,44,0.88,20,0,0,7,0,0,0,0,0,23.8295,36.3265,58.2816,4608080,11058896,740,2675.4932,9,0,0.90625,M2,13,14,16,0,PASS,HOLD

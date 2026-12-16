@@ -1,0 +1,4 @@
+sample,closed,justified_open,justified_missing,unsupported_flag,missing_open_flag,invalid
+distinct_calls,24,12,5,2,6,1
+matched,29,12,0,1,6,0
+loss,25,10,5,2,5,1

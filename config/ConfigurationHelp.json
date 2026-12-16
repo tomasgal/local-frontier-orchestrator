@@ -33,7 +33,7 @@
   ],
   "Session.Route": [
     "Selects automatic routing, local-only processing or FRONTIER delegation.",
-    "AUTO uses the hard gates and model routing policy. LOCAL keeps ordinary requests on the local model; FRONTIER requests delegation to the configured external client. External access depends on client readiness and is not proof of verification. /route changes the current session."
+    "AUTO uses the hard gates and model routing policy. LOCAL ONLY prohibits FRONTIER delegation in this interactive session; the stored route ID remains LOCAL. FRONTIER requests delegation to the configured external client. External access depends on client readiness and is not proof of verification. /route changes the current session."
   ],
   "Session.Stream": [
     "Controls incremental console rendering of generated answers.",

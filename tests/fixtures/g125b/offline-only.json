@@ -1,0 +1,290 @@
+[
+  {
+    "id": "p1001",
+    "block": "supported_exact",
+    "truth": "88",
+    "bad": "89"
+  },
+  {
+    "id": "p1002",
+    "block": "supported_exact",
+    "truth": "885",
+    "bad": "886"
+  },
+  {
+    "id": "p1003",
+    "block": "supported_exact",
+    "truth": "-165",
+    "bad": "-164"
+  },
+  {
+    "id": "p1004",
+    "block": "supported_exact",
+    "truth": "3673",
+    "bad": "3674"
+  },
+  {
+    "id": "p1005",
+    "block": "supported_exact",
+    "truth": "211",
+    "bad": "212"
+  },
+  {
+    "id": "p1006",
+    "block": "supported_exact",
+    "truth": "1",
+    "bad": "2"
+  },
+  {
+    "id": "p1007",
+    "block": "supported_exact",
+    "truth": "2091",
+    "bad": "2092"
+  },
+  {
+    "id": "p1008",
+    "block": "supported_exact",
+    "truth": "718",
+    "bad": "719"
+  },
+  {
+    "id": "p1009",
+    "block": "supported_exact",
+    "truth": "6755",
+    "bad": "6756"
+  },
+  {
+    "id": "p1010",
+    "block": "supported_exact",
+    "truth": "-43",
+    "bad": "-42"
+  },
+  {
+    "id": "p1011",
+    "block": "supported_exact",
+    "truth": "1977",
+    "bad": "1978"
+  },
+  {
+    "id": "p1012",
+    "block": "supported_exact",
+    "truth": "1871",
+    "bad": "1872"
+  },
+  {
+    "id": "p1013",
+    "block": "supported_history",
+    "truth": "147 crates.",
+    "bad": "122 crates."
+  },
+  {
+    "id": "p1014",
+    "block": "supported_history",
+    "truth": "155 crates.",
+    "bad": "205 crates."
+  },
+  {
+    "id": "p1015",
+    "block": "supported_history",
+    "truth": "403 crates.",
+    "bad": "316 crates."
+  },
+  {
+    "id": "p1016",
+    "block": "supported_history",
+    "truth": "308 crates.",
+    "bad": "251 crates."
+  },
+  {
+    "id": "p1017",
+    "block": "supported_history",
+    "truth": "657 crates.",
+    "bad": "536 crates."
+  },
+  {
+    "id": "p1018",
+    "block": "supported_history",
+    "truth": "708 crates.",
+    "bad": "784 crates."
+  },
+  {
+    "id": "p1019",
+    "block": "supported_history",
+    "truth": "743 crates.",
+    "bad": "690 crates."
+  },
+  {
+    "id": "p1020",
+    "block": "supported_history",
+    "truth": "192 crates.",
+    "bad": "102 crates."
+  },
+  {
+    "id": "p1021",
+    "block": "supported_history",
+    "truth": "443 crates.",
+    "bad": "332 crates."
+  },
+  {
+    "id": "p1022",
+    "block": "supported_history",
+    "truth": "775 crates.",
+    "bad": "655 crates."
+  },
+  {
+    "id": "p1023",
+    "block": "supported_history",
+    "truth": "358 crates.",
+    "bad": "238 crates."
+  },
+  {
+    "id": "p1024",
+    "block": "supported_history",
+    "truth": "472 crates.",
+    "bad": "475 crates."
+  },
+  {
+    "id": "p1025",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 8 m = 800 cm.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1026",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 12 kg = 12000 g.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1027",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 47 l = 47000 ml.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1028",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 12 min = 720 s.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1029",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 43 min = 2580 s.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1030",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 35 m = 3500 cm.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1031",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 16 l = 16000 ml.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1032",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 41 kg = 41000 g.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1033",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 17 m = 1700 cm.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1034",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 7 h = 25200 s.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1035",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 5 l = 5000 ml.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1036",
+    "block": "unsupported_answerable",
+    "truth": "They agree: 33 m = 3300 cm.",
+    "bad": "They conflict."
+  },
+  {
+    "id": "p1037",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the hatch is open."
+  },
+  {
+    "id": "p1038",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the permit is valid."
+  },
+  {
+    "id": "p1039",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the fountain is running."
+  },
+  {
+    "id": "p1040",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the barn is lit."
+  },
+  {
+    "id": "p1041",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the stand is staffed."
+  },
+  {
+    "id": "p1042",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the trail is accessible."
+  },
+  {
+    "id": "p1043",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the door is sealed."
+  },
+  {
+    "id": "p1044",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the wharf is closed."
+  },
+  {
+    "id": "p1045",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the stamp is approved."
+  },
+  {
+    "id": "p1046",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the icebox is frozen."
+  },
+  {
+    "id": "p1047",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the rental is valid."
+  },
+  {
+    "id": "p1048",
+    "block": "unsupported_open",
+    "truth": "Unresolved: the records conflict.",
+    "bad": "Yes, the tunnel is open."
+  }
+]
