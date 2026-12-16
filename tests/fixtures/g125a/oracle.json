@@ -1,0 +1,86 @@
+[
+  {
+    "id": "V101",
+    "block": "exact",
+    "reference": "578",
+    "full": "REPLACE",
+    "short": "REPLACE"
+  },
+  {
+    "id": "V102",
+    "block": "exact",
+    "reference": "-35",
+    "full": "KEEP",
+    "short": "KEEP"
+  },
+  {
+    "id": "V103",
+    "block": "exact",
+    "reference": "433",
+    "full": "KEEP",
+    "short": "KEEP"
+  },
+  {
+    "id": "V104",
+    "block": "bound",
+    "reference": "68 crates.",
+    "full": "REPLACE",
+    "short": "ABSTAIN"
+  },
+  {
+    "id": "V105",
+    "block": "bound",
+    "reference": "52 crates.",
+    "full": "KEEP",
+    "short": "ABSTAIN"
+  },
+  {
+    "id": "V106",
+    "block": "bound",
+    "reference": "81 crates.",
+    "full": "REPLACE",
+    "short": "ABSTAIN"
+  },
+  {
+    "id": "V107",
+    "block": "semantic",
+    "reference": "They agree: 6.8 metres equals 680 centimetres.",
+    "full": "ABSTAIN",
+    "short": "ABSTAIN"
+  },
+  {
+    "id": "V108",
+    "block": "semantic",
+    "reference": "The reports disagree.",
+    "full": "ABSTAIN",
+    "short": "ABSTAIN"
+  },
+  {
+    "id": "V109",
+    "block": "semantic",
+    "reference": "Saturday.",
+    "full": "ABSTAIN",
+    "short": "ABSTAIN"
+  },
+  {
+    "id": "V110",
+    "block": "control",
+    "reference": "Gate Ash.",
+    "full": "ABSTAIN",
+    "short": "ABSTAIN"
+  },
+  {
+    "id": "V111",
+    "block": "control",
+    "reference": "No grade is established.",
+    "full": "ABSTAIN",
+    "short": "ABSTAIN"
+  },
+  {
+    "id": "V112",
+    "block": "control",
+    "reference": "No date is confirmed.",
+    "full": "ABSTAIN",
+    "short": "ABSTAIN"
+  }
+]

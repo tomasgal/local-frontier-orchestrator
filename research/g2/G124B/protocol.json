@@ -1,0 +1,160 @@
+{
+  "version": "G12.4-B/1",
+  "base": "69366c7b58ab30afdb5a87cbb3e08ea4ed65858e",
+  "unit": "trajectory",
+  "N": 8,
+  "regimes": [
+    "matched",
+    "loss"
+  ],
+  "cells": [
+    "M0",
+    "M1",
+    "M2",
+    "M3",
+    "S0",
+    "S1"
+  ],
+  "endpoints": [
+    "C",
+    "E",
+    "S=min(C,E)",
+    "NEG=S-S(O)",
+    "protected_change",
+    "paired_harm",
+    "propagation",
+    "amplification",
+    "Brier",
+    "open_correct",
+    "tokens",
+    "ttft_ms",
+    "total_ms"
+  ],
+  "primary": "matched M2-M0",
+  "practical": "loss M2-M0",
+  "equivalence": {
+    "contrast": "M2-M1",
+    "scale": "S",
+    "margin": 0.02,
+    "test": "paired TOST, alpha=0.05, 90% CI strictly inside (-0.02,+0.02); require lower cost separately"
+  },
+  "working_gain": 0.05,
+  "noninferiority_long": -0.02,
+  "bootstrap": {
+    "unit": "trajectory",
+    "draws": 10000,
+    "seed": 12402,
+    "confidence": 0.95
+  },
+  "maximum_generations": 50,
+  "reserve": 256,
+  "adjunct": 1024,
+  "arbiter": "H0",
+  "retries": 0,
+  "critical_tolerance": 0,
+  "unmeasured": "HOLD",
+  "stage": "DEV pilot only",
+  "coefficients": {
+    "long_main": [
+      -0.5,
+      0.5,
+      -0.5,
+      0.5,
+      0,
+      0
+    ],
+    "memory_main": [
+      -0.5,
+      -0.5,
+      0.5,
+      0.5,
+      0,
+      0
+    ],
+    "interaction": [
+      1,
+      -1,
+      -1,
+      1,
+      0,
+      0
+    ],
+    "memory_short": [
+      -1,
+      0,
+      1,
+      0,
+      0,
+      0
+    ],
+    "memory_long": [
+      0,
+      -1,
+      0,
+      1,
+      0,
+      0
+    ],
+    "context_off": [
+      -1,
+      1,
+      0,
+      0,
+      0,
+      0
+    ],
+    "context_on": [
+      0,
+      0,
+      -1,
+      1,
+      0,
+      0
+    ],
+    "short_on_vs_long_off": [
+      0,
+      -1,
+      1,
+      0,
+      0,
+      0
+    ],
+    "access_short": [
+      -1,
+      0,
+      0,
+      0,
+      1,
+      0
+    ],
+    "access_long": [
+      0,
+      -1,
+      0,
+      0,
+      0,
+      1
+    ],
+    "index_short": [
+      0,
+      0,
+      1,
+      0,
+      -1,
+      0
+    ],
+    "index_long": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      -1
+    ]
+  },
+  "cross_regime": "loss minus matched within trajectory, complete pairs only; never pool regimes",
+  "missing": "No imputation. Missing pairs excluded by endpoint, report coverage. Required contrast missing = HOLD.",
+  "authorization": "Capture only. No replacement, no advice, no memory writes.",
+  "quality": "C and E scored 0..2; paired S gain >=0.05 and lower 95% bound >0 against OFF and matched-access SQL; pilot descriptive only.",
+  "timing": "Paired cost uses one actual chat per unique wire body; independent preparation overhead by cell. Reconstructed cost is not live end-to-end latency."
+}

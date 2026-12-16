@@ -39,10 +39,18 @@ $CpuModel = 'lfo-qwen3.5-4b-cpu5k:latest'
 $UmaBaseModel = 'qwen3.5:35b-a3b-q8_0'
 $UmaModel = 'lfo-qwen3.5-35b-uma16k:latest'
 $UmaContext = 16384
-$RuntimeContract = 'v9.7.2'
+$RuntimeContract = 'v9.7.3'
 
 function Step([string]$Text) { Write-Host "`n==> $Text" -ForegroundColor Cyan }
 function Info([string]$Text) { Write-Host "    $Text" }
+# Native Git diagnostics are informational until its actual exit code is known.
+function Invoke-LfoSourceGit([string]$Executable,[string[]]$Arguments) {
+    $ErrorActionPreference='Continue'
+    $global:LASTEXITCODE=$null
+    & $Executable @Arguments 2>&1 | ForEach-Object { Info ([string]$_) }
+    if ($null -eq $global:LASTEXITCODE) {throw 'Git process did not return an exit code.'}
+    return [int]$global:LASTEXITCODE
+}
 function Warn([string]$Text) { Write-Host "WARNING: $Text" -ForegroundColor Yellow }
 function Assert-Lfo($Value,[string]$Message) { if (-not [bool]$Value) { throw $Message } }
 function Get-Sha256([string]$Path) { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
@@ -168,6 +176,16 @@ function Get-SurrealExeVersion([string]$Path) {
     } catch {}
     return $null
 }
+# Use durable text rather than host-specific progress records (SSH, redirected output).
+function Write-LfoDownloadProgress([string]$Name,[long]$Done,[long]$Total,[double]$Seconds) {
+    $rate=if($Seconds -gt 0){('; {0:N1} MiB/s' -f (($Done/1MB)/$Seconds))}else{''}
+    if($Total -gt 0){
+        $pct=[math]::Min(100,[math]::Floor(($Done*100.0)/$Total))
+        Info ("Downloading {0}: {1:N1} / {2:N1} MiB ({3}%){4}; {5:N1}s elapsed" -f $Name,($Done/1MB),($Total/1MB),$pct,$rate,$Seconds)
+    }else{
+        Info ("Downloading {0}: {1:N1} MiB received (total unknown){2}; {3:N1}s elapsed" -f $Name,($Done/1MB),$rate,$Seconds)
+    }
+}
 function Download-Verified([string]$Uri,[string]$Destination,[string]$Sha256) {
     $parent=Split-Path -Parent $Destination
     New-Item -ItemType Directory -Path $parent -Force | Out-Null
@@ -189,20 +207,12 @@ function Download-Verified([string]$Uri,[string]$Destination,[string]$Sha256) {
         $buffer=New-Object byte[] (1024*1024)
         [int64]$done=0
         $sw=[Diagnostics.Stopwatch]::StartNew()
-        $lastProgressMs=-1000
+        $lastProgressMs=-2000
         while(($read=$input.Read($buffer,0,$buffer.Length)) -gt 0) {
             $output.Write($buffer,0,$read)
             $done += $read
-            if(($sw.ElapsedMilliseconds-$lastProgressMs) -ge 250) {
-                $doneMiB=[math]::Round($done/1MB,1)
-                $rate=if($sw.Elapsed.TotalSeconds -gt 0){[math]::Round(($done/1MB)/$sw.Elapsed.TotalSeconds,1)}else{0}
-                if($total -gt 0) {
-                    $totalMiB=[math]::Round($total/1MB,1)
-                    $pct=[math]::Min(100,[math]::Floor(($done*100.0)/$total))
-                    Write-Progress -Activity ("Downloading "+$name) -Status ("{0} / {1} MiB  ({2} MiB/s)" -f $doneMiB,$totalMiB,$rate) -PercentComplete $pct
-                } else {
-                    Write-Progress -Activity ("Downloading "+$name) -Status ("{0} MiB downloaded  ({1} MiB/s)" -f $doneMiB,$rate)
-                }
+            if(($sw.ElapsedMilliseconds-$lastProgressMs) -ge 2000) {
+                Write-LfoDownloadProgress $name $done $total $sw.Elapsed.TotalSeconds
                 $lastProgressMs=$sw.ElapsedMilliseconds
             }
         }
@@ -211,17 +221,20 @@ function Download-Verified([string]$Uri,[string]$Destination,[string]$Sha256) {
         $input.Dispose(); $input=$null
         $response.Dispose(); $response=$null
         $sw.Stop()
-        Write-Progress -Activity ("Downloading "+$name) -Completed
+        Write-LfoDownloadProgress $name $done $total $sw.Elapsed.TotalSeconds
         Info ("Downloaded {0:N1} MiB; verifying SHA-256..." -f ($done/1MB))
         $actual=Get-Sha256 $tmp
         if ($actual -cne $Sha256.ToLowerInvariant()) { throw "SHA256 mismatch for $Uri. Expected $Sha256, got $actual." }
         Info 'SHA-256 PASS'
         Move-Item -LiteralPath $tmp -Destination $Destination -Force
+        Info ("Download complete: "+$name)
+    } catch {
+        Warn ("Download failed: "+$name)
+        throw
     } finally {
         if($output){$output.Dispose()}
         if($input){$input.Dispose()}
         if($response){$response.Dispose()}
-        Write-Progress -Activity 'Downloading' -Completed -ErrorAction SilentlyContinue
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     }
 }
@@ -289,8 +302,9 @@ if(-not $codexPath){
     $codexInstaller=Join-Path $env:TEMP ('codex-install-'+[guid]::NewGuid().ToString('N')+'.ps1')
     try {
         Info 'Downloading the reviewed, commit-pinned OpenAI Codex Windows installer...'
-        Invoke-WebRequest -UseBasicParsing -Uri $CodexInstallerUrl -OutFile $codexInstaller
+        & { $ProgressPreference='Continue'; Invoke-WebRequest -UseBasicParsing -Uri $CodexInstallerUrl -OutFile $codexInstaller }
         Assert-Lfo (Test-Path -LiteralPath $codexInstaller -PathType Leaf) 'Codex installer download failed.'
+        Info ("Codex installer received: {0} bytes; verifying SHA-256..." -f (Get-Item -LiteralPath $codexInstaller).Length)
         $actualCodexInstallerSHA256 = Get-Sha256 $codexInstaller
         Assert-Lfo ($actualCodexInstallerSHA256 -ceq $CodexInstallerSHA256) 'Codex installer SHA-256 mismatch: refusing to execute unverified installer.'
         $installProc=Start-Process powershell.exe -Wait -PassThru -NoNewWindow -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$codexInstaller)
@@ -358,15 +372,15 @@ if ($git) {
             $items=@(Get-ChildItem -LiteralPath $AppRoot -Force -ErrorAction SilentlyContinue)
             if($items.Count){throw "App directory exists but is not a Git checkout: $AppRoot"}
         }
-        & $git clone $RepoUrl $AppRoot | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw 'git clone failed.' }
+        $gitExit=Invoke-LfoSourceGit $git @('clone','--progress',$RepoUrl,$AppRoot)
+        if ($gitExit -ne 0) { throw 'git clone failed.' }
     }
-    & $git -C $AppRoot fetch --prune origin $SourceRef | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "Unable to fetch source ref $SourceRef." }
+    $gitExit=Invoke-LfoSourceGit $git @('-C',$AppRoot,'fetch','--progress','--prune','origin',$SourceRef)
+    if ($gitExit -ne 0) { throw "Unable to fetch source ref $SourceRef." }
     $targetCommit=(& $git -C $AppRoot rev-parse 'FETCH_HEAD^{commit}' 2>&1 | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or $targetCommit -notmatch '^[0-9a-f]{40}$') { throw "Unable to resolve fetched source ref $SourceRef to an exact commit." }
-    & $git -C $AppRoot checkout --detach --force $targetCommit | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "Unable to checkout fetched source commit $targetCommit." }
+    $gitExit=Invoke-LfoSourceGit $git @('-C',$AppRoot,'checkout','--detach','--force',$targetCommit)
+    if ($gitExit -ne 0) { throw "Unable to checkout fetched source commit $targetCommit." }
     $SourceCommit=(& $git -C $AppRoot rev-parse HEAD 2>&1 | Out-String).Trim()
     Assert-Lfo ($SourceCommit -ceq $targetCommit) 'Installed LFO checkout does not match the fetched source commit.'
 } else {
@@ -376,7 +390,9 @@ if ($git) {
     $zip=Join-Path $tmpRoot 'source.zip'
     $archiveUrl=Get-LfoSourceArchiveUrl $SourceRef
     try {
-        Invoke-WebRequest -UseBasicParsing -Uri $archiveUrl -OutFile $zip -TimeoutSec 600
+        Info ("Downloading "+$archiveUrl)
+        & { $ProgressPreference='Continue'; Invoke-WebRequest -UseBasicParsing -Uri $archiveUrl -OutFile $zip -TimeoutSec 600 }
+        Info ("Source archive received: {0:N1} MiB; expanding..." -f ((Get-Item -LiteralPath $zip).Length/1MB))
         $expanded=Join-Path $tmpRoot 'expanded'; Expand-Archive -LiteralPath $zip -DestinationPath $expanded -Force
         $dirs=@(Get-ChildItem -LiteralPath $expanded -Directory)
         Assert-Lfo ($dirs.Count -eq 1) 'Unexpected GitHub archive layout.'

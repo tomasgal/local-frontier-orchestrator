@@ -1,6 +1,8 @@
 # Local runtime/config
 config/local.psd1
 config/*.local.psd1
+config/credentials.json
+config/.credentials-*
 *.local.json
 *.local.yaml
 *.local.yml

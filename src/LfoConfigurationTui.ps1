@@ -6,13 +6,33 @@ function Get-LfoConfigurationViewport([int]$Columns,[int]$Lines){
     $left=[Math]::Min(26,[Math]::Max(19,[int][Math]::Floor($width/5)))
     [pscustomobject]@{Width=$width;Height=$Lines;Left=$left;Right=$width-$left-3;Rows=$Lines-9}
 }
+# Keep persisted route IDs and frozen contracts unchanged; present the policy explicitly.
+function Format-LfoConfigurationDisplayValue($Entry,$Value){
+    if($Entry.Id -ceq 'Session.Route' -and $Value -ceq 'LOCAL'){return 'LOCAL ONLY'}
+    if($Value -is [bool]){if($Value){return 'ON'}else{return 'OFF'}}
+    return [string]$Value
+}
+function Get-LfoConfigurationCheckStatus($Registry,[hashtable]$Values,[string]$Path){
+    try{Assert-LfoConfiguration $Registry $Values}catch{return ('Invalid: '+$_.Exception.Message)}
+    if(!$Registry.Contains('Frontier.Provider') -or (Get-LfoConfigurationValue $Registry $Values 'Frontier.Provider') -cne 'DEEPSEEK'){
+        return 'Configuration valid (static checks only; DeepSeek not selected).'
+    }
+    $keyStatus='UNREADABLE'
+    try{$keyStatus=Get-LfoDeepSeekCredentialStatus (Get-LfoDeepSeekCredentialPath $Path)}catch{}
+    if($keyStatus -ceq 'READABLE'){return 'Configuration valid; DeepSeek key READABLE (API not tested).'}
+    if((Get-LfoConfigurationValue $Registry $Values 'Session.Route') -ceq 'LOCAL'){
+        return ('DeepSeek key '+$keyStatus+'; F6/k to set. LOCAL ONLY available.')
+    }
+    return ('Check failed: DeepSeek key '+$keyStatus+'; F6/k to set.')
+}
 function Get-LfoConfigurationHint($Entry,[bool]$Session,[int]$Focus=1){
     if($null -eq $Entry){return [pscustomobject]@{Meaning='No settings in this section.';Action='Tab: switch panels.';Impact='';LongHelp=''}}
     $action=if(-not $Entry.Editable){'Read-only; cannot be changed here.'}elseif($Focus -eq 0){'Tab or Right: select the parameter panel.'}else{
         switch($Entry.Kind){
-            'enum' {'Left/Right or Enter: cycle '+($Entry.Choices -join ' / ')}
+            'enum' {'Left/Right or Enter: cycle '+(@($Entry.Choices | ForEach-Object {Format-LfoConfigurationDisplayValue $Entry $_}) -join ' / ')}
             'model' {'Left/Right or Enter: cycle available models. Unavailable catalog rows are read-only.'}
             'bool' {'Space, Left/Right or Enter: toggle ON/OFF.'}
+            'auto-int' {'Left/Right: presets; Enter: AUTO or whole number '+$Entry.Minimum+'..'+$Entry.Maximum+'.'}
             'int' {'Enter: type a whole number; blank cancels.'}
             'number' {'Enter: type a decimal number (use a decimal point).'}
             default{'Enter: edit value.'}
@@ -41,12 +61,17 @@ function Show-LfoConfigurationTui {
     $ri=0;$offset=0;$focus=0;$status='Tab: panels | Enter: edit | arrows: navigate/change'
     $esc=[string][char]27
     $useAnsi=(-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected)
-    function Label($value){if($value -is [bool]){if($value){return 'ON'}else{return 'OFF'}};return [string]$value}
     function Fit([string]$s,[int]$w){$s=[regex]::Replace($s,'[\x00-\x1f\x7f]','?');if($s.Length -gt $w){$s=$s.Substring(0,$w)};return $s.PadRight($w)}
     function UpdateValue($entry,[int]$direction){
         if(-not $entry.Editable){return 'Managed setting; read-only.'}
         $old=Get-LfoConfigurationValue $Registry $work $entry.Id
         if($entry.Kind -eq 'bool'){$work[$entry.Id]=-not $old;return 'Changed (not saved).'}
+        if($entry.Kind -eq 'auto-int'){
+            $i=[array]::IndexOf($entry.Choices,$old)
+            $next=if($i -lt 0){0}else{($i+$direction+$entry.Choices.Count)%$entry.Choices.Count}
+            $work[$entry.Id]=$entry.Choices[$next]
+            return 'Changed (not saved).'
+        }
         if($entry.Kind -in @('enum','model')){
             $i=[array]::IndexOf($entry.Choices,$old)
             $work[$entry.Id]=$entry.Choices[($i+$direction+$entry.Choices.Count)%$entry.Choices.Count]
@@ -73,14 +98,14 @@ function Show-LfoConfigurationTui {
             ''
             $h.LongHelp
             ''
-            ('Default: '+(Label $entry.Default))
-            ('Current: '+(Label (Get-LfoConfigurationValue $Registry $work $entry.Id)))
+            ('Default: '+(Format-LfoConfigurationDisplayValue $entry $entry.Default))
+            ('Current: '+(Format-LfoConfigurationDisplayValue $entry (Get-LfoConfigurationValue $Registry $work $entry.Id)))
             $h.Action
             $h.Impact
             ''
             'Tab: switch panels. F2 saves persistent settings. F5 manages profiles.'
             'F10 exits (applies live changes in chat). Esc discards unsaved edits.'
-            'F4 toggles Nerd Font / ASCII.'
+            'F4 toggles Nerd Font / ASCII. F6 manages the account-bound DeepSeek API key. F9 checks local configuration and DPAPI readability; no API call.'
         )
         $page=0
         while($true){
@@ -108,7 +133,7 @@ function Show-LfoConfigurationTui {
         try{Save-LfoConfiguration $Registry $work $Path;return 'Saved persistent settings.'}catch{return ('Save failed: '+$_.Exception.Message)}
     }
     function DoValidate {
-        try{Assert-LfoConfiguration $Registry $work;return 'Configuration valid (static checks only).'}catch{return ('Invalid: '+$_.Exception.Message)}
+        return (Get-LfoConfigurationCheckStatus $Registry $work $Path)
     }
     function ProfileAction {
         $action=Read-Host 'Profile: save or load (s/l; blank cancels)'
@@ -162,7 +187,7 @@ function Show-LfoConfigurationTui {
                     [void]$sb.Append([Environment]::NewLine+$lc+(Fit $leftText $left)+$blue+' | ')
                     $index=$i+$offset
                     if($index -lt $items.Count){
-                        $item=$items[$index];$v=Label (Get-LfoConfigurationValue $Registry $work $item.Id)
+                        $item=$items[$index];$v=Format-LfoConfigurationDisplayValue $item (Get-LfoConfigurationValue $Registry $work $item.Id)
                         $key=$item.DisplayLabel
                         $suffix=if($item.Editable){' ['+$item.Apply+']'}else{' [RO]'}
                         $rowText=Fit ($key+' = '+$v+$suffix) $right
@@ -179,7 +204,7 @@ function Show-LfoConfigurationTui {
                 [void]$sb.Append([Environment]::NewLine+$blue+(Fit (' Action: '+$hint.Action) $width)+$esc+'[K')
                 [void]$sb.Append([Environment]::NewLine+$blue+(Fit (' Effect: '+$hint.Impact) $width)+$esc+'[K')
                 [void]$sb.Append([Environment]::NewLine+$blue+(Fit (' '+$status) $width)+$esc+'[K')
-                [void]$sb.Append([Environment]::NewLine+$grey+(Fit ' F1 Help  F2 Save  F4 Font  F5 Profiles  F9 Validate  F10 Exit' $width)+$esc+'[K'+$esc+'[0m')
+                [void]$sb.Append([Environment]::NewLine+$grey+(Fit ' F1 Help F2 Save F4 Font F5 Profiles F6 Key F9 Check F10 Exit' $width)+$esc+'[K'+$esc+'[0m')
                 [Console]::Write($sb.ToString())
                 # Resize while idle when the console exposes nonblocking key polling.
                 if($canPoll){
@@ -205,6 +230,19 @@ function Show-LfoConfigurationTui {
                     'F2' {$status=DoSave}
                     'F4' {$Ascii=-not $Ascii;$status=if($Ascii){'ASCII symbols'}else{'Nerd Font symbols (requires client font)'}}
                     'F5' {[Console]::Write($esc+'[?25h'+$esc+'[0m'+$esc+'[2J'+$esc+'[H');$status=ProfileAction;[Console]::Write($esc+'[?25l')}
+                    'F6' {
+                        # Read-Host (especially AsSecureString) belongs on the normal console,
+                        # not inside the alternate-screen ReadKey loop.
+                        [Console]::Write($esc+'[0m'+$esc+'[?25h'+$esc+'[?1049l')
+                        try {
+                            $status=Show-LfoDeepSeekCredentialMenu -SettingsPath $Path
+                            Write-Host $status
+                            $null=Read-Host 'Press Enter to return to Configuration Manager'
+                        } finally {
+                            [Console]::Write($esc+'[?1049h'+$esc+'[?25l')
+                            $lastWidth=0;$lastHeight=0
+                        }
+                    }
                     'F9' {$status=DoValidate}
                     'Escape' {return $null}
                     'F10' {if($Session){try{Assert-LfoConfiguration $Registry $work;return $work}catch{$status=$_.Exception.Message}}else{return $null}}
@@ -221,8 +259,8 @@ function Show-LfoConfigurationTui {
         $runtimeLabel = if($Registry['Runtime.Version']){'Installed '+$Registry['Runtime.Version'].Default}else{'LFO v9.7.0 and later'}
         Write-Host ('LFO-CONFIG | '+$runtimeLabel+' | '+$sections[$si]+' | '+$status)
         $items=@($Registry.Values|Where-Object Section -eq $sections[$si])
-        for($i=0;$i -lt $items.Count;$i++){Write-Host ('{0,2} {1} = {2} [{3}]' -f ($i+1),$items[$i].DisplayLabel,(Label (Get-LfoConfigurationValue $Registry $work $items[$i].Id)),$items[$i].Apply) -ForegroundColor $(if($items[$i].Dimmed){'DarkGray'}else{'Gray'})}
-        Write-Host 'n/p section | number edit | h<number> help | s save | f profiles | v validate | q exit | x cancel'
+        for($i=0;$i -lt $items.Count;$i++){Write-Host ('{0,2} {1} = {2} [{3}]' -f ($i+1),$items[$i].DisplayLabel,(Format-LfoConfigurationDisplayValue $items[$i] (Get-LfoConfigurationValue $Registry $work $items[$i].Id)),$items[$i].Apply) -ForegroundColor $(if($items[$i].Dimmed){'DarkGray'}else{'Gray'})}
+        Write-Host 'n/p section | number edit | h<number> help | s save | f profiles | k DeepSeek key | v validate | q exit | x cancel'
         $choice=Read-Host 'Select'
         if($null -eq $choice -or $choice -eq 'x'){return $null}
         if($choice -eq 'q'){if($Session){try{Assert-LfoConfiguration $Registry $work;return $work}catch{$status=$_.Exception.Message;continue}};return $null}
@@ -231,6 +269,7 @@ function Show-LfoConfigurationTui {
             'p'{$si=($si+$sections.Count-1)%$sections.Count}
             's'{$status=DoSave}
             'f'{$status=ProfileAction}
+            'k'{$status=Show-LfoDeepSeekCredentialMenu $Path}
             'v'{$status=DoValidate}
             default{
                 if($choice -match '^h([0-9]+)$'){

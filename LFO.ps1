@@ -28,12 +28,15 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-# Windows PowerShell may inherit a module path from a PowerShell 7/SSH parent.
+# The chat child is Windows PowerShell even when the launcher is PowerShell 7.
+# Give its system modules precedence; do not contaminate the parent Core edition.
+function Get-LfoDesktopModulePath([string]$InheritedPath) {
+    $systemModules=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
+    $rest=@($InheritedPath -split ';' | Where-Object { $_ -and $_ -ine $systemModules })
+    return ((@($systemModules)+$rest) -join ';')
+}
 if ($PSVersionTable.PSEdition -eq 'Desktop') {
-    $systemModules = Join-Path $PSHOME 'Modules'
-    if (($env:PSModulePath -split ';') -notcontains $systemModules) {
-        $env:PSModulePath = $systemModules + ';' + $env:PSModulePath
-    }
+    $env:PSModulePath=Get-LfoDesktopModulePath $env:PSModulePath
 }
 if (-not $InternalBatchChild -and -not $Configure -and -not $Experiment -and -not $Resume) { Write-Host 'Starting LFO . . .' -ForegroundColor Yellow }
 chcp 65001 > $null
@@ -81,7 +84,7 @@ function Resolve-LfoInstallRoot {
         ". Pass -InstallRoot <path> if your LFO bootstrap root is elsewhere.")
 }
 
-$script:Lfo963Version = '9.7.2'
+$script:Lfo963Version = '9.7.3'
 
 function Get-LfoInstallState {
     param([Parameter(Mandatory=$true)][string]$InstallRoot)
@@ -1597,9 +1600,10 @@ try {
         if ($l4Session.Status -ceq 'ON') { $args += '-ProjectL4' }
         $argLine = (@($args | ForEach-Object { Quote-LfoArgument ([string]$_) }) -join ' ')
         $psi = New-Object Diagnostics.ProcessStartInfo
-        $psi.FileName = 'powershell.exe'
+        $psi.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $psi.Arguments = $argLine
         $psi.UseShellExecute = $false
+        $psi.EnvironmentVariables['PSModulePath'] = Get-LfoDesktopModulePath $env:PSModulePath
         $psi.EnvironmentVariables['LFO_INTERACTIVE_RESTART'] = '1'
         [void]$psi.EnvironmentVariables.Remove('LFO_KNOWLEDGE_QUESTION')
         if ($Question) { $psi.EnvironmentVariables['LFO_KNOWLEDGE_QUESTION'] = $Question }
@@ -1634,7 +1638,7 @@ try {
     exit 0
 } catch {
     Write-Host ''
-    Write-Host 'LFO 9.7.2 FAILED' -ForegroundColor Red
+    Write-Host 'LFO 9.7.3 FAILED' -ForegroundColor Red
     Write-Host $_.Exception.Message -ForegroundColor Red
     if ($VerbosePreference -ne 'SilentlyContinue' -and $_.ScriptStackTrace) {
         Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray

@@ -59,7 +59,7 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ('LFO-l0-stages-' + [guid]::NewGuid
 [void](New-Item -ItemType Directory -Path $root)
 $reader = Join-Path $root 'Read-Fixture.ps1'
 Set-Content -LiteralPath $reader -Encoding UTF8 -Value 'param([string]$Path) $ErrorActionPreference="Stop"; $r=Get-Content -LiteralPath $Path -Raw -Encoding UTF8|ConvertFrom-Json; if($r.stage_sources_schema -ne 1 -or @($r.stage_sources).Count -lt 3){exit 1}'
-$script:Model = 'fixture-local'
+$script:Model = 'test-local'
 $script:ThinkEnabled = $false
 $passed = 0
 try {

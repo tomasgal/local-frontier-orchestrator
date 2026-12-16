@@ -1,0 +1,3 @@
+regime,n,delta,lo90,hi90,p_lower,p_upper,equivalent,full_cost
+matched,8,0.125,-0.1118223,0.3618223,0.1420398,0.7856689,False,UNKNOWN
+loss,8,0.125,-0.1118223,0.3618223,0.1420398,0.7856689,False,UNKNOWN

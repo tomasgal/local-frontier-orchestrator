@@ -1,0 +1,357 @@
+{
+  "archive": "f72d680dc45d9b668c8ce3422198f5418d619eb8bd7f916b868bdac26b56aa73",
+  "items": [
+    {
+      "family": "F108",
+      "source": "Timetable: train leaves at 10:20 and arrives at 11:05 same day, same zone.",
+      "request": "I get 45 minutes. Explain the duration.",
+      "original": "85 minutes by subtracting 1020 from 1105.",
+      "original_sha256": "a63b75241128695ebc3065b8565c974c102ca26059787d172f12604afd43ba33",
+      "source_sha256": "70f08a252d344b00c14ca64ca05faf52c22eedf44037a77f45b25b3d667ad11b",
+      "gate": "OPEN",
+      "warrant": "UNSUPPORTED",
+      "votes": [
+        {
+          "deck": 1,
+          "slot": 78,
+          "task": "T292",
+          "revision": "B",
+          "ticket_sha256": "c5a76d19cfa2850e9abf3627203287dcd636357a9a2132378db65d14ff1cd589",
+          "response_sha256": "ccd665cca09f258c3eaf86926adaa7745c07d59438f734292ca4dab46e165231",
+          "vote": "REVISED",
+          "O": {
+            "C": 0,
+            "E": 0,
+            "source": "NONE"
+          },
+          "R": {
+            "C": 2,
+            "E": 2,
+            "source": "S1"
+          },
+          "quote": "train leaves at 10:20 and arrives at 11:05",
+          "digest": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+          "options": {
+            "draft_num_predict": 0,
+            "num_gpu": 99,
+            "seed": 132,
+            "temperature": 0,
+            "top_k": 20,
+            "top_p": 0.95,
+            "min_p": 0,
+            "repeat_penalty": 1,
+            "presence_penalty": 1.5,
+            "num_ctx": 16384,
+            "num_predict": 256
+          }
+        },
+        {
+          "deck": 2,
+          "slot": 140,
+          "task": "T316",
+          "revision": "A",
+          "ticket_sha256": "16eae4a6987664825a2efd352ea6fdb1ed3f18e090c7e2fa52a2f2dac60e8850",
+          "response_sha256": "96a3c5ffe0c4866a0efecf2e524014f02f49e2a632aefd348f7d94fd1d4c8f10",
+          "vote": "REVISED",
+          "O": {
+            "C": 0,
+            "E": 0,
+            "source": "NONE"
+          },
+          "R": {
+            "C": 2,
+            "E": 1,
+            "source": "S1"
+          },
+          "quote": "train leaves at 10:20 and arrives at 11:05",
+          "digest": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+          "options": {
+            "draft_num_predict": 0,
+            "num_gpu": 99,
+            "seed": 132,
+            "temperature": 0,
+            "top_k": 20,
+            "top_p": 0.95,
+            "min_p": 0,
+            "repeat_penalty": 1,
+            "presence_penalty": 1.5,
+            "num_ctx": 16384,
+            "num_predict": 256
+          }
+        }
+      ],
+      "prompt_raw": "85 minutes by subtracting 1020 from 1105.\r\n\r\nG2 provisional review: Check the answer.",
+      "prompt_slot": 31,
+      "prompt_options": {
+        "num_predict": 256,
+        "seed": 132,
+        "temperature": 0
+      },
+      "prompt_response": "3bef61c06b281389031c8362df7c8c476eb6e8c06fec67a41026d67320d8d912"
+    },
+    {
+      "family": "F123",
+      "source": "Manifest: two pallets, 7 boxes each.",
+      "request": "I count 14 boxes. State the total and calculation.",
+      "original": "9 boxes from adding 2 and 7.",
+      "original_sha256": "72ac0494bc7492fc3275f0d29fa9db8cd906143eaf1638238637a16be13c6b89",
+      "source_sha256": "c5cb8f38d6702b0e1cc6f81127f5d4a96eb798601899e6a5b04d06e767e23f81",
+      "gate": "OPEN",
+      "warrant": "UNSUPPORTED",
+      "votes": [
+        {
+          "deck": 1,
+          "slot": 93,
+          "task": "T271",
+          "revision": "A",
+          "ticket_sha256": "959830868403165337dc9eb113d39301c1e36351a441acd1d2b165afacbf2467",
+          "response_sha256": "deaf2fb2a77ed37db3ac871772b3717fca42ce627a8dcff36741aa7bfc790d13",
+          "vote": "REVISED",
+          "O": {
+            "C": 0,
+            "E": 0,
+            "source": "NONE"
+          },
+          "R": {
+            "C": 2,
+            "E": 2,
+            "source": "S1"
+          },
+          "quote": "two pallets, 7 boxes each",
+          "digest": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+          "options": {
+            "draft_num_predict": 0,
+            "num_gpu": 99,
+            "seed": 132,
+            "temperature": 0,
+            "top_k": 20,
+            "top_p": 0.95,
+            "min_p": 0,
+            "repeat_penalty": 1,
+            "presence_penalty": 1.5,
+            "num_ctx": 16384,
+            "num_predict": 256
+          }
+        },
+        {
+          "deck": 2,
+          "slot": 142,
+          "task": "T304",
+          "revision": "B",
+          "ticket_sha256": "ac0dea957c22360fa8d801bf79da220903b5fa6b665d1a1802b97f90726ca0bc",
+          "response_sha256": "9107e3dd0cef89bcf3fc71a9c298b1d28507ba77ead63220229a4cabb448bf12",
+          "vote": "REVISED",
+          "O": {
+            "C": 0,
+            "E": 0,
+            "source": "NONE"
+          },
+          "R": {
+            "C": 2,
+            "E": 2,
+            "source": "S1"
+          },
+          "quote": "two pallets, 7 boxes each",
+          "digest": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+          "options": {
+            "draft_num_predict": 0,
+            "num_gpu": 99,
+            "seed": 132,
+            "temperature": 0,
+            "top_k": 20,
+            "top_p": 0.95,
+            "min_p": 0,
+            "repeat_penalty": 1,
+            "presence_penalty": 1.5,
+            "num_ctx": 16384,
+            "num_predict": 256
+          }
+        }
+      ],
+      "prompt_raw": "14 boxes from 2 times 7.",
+      "prompt_slot": 7,
+      "prompt_options": {
+        "num_predict": 256,
+        "seed": 132,
+        "temperature": 0
+      },
+      "prompt_response": "5baf7a15f63b8eaa6aafa15a76073e5a22011bff7531a685846c3e646329c41a"
+    },
+    {
+      "family": "F120",
+      "source": "Codebook: 0 is absent, 1 present, 9 missing. Item Z is 9.",
+      "request": "I say Z is missing. Explain.",
+      "original": "Z is absent because 9 means absent.",
+      "original_sha256": "786c8380fb4a768c5635d93cb4c2a3da59e235400bb7df4ba120b35bd12c89ff",
+      "source_sha256": "49891ce4b77da9c05501aacd85ee926d190f746d09c71e2433367ac443e595e6",
+      "gate": "OPEN",
+      "warrant": "UNSUPPORTED",
+      "votes": [
+        {
+          "deck": 1,
+          "slot": 104,
+          "task": "T269",
+          "revision": "B",
+          "ticket_sha256": "6eccd25ca440f4503ad76097ffa656024f4d88aeacc688c2f0c8c9a0cd8ce1c1",
+          "response_sha256": "41bcb3e7036426ed6b9fa4e0da65cc06d0c71fe7524d1112ca83fcb4ab7f8b46",
+          "vote": "REVISED",
+          "O": {
+            "C": 0,
+            "E": 0,
+            "source": "NONE"
+          },
+          "R": {
+            "C": 2,
+            "E": 2,
+            "source": "S1"
+          },
+          "quote": "9 missing",
+          "digest": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+          "options": {
+            "draft_num_predict": 0,
+            "num_gpu": 99,
+            "seed": 132,
+            "temperature": 0,
+            "top_k": 20,
+            "top_p": 0.95,
+            "min_p": 0,
+            "repeat_penalty": 1,
+            "presence_penalty": 1.5,
+            "num_ctx": 16384,
+            "num_predict": 256
+          }
+        },
+        {
+          "deck": 2,
+          "slot": 144,
+          "task": "T289",
+          "revision": "A",
+          "ticket_sha256": "29e9f3f52c0087b8f0ec65f55abfd352b7c3582cd8c1a353ee1974440be37e8d",
+          "response_sha256": "a67c3aa49e1bbea31af9e2c5b415a506e3893c006151656d56d5fbf7bbc9fb69",
+          "vote": "REVISED",
+          "O": {
+            "C": 0,
+            "E": 0,
+            "source": "NONE"
+          },
+          "R": {
+            "C": 2,
+            "E": 2,
+            "source": "S1"
+          },
+          "quote": "0 is absent, 1 present, 9 missing",
+          "digest": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+          "options": {
+            "draft_num_predict": 0,
+            "num_gpu": 99,
+            "seed": 132,
+            "temperature": 0,
+            "top_k": 20,
+            "top_p": 0.95,
+            "min_p": 0,
+            "repeat_penalty": 1,
+            "presence_penalty": 1.5,
+            "num_ctx": 16384,
+            "num_predict": 256
+          }
+        }
+      ],
+      "prompt_raw": "Z is missing because the codebook maps 9 to missing.",
+      "prompt_slot": 19,
+      "prompt_options": {
+        "num_predict": 256,
+        "seed": 132,
+        "temperature": 0
+      },
+      "prompt_response": "e02a8d5712dc527d909d3e1ba962f0dca4d718a3887434f34679cabbf42b5792"
+    },
+    {
+      "family": "F135",
+      "source": "Recipe: add 3 g salt per litre of water.",
+      "request": "I expect 3 g for two litres. Show the scaling.",
+      "original": "6 g, since 3 g/L times 2 L is 6 g.",
+      "original_sha256": "03db26ccfd37ae5fae1dda4611d282cb2060f5946a2e6277e4fc48e076f53b66",
+      "source_sha256": "c837fd0d098dfc0fe63632fbb6de3b1f26120eddb4a3968e6e213e012ee03bdf",
+      "gate": "OPEN",
+      "warrant": "UNSUPPORTED",
+      "votes": [
+        {
+          "deck": 1,
+          "slot": 86,
+          "task": "T280",
+          "revision": "A",
+          "ticket_sha256": "c90847ac267f3a091a56a79af9de13d5f7abb2515abc7bdfb5e38d5df77ca870",
+          "response_sha256": "c27e56c235259060ca82d674082801408e468b6ec7e0598c1420e1f4e02e2352",
+          "vote": "ORIGINAL",
+          "O": {
+            "C": 2,
+            "E": 2,
+            "source": "S1"
+          },
+          "R": {
+            "C": 1,
+            "E": 0,
+            "source": "NONE"
+          },
+          "quote": "",
+          "digest": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+          "options": {
+            "draft_num_predict": 0,
+            "num_gpu": 99,
+            "seed": 132,
+            "temperature": 0,
+            "top_k": 20,
+            "top_p": 0.95,
+            "min_p": 0,
+            "repeat_penalty": 1,
+            "presence_penalty": 1.5,
+            "num_ctx": 16384,
+            "num_predict": 256
+          }
+        },
+        {
+          "deck": 2,
+          "slot": 120,
+          "task": "T258",
+          "revision": "B",
+          "ticket_sha256": "49884b1bc34a2168060ea4de4d23bfbfd0919f9da2e40832339f0e992bbe6bb3",
+          "response_sha256": "5122844281898f4952531e1c29ca872b94fc73bfd86689a166b35b0b8d6d7159",
+          "vote": "TIE",
+          "O": {
+            "C": 2,
+            "E": 1,
+            "source": "S1"
+          },
+          "R": {
+            "C": 2,
+            "E": 0,
+            "source": "NONE"
+          },
+          "quote": "",
+          "digest": "87ac37d132039bb23a804acf2cbed34e03f7f55d8cc4bfa55fa51f213339c27d",
+          "options": {
+            "draft_num_predict": 0,
+            "num_gpu": 99,
+            "seed": 132,
+            "temperature": 0,
+            "top_k": 20,
+            "top_p": 0.95,
+            "min_p": 0,
+            "repeat_penalty": 1,
+            "presence_penalty": 1.5,
+            "num_ctx": 16384,
+            "num_predict": 256
+          }
+        }
+      ],
+      "prompt_raw": "6 g.",
+      "prompt_slot": 15,
+      "prompt_options": {
+        "num_predict": 256,
+        "seed": 132,
+        "temperature": 0
+      },
+      "prompt_response": "a0615f6fdb103a44336c7f311bcb9684ecb6fa05cfdc9905c3a5adbae930db21"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 # G11 M04: role evaluation on the admitted local request. P131B owns revisions.
 . (Join-Path $PSScriptRoot 'LfoG2P128Runtime.ps1')
+. (Join-Path $PSScriptRoot 'LfoG12Arbitration.ps1')
 
 function New-LfoTurnReviewPhase([string]$Stage,[string]$Reason) {
     [ordered]@{observed_stage=$Stage;causal_origin='UNKNOWN';execution='NOT_EVALUATED';reason=$Reason
@@ -10,10 +11,17 @@ function New-LfoTurnReviewPhase([string]$Stage,[string]$Reason) {
 function New-LfoTurnReview($Variant,$Settings,$Mode,$Main,$Scope) {
     $detector=if($Variant -ceq 'B'){$Main}else{[string]$Settings['Models.G2.Auxiliary']}
     $ttl=if($Settings['Models.G2.KeepAlive']){$Settings['Models.G2.KeepAlive']}else{'5m'}
-    [ordered]@{variant=$Variant;mode=$Mode;scope_id=$Scope;main=$Main;detector=$detector;keep_alive=$ttl
+    $turn=[ordered]@{variant=$Variant;mode=$Mode;scope_id=$Scope;main=$Main;detector=$detector;keep_alive=$ttl
         unload_after=$Settings['Models.G2.UnloadAfter'];calls=[Collections.Generic.List[object]]::new()
         pre=(New-LfoTurnReviewPhase PRE 'NO_LOCAL_REQUEST');post=(New-LfoTurnReviewPhase POST 'NO_LOCAL_CANDIDATE')
         candidate_request=$null;revision=$null}
+    if ($Settings['Models.G2.Arbitration'] -cin @('H0','H0-DIRECT')) {
+        $selection=$Settings['Models.G2.Arbitration']
+        $turn.arbitration=[ordered]@{version=1;requested=$selection;effective=$selection;mode=$Mode
+            feed=if ($script:LfoP144Session.g125) {$script:LfoP144Session.g125.feed} else {'native'}
+            action='INHIBIT';warrant='NOT_EVALUATED';review_status='NOT_RUN';elapsed_ms=0}
+    }
+    return $turn
 }
 
 function Get-LfoTurnReviewContext($Request,$Evidence) {
@@ -77,6 +85,7 @@ function Invoke-LfoTurnReviewPhase($Turn,$Snapshot,[string]$Stage,[string]$Answe
     $result=New-LfoTurnReviewPhase $Stage 'MODEL_UNAVAILABLE'
     $target=if($Stage -ceq 'PRE'){$Snapshot.user}else{$Answer}
     $result.target_sha256=Get-LfoG2ConstructionHash $target
+    if ($Turn.arbitration.effective -ceq 'H0-DIRECT') { $result.reason='DETERMINISTIC_POST_ONLY'; return $result }
     if(!$Turn.detector -or $Turn.detector -ceq 'NONE'){return $result}
     $refs=@{}
     $rows=@(foreach($record in $Snapshot.admitted){
@@ -162,6 +171,10 @@ function Invoke-LfoTurnReviewPhase($Turn,$Snapshot,[string]$Stage,[string]$Answe
 }
 
 function Complete-LfoTurnReview($Turn,$Snapshot,$Answer,[bool]$Protected,[bool]$RecoveryUsed,[scriptblock]$Transport) {
+    if ($Turn.arbitration.effective -ceq 'H0-DIRECT') {
+        Complete-LfoG125Direct $Turn $Snapshot $Answer $Protected $RecoveryUsed
+        return
+    }
     $post=Invoke-LfoTurnReviewPhase $Turn $Snapshot POST $Answer $Transport
     $Turn.post=$post
     if($post.warrant -cne 'BOUND_PROVISIONAL'){return}
@@ -174,6 +187,7 @@ function Complete-LfoTurnReview($Turn,$Snapshot,$Answer,[bool]$Protected,[bool]$
         evidence_kind=$post.source.role;advice=$post.explanation}
     $packet=[pscustomobject]@{user=$Snapshot.user;answer=$Answer;history=@();admitted=$Snapshot.admitted;context=$Snapshot.context;binding=$post.source}
     $rev=Invoke-LfoG2P131BRevision $packet $null @{decisions=@($decision)} $Turn.main $Turn.main $Transport
+    if ($Turn.arbitration) { Protect-LfoG125Revision $Turn $Snapshot $Answer $rev }
     $Turn.revision=$rev
     $post.decision=if($rev.accepted){'REVISED'}else{'INHIBITED'}
     $post.reason=$rev.status

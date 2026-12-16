@@ -167,7 +167,7 @@ function Add-LfoRuntimeDiagnostic([string]$Phase, [string]$Reason, $ErrorRecord,
 function Add-LfoL0StageSource {
     param($Sources, [string]$Actor, [string]$Stage, [string]$Phase,
         [string]$Producer, [AllowEmptyString()][string]$Content,
-        [string]$Status = 'returned', [string]$SourceField = '')
+        [string]$Status = 'returned', [string]$SourceField = '', $ProviderMetadata = $null)
     if (-not $script:L0StageSourcesEnabled) { return }
     $entry = [ordered]@{
         stage_id = ('s{0}' -f ($Sources.Count + 1))
@@ -178,6 +178,10 @@ function Add-LfoL0StageSource {
         captured_at = [DateTime]::UtcNow.ToString('o')
         status = $Status
         model = $(if ($Producer -eq 'LOCAL') { [string]$Model } else { $null })
+    }
+    if ($ProviderMetadata) {
+        $entry.frontier_provider=$ProviderMetadata
+        if ($Producer -ceq 'FRONTIER' -and $ProviderMetadata.returned_model) { $entry.model=$ProviderMetadata.returned_model }
     }
     # USER/FINAL reference existing authoritative fields instead of copying them.
     if ($SourceField) { $entry.source_field = $SourceField }

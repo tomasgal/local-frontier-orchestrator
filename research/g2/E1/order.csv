@@ -1,0 +1,4 @@
+arm,pairs,both_valid,stable,direct_flips,stable_lo,stable_hi,action_stable,changed_ids
+AR2,36,35,31,0,0.740485,0.954648,35,F104 F133 F135 F132
+AR3,36,36,31,2,0.713405,0.939182,36,F132 F134 F122 F124 F102
+AR4,36,11,7,0,0.353801,0.848335,10,F115 F126 F116 F106

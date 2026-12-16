@@ -179,7 +179,8 @@ function Add-LfoTurnPhase {
         [string]$Kind = 'model',
         $Response = $null,
         [bool]$Success = $true,
-        [Nullable[int]]$InputChars = $null
+        [Nullable[int]]$InputChars = $null,
+        $ProviderMetadata = $null
     )
 
     if ($null -eq $script:LfoTurnPhases) { return }
@@ -225,6 +226,9 @@ function Add-LfoTurnPhase {
         first_answer_seconds = $(if($null -ne $Response -and $null -ne $Response.lfo_first_answer_seconds){[Math]::Round([double]$Response.lfo_first_answer_seconds,4)}else{$null})
         first_visible_seconds = $(if($null -ne $Response -and $null -ne $Response.lfo_first_visible_seconds){[Math]::Round([double]$Response.lfo_first_visible_seconds,4)}else{$null})
     })
+    if ($ProviderMetadata) {
+        $script:LfoTurnPhases[$script:LfoTurnPhases.Count-1] | Add-Member -NotePropertyName frontier_provider -NotePropertyValue $ProviderMetadata
+    }
 }
 
 function Get-LfoTurnPhases {

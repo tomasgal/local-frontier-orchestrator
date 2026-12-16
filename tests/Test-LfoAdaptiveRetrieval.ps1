@@ -13,6 +13,9 @@ Register-LfoKnowledgeProvider $registry 'fixture' @{alpha=@('fixture')} {throw '
         $project=if($id -ceq 'foreign'){'other'}else{$r.ProjectId}
         $text=if($id.StartsWith('big')){'x'*1024}else{'data '+$id}; $polarity=if($r.Arguments.id -ceq 'conflict'){'DENIES'}else{'UNSPECIFIED'}
         $hit=@{project_id=$project;corpus=$r.Corpus;text=$text;attribution='fixture';source_id=$id;locator=$id;revision='v1';scope='fixture';polarity=$polarity;modality='UNSPECIFIED'}
+        if ($id -cin @('north','south')) {
+            $hit.source_id='pond'; $hit.locator='survey:1'; $hit.scope=$id; $hit.text='The surface is frozen.'
+        }
         [pscustomobject]@{Status='OK';Hits=@($hit)}
     }}
 }
@@ -27,6 +30,23 @@ function Run-Arl([string[]]$Ids,[int]$Max=10,[string]$Policy='SCOPED',[object[]]
     } -MaxRounds $Max -MemoryRecords $MemoryRecords -MemoryScope 'conversation:7'
 }
 Check-Arl ((Get-LfoAdaptiveMaxRounds $null) -eq 10) 'Default rounds'
+$fixture=@{Role='SOURCE_EVIDENCE';ProjectId='alpha';Text='The surface is frozen.';SourceId='pond'
+    Locator='survey:1';Revision='v1';Attribution='fixture';Provider='fixture';Corpus='fixture'}
+$north=New-LfoEvidenceRecord @fixture -Scope north
+$south=New-LfoEvidenceRecord @fixture -Scope south
+$copy=New-LfoEvidenceRecord @fixture -Scope north
+$legacy=New-LfoEvidenceRecord @fixture
+$identity=ConvertTo-Json -InputObject @('SOURCE_EVIDENCE','alpha','fixture','fixture','pond','v1','survey:1',$legacy.provenance.content_sha256) -Compress
+$sha=[Security.Cryptography.SHA256]::Create()
+try { $legacyId=[BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($identity))).Replace('-','').ToLowerInvariant() }
+finally { $sha.Dispose() }
+Check-Arl ($legacy.id -ceq $legacyId) 'Unscoped evidence ID compatibility'
+$pair=Select-LfoEvidenceContext SCOPED alpha @($north,$south,$copy)
+Check-Arl ($pair.Items.Count -eq 2 -and $pair.DuplicateDrops -eq 1 -and $north.id -cne $south.id -and
+    $north.id -ceq $copy.id -and $north.provenance.content_sha256 -ceq $south.provenance.content_sha256) 'Spatial scope collision'
+$r=Run-Arl @('north','south','NONE')
+Check-Arl ($r.Items.Count -eq 2 -and ($r.Items.scope -join ',') -ceq 'north,south' -and
+    $r.Adaptive.stop_reason -cne 'EVIDENCE_ID_CONFLICT') 'Separate spatial scopes across rounds'
 Check-Arl ((Get-LfoAdaptiveMaxRounds @{MaxRounds=1}) -eq 1) 'Explicit single round'
 $bad=$false;try{$null=Get-LfoAdaptiveMaxRounds @{MaxRounds=0}}catch{$bad=$true};Check-Arl $bad 'Zero rejected'
 $r=Run-Arl @('NONE');Check-Arl ($r.Status -ceq 'NOT_REQUESTED' -and $script:dispatches -eq 0 -and $script:plans -eq 1) 'NONE ordinary'

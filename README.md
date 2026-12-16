@@ -1,5 +1,9 @@
 # Local Frontier Orchestrator (LFO)
 
+**Development checkpoint: v9.7.3 release candidate (not yet published).**
+
+See the [candidate notes](docs/RELEASE-v9.7.3.md) and [G12 research status](docs/research/LFO_9.7.3_EPISTEMIC_MEDIATION.md). The installation commands below continue to refer to the previously published release; do not use them to install this candidate. Experimental H0/H0-DIRECT remain DEV-only, with LEGACY as the default. No confirmatory efficacy claim is made.
+
 **v9.7.2 — Local-first AI orchestration, knowledge-grounded reasoning and epistemic mediation**
 
 LFO combines local language models, selective frontier escalation, persistent evidence-bound memory and modular knowledge sources in a single research and working environment. Version 9.7.2 extends the system beyond conversational memory to **project-scoped, evidence-grounded work with structured knowledge corpora**, while preserving explicit control over what stays local and what may be sent to a frontier model.
@@ -44,8 +48,6 @@ Architecture A (without the experimental study detector) remains the default. B 
 G2 addresses structural integrity, evidence selection, inference, independence, calibration and revision. Potential applications include sycophancy mitigation, misinformation resilience, source manipulation analysis and calibrated human–AI reliance; these remain research directions. See the [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md), [earlier G2 report](research/g2/G2_IMPLEMENTATION_REPORT.md) and [domain-specific propaganda resilience protocol](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md).
 
 ## v9.7.2 - quick install (Windows PowerShell 5.1)
-
-**Maintenance status:** The immutable release below uses a clean-install wrapper. For existing installations, local Ollama discovery, command registration, and the model-neutral console with `/restart`, see the [maintenance candidate notes](docs/BOOTSTRAP_V9.7.2.md#maintenance-candidate). GPU and UMA candidate startup have been confirmed; a separate maintenance release is not yet published.
 
 Review the version-pinned wrapper before execution. Choose one profile.
 
@@ -289,8 +291,7 @@ Otherwise the reference launcher starts FLM on demand when needed and available.
 | `/route local\|auto\|frontier` | Select routing |
 | `/epistemic off\|observe\|advise\|intervene` | Select G2 mode |
 | `/epistemic status` | Inspect controller |
-| `/config`, `/model` | Configuration manager; select G2.Main and press F2 to save model changes for the next launch |
-| `/restart` | Maintenance candidate only: restart chat and reload saved settings without clearing persistent memory |
+| `/config`, `/model` | Configuration manager |
 | `/think on\|off`, `/stream on\|off` | Inference and display |
 | `/analyze` | Bounded L4 analytics |
 | `/files`, `/import`, `/export`, `/export-log` | Local file and export workflow |

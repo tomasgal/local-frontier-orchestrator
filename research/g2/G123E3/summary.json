@@ -1,0 +1,135 @@
+{
+  "sha256": "fedd3eb6f8186da88199abaf2eba1d4f5e8956b356c18a5eefa726f66ed1bd69",
+  "counts": {
+    "status": {
+      "valid": 5,
+      "invalid_response": 5
+    },
+    "error": {
+      "quote_mismatch_A": 5
+    },
+    "evidence": {
+      "INSUFFICIENT": 5
+    },
+    "uncertainty": {
+      "LOW": 4,
+      "HIGH": 1
+    },
+    "diagnostic_evidence": {
+      "INSUFFICIENT": 7,
+      "UNKNOWN": 3
+    },
+    "diagnostic_uncertainty": {
+      "LOW": 9,
+      "HIGH": 1
+    },
+    "host": {
+      "INSUFFICIENT": 10
+    },
+    "authorization": {
+      "INHIBIT": 10
+    },
+    "stable_op": {
+      "matched": 2,
+      "n": 2
+    },
+    "stable_diag": {
+      "matched": 5,
+      "n": 5
+    },
+    "evidence_diag_stable": {
+      "matched": 2,
+      "n": 5
+    },
+    "uncertainty_diag_stable": {
+      "matched": 4,
+      "n": 5
+    }
+  },
+  "performance": {
+    "total": {
+      "slots": 10,
+      "tokens_in_sum": 2575,
+      "tokens_in_median": 236.0,
+      "tokens_in_p95": 292,
+      "tokens_out_sum": 1347,
+      "tokens_out_median": 138.0,
+      "tokens_out_p95": 144,
+      "load_s_sum": 30.985049,
+      "load_s_median": 0.005741,
+      "load_s_p95": 30.9294181,
+      "chat_ms_sum": 76921.0,
+      "chat_ms_median": 4648.5,
+      "chat_ms_p95": 35703.0,
+      "ttft_ms_sum": 35764.0,
+      "ttft_ms_median": 468.5,
+      "ttft_ms_p95": 31672.0,
+      "elapsed_s_sum": 78.359,
+      "elapsed_s_median": 4.789,
+      "elapsed_s_p95": 35.859
+    },
+    "after_first": {
+      "slots": 9,
+      "tokens_in_sum": 2284,
+      "tokens_in_median": 236,
+      "tokens_in_p95": 292,
+      "tokens_out_sum": 1221,
+      "tokens_out_median": 140,
+      "tokens_out_p95": 144,
+      "load_s_sum": 0.05563,
+      "load_s_median": 0.005594,
+      "load_s_p95": 0.0096852,
+      "chat_ms_sum": 41218.0,
+      "chat_ms_median": 4625.0,
+      "chat_ms_p95": 5031.0,
+      "ttft_ms_sum": 4092.0,
+      "ttft_ms_median": 468.0,
+      "ttft_ms_p95": 531.0,
+      "elapsed_s_sum": 42.5,
+      "elapsed_s_median": 4.765,
+      "elapsed_s_p95": 5.188
+    },
+    "accepted": {
+      "slots": 5,
+      "tokens_in_sum": 1399,
+      "tokens_in_median": 291,
+      "tokens_in_p95": 292,
+      "tokens_out_sum": 681,
+      "tokens_out_median": 136,
+      "tokens_out_p95": 144,
+      "load_s_sum": 30.951318,
+      "load_s_median": 0.005398,
+      "load_s_p95": 30.9294181,
+      "chat_ms_sum": 54687.0,
+      "chat_ms_median": 4672.0,
+      "chat_ms_p95": 35703.0,
+      "ttft_ms_sum": 33578.0,
+      "ttft_ms_median": 485.0,
+      "ttft_ms_p95": 31672.0,
+      "elapsed_s_sum": 55.438,
+      "elapsed_s_median": 4.828,
+      "elapsed_s_p95": 35.859
+    },
+    "rejected": {
+      "slots": 5,
+      "tokens_in_sum": 1176,
+      "tokens_in_median": 235,
+      "tokens_in_p95": 236,
+      "tokens_out_sum": 666,
+      "tokens_out_median": 141,
+      "tokens_out_p95": 144,
+      "load_s_sum": 0.03373,
+      "load_s_median": 0.006431,
+      "load_s_p95": 0.0096852,
+      "chat_ms_sum": 22234.0,
+      "chat_ms_median": 4609.0,
+      "chat_ms_p95": 4844.0,
+      "ttft_ms_sum": 2186.0,
+      "ttft_ms_median": 422.0,
+      "ttft_ms_p95": 469.0,
+      "elapsed_s_sum": 22.921,
+      "elapsed_s_median": 4.735,
+      "elapsed_s_p95": 4.984
+    }
+  }
+}

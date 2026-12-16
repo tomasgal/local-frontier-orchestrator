@@ -79,7 +79,11 @@ function New-LfoEvidenceRecord {
     $sha = [Security.Cryptography.SHA256]::Create()
     try {
         $hash = [BitConverter]::ToString($sha.ComputeHash([Text.UTF8Encoding]::new($false,$true).GetBytes($Text))).Replace('-','').ToLowerInvariant()
-        $identity = ConvertTo-Json -InputObject @($Role,$ProjectId,$Provider,$Corpus,$SourceId,$Revision,$Locator,$hash) -Compress
+        # A single locator can describe distinct spatial scopes. Preserve legacy
+        # unscoped IDs and keep same-scope metadata disagreements detectable.
+        $parts = @($Role,$ProjectId,$Provider,$Corpus,$SourceId,$Revision,$Locator,$hash)
+        if ($Scope) { $parts += $Scope }
+        $identity = ConvertTo-Json -InputObject $parts -Compress
         $id = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($identity))).Replace('-','').ToLowerInvariant()
     } finally { $sha.Dispose() }
     [pscustomobject][ordered]@{
