@@ -166,14 +166,17 @@ function Get-OllamaApiModelNames([string]$Uri) {
     } catch { return @() }
 }
 function Get-SurrealExeVersion([string]$Path) {
-    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    if (-not $Path) { return $null }
+    $old=$ErrorActionPreference
     try {
-        $old=$ErrorActionPreference; $ErrorActionPreference='Continue'
+        # A candidate can be absent, inaccessible or disappear during discovery.
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf -ErrorAction Stop)) { return $null }
+        $ErrorActionPreference='Continue'
         $out=(& $Path version 2>&1 | Out-String).Trim()
-        $ErrorActionPreference=$old
         if ($LASTEXITCODE -ne 0) { return $null }
         if ($out -match '(^|\D)3\.3\.0(\D|$)') { return [version]'3.3.0' }
-    } catch {}
+    } catch { return $null }
+    finally { $ErrorActionPreference=$old }
     return $null
 }
 # Use durable text rather than host-specific progress records (SSH, redirected output).
@@ -740,11 +743,12 @@ if(-not $SkipModelPull){
 
 Step 'Resolve SurrealDB runtime: reuse compatible 3.3.0 binary, otherwise provision pinned binary'
 $surrealCandidates=New-Object Collections.Generic.List[string]
-if($env:LFO_SURREAL_EXE){$surrealCandidates.Add($env:LFO_SURREAL_EXE)}
+# Prefer the bound installation on upgrade; never adopt an executable merely
+# because a different Windows account or installation has a running process.
 if($oldState -and $oldState.SurrealDB -and $oldState.SurrealDB.Executable){$surrealCandidates.Add([string]$oldState.SurrealDB.Executable)}
-try { foreach($p in @(Get-Process surreal -ErrorAction SilentlyContinue|ForEach-Object{$_.Path})){if($p){$surrealCandidates.Insert(0,$p)}} } catch {}
-foreach($n in @('surreal.exe','surreal')){$p=Resolve-CommandPath $n;if($p){$surrealCandidates.Add($p)}}
+if($env:LFO_SURREAL_EXE){$surrealCandidates.Add($env:LFO_SURREAL_EXE)}
 $managedSurreal=Join-Path $RuntimeRoot ('surrealdb-'+$SurrealVersion+'\surreal.exe');$surrealCandidates.Add($managedSurreal)
+foreach($n in @('surreal.exe','surreal')){$p=Resolve-CommandPath $n;if($p){$surrealCandidates.Add($p)}}
 
 $surrealExe=$null
 foreach($candidate in @($surrealCandidates|Select-Object -Unique)){if((Get-SurrealExeVersion $candidate) -eq [version]$SurrealVersion){$surrealExe=[IO.Path]::GetFullPath($candidate);break}}
