@@ -1,8 +1,39 @@
 # Local Frontier Orchestrator (LFO)
 
-**Development checkpoint: v9.7.3 release candidate (not yet published).**
+**v9.7.3 — Configurable frontier providers, inference budgets and epistemic arbitration research**
 
-See the [candidate notes](docs/RELEASE-v9.7.3.md) and [G12 research status](docs/research/LFO_9.7.3_EPISTEMIC_MEDIATION.md). The installation commands below continue to refer to the previously published release; do not use them to install this candidate. Experimental H0/H0-DIRECT remain DEV-only, with LEGACY as the default. No confirmatory efficacy claim is made.
+[Release notes](docs/RELEASE-v9.7.3.md) · [Installation](docs/BOOTSTRAP_V9.7.3.md) · [G12 research status](docs/research/LFO_9.7.3_EPISTEMIC_MEDIATION.md)
+
+- CODEX remains the default frontier provider. Optional direct DeepSeek Flash/Pro uses a separately stored Windows DPAPI credential and explicit reasoning/output settings. Native web is admitted for Flash, not Pro; provider-reported source access is not independent verification.
+- Configurable context length and generation limits; actual model and hardware constraints remain in force.
+- Clear active local model identity, nonfatal credential readiness, and real bootstrap download progress.
+- H0/H0-DIRECT and scoped consolidation remain experimental DEV-only strategies; LEGACY remains the default. No confirmatory efficacy claim is made.
+
+The v9.7.3 installation commands require the published immutable tag; this source snapshot alone does not establish publication. Until publication use the previously published release. See the [version-pinned upgrade instructions](docs/BOOTSTRAP_V9.7.3.md).
+
+## v9.7.3 - quick install (Windows PowerShell 5.1)
+
+Choose one profile after the immutable release is published. Review the wrapper before execution and close active LFO sessions before upgrade.
+
+**UMA**
+
+```powershell
+Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3/install/Install-LFO973.ps1" -OutFile "$env:TEMP\Install-LFO973.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO973.ps1" -Profile UMA
+```
+
+**CPU**
+
+```powershell
+Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3/install/Install-LFO973.ps1" -OutFile "$env:TEMP\Install-LFO973.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO973.ps1" -Profile CPU
+```
+
+**GPU**
+
+```powershell
+Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3/install/Install-LFO973.ps1" -OutFile "$env:TEMP\Install-LFO973.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO973.ps1" -Profile GPU
+```
+
+## Inherited v9.7.2 functionality
 
 **v9.7.2 — Local-first AI orchestration, knowledge-grounded reasoning and epistemic mediation**
 
@@ -47,7 +78,7 @@ Architecture A (without the experimental study detector) remains the default. B 
 
 G2 addresses structural integrity, evidence selection, inference, independence, calibration and revision. Potential applications include sycophancy mitigation, misinformation resilience, source manipulation analysis and calibrated human–AI reliance; these remain research directions. See the [CES specification](docs/COUPLED_EPISTEMIC_SHAPING.md), [earlier G2 report](research/g2/G2_IMPLEMENTATION_REPORT.md) and [domain-specific propaganda resilience protocol](docs/RUSSIAN_PROPAGANDA_RESILIENCE_RESEARCH.md).
 
-## v9.7.2 - quick install (Windows PowerShell 5.1)
+## v9.7.2 - historical quick install (Windows PowerShell 5.1)
 
 Review the version-pinned wrapper before execution. Choose one profile.
 
@@ -86,6 +117,7 @@ NPU is optional. UMA requires compatible native Ollama and existing reference mo
 
 | Release | Principal contribution |
 |---|---|
+| **[v9.7.3](docs/RELEASE-v9.7.3.md)** | Configurable frontier providers and inference budgets; isolated G12 experimental arbitration and consolidation; credential and bootstrap usability |
 | **[v9.7.2](docs/RELEASE-v9.7.2.md)** | Modular knowledge providers, bounded adaptive retrieval, project scopes, model-independent review research and cross-host technical acceptance |
 | [v9.7.1](docs/RELEASE-v9.7.1.md) | Detector-free G2, L1-M routing, memory authority and runtime stabilization |
 | [v9.7.0](docs/RELEASE_V9.7.0.md) | Installed generic G2, CPU/NPU/GPU reference, configuration manager, reversible migration, three bootstrap profiles |
