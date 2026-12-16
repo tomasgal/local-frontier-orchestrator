@@ -9,29 +9,7 @@
 - Clear active local model identity, nonfatal credential readiness, and real bootstrap download progress.
 - H0/H0-DIRECT and scoped consolidation remain experimental DEV-only strategies; LEGACY remains the default. No confirmatory efficacy claim is made.
 
-The v9.7.3 installation commands require the published immutable tag; this source snapshot alone does not establish publication. Until publication use the previously published release. See the [version-pinned upgrade instructions](docs/BOOTSTRAP_V9.7.3.md).
-
-## v9.7.3 - quick install (Windows PowerShell 5.1)
-
-Choose one profile after the immutable release is published. Review the wrapper before execution and close active LFO sessions before upgrade.
-
-**UMA**
-
-```powershell
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3/install/Install-LFO973.ps1" -OutFile "$env:TEMP\Install-LFO973.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO973.ps1" -Profile UMA
-```
-
-**CPU**
-
-```powershell
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3/install/Install-LFO973.ps1" -OutFile "$env:TEMP\Install-LFO973.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO973.ps1" -Profile CPU
-```
-
-**GPU**
-
-```powershell
-Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3/install/Install-LFO973.ps1" -OutFile "$env:TEMP\Install-LFO973.ps1" -ErrorAction Stop; powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO973.ps1" -Profile GPU
-```
+**Maintenance v9.7.3.1:** use the [current immutable release](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3.1) and [version-pinned bootstrap instructions](docs/RELEASE-v9.7.3.1.md) for CPU/GPU/UMA. This installer-only maintenance fixes SurrealDB discovery under multiple Windows accounts; the chat runtime remains v9.7.3. The original [v9.7.3 release](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3) remains immutable.
 
 ## Inherited v9.7.2 functionality
 
