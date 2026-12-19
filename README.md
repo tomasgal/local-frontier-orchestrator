@@ -1,5 +1,7 @@
 # Local Frontier Orchestrator (LFO)
 
+**License:** [Apache-2.0](LICENSE) for original LFO software and technical documentation. Research materials and third-party content have separate [licensing and provenance rules](LICENSING.md).
+
 **v9.7.3 — Configurable frontier providers, inference budgets and epistemic arbitration research**
 
 [What's new since 9.7.2](docs/UPDATE-v9.7.3.md) · [Pinned installation (9.7.3.1)](docs/RELEASE-v9.7.3.1.md) · [G12 research synthesis](docs/research/LFO_9.7.3_G12_RESEARCH_SYNTHESIS.md) · [Release notes](docs/RELEASE-v9.7.3.md)
