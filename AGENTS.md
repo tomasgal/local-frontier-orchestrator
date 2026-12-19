@@ -124,8 +124,10 @@ certification, or complete evaluation of LFO's PowerShell/AI runtime.
 - AIS-BLD-013 identifies mutable checkout tags in six research workflows:
   `g2-p122a.yml`, `g2-p122b.yml`, `g2-p123.yml`, `g2-p128.yml`,
   `g2-p131.yml`, and `g2-p132.yml` under `.github/workflows/`.
-  Apply section 2 when maintaining them. The 100/100 score is not a reason
-  to leave actionable supply-chain weaknesses unaddressed.
+  Remediation verified on 2026-12-19: all six named workflows reference
+  `actions/checkout` by full commit SHA. This is a targeted source check, not
+  a new scan or a complete workflow audit. Continue to apply section 2 to
+  all workflows; the historical score does not waive actionable findings.
 - Evaluate actual findings and their applicability; do not optimize for the
   displayed score. Do not claim that a check passed if it was not performed.
 - Use relevant existing tests and targeted manual security QA as appropriate.

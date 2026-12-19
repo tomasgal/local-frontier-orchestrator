@@ -373,7 +373,7 @@ An independent automated repository scan using **AI Scan v1.7.8** awarded LFO **
 - **Checks summary:** 15 passed, 56 not applicable, 1 failed
 - **Scan ID:** `PedUqPhTr1tLaOam3maKbJRK`
 
-The low-severity findings are test-fixture/example-file detections (`annotation-plan.json`) rather than live credentials. The informational findings include several GitHub Actions references pinned by version tag rather than full commit SHA. This automated result is useful as a repository-level signal, but it is **not** a penetration test, formal certification, or complete security evaluation of runtime behavior.
+The low-severity findings are test-fixture/example-file detections (`annotation-plan.json`) rather than live credentials. At scan time, the informational findings included GitHub Actions references pinned by version tag rather than full commit SHA. **Remediation verified on 19 December 2026:** all six workflows identified by AIS-BLD-013 (`g2-p122a`, `g2-p122b`, `g2-p123`, `g2-p128`, `g2-p131`, `g2-p132`) now reference `actions/checkout` by full commit SHA. This is a targeted source check, not a new scan or a complete workflow audit. This automated result is useful as a repository-level signal, but it is **not** a penetration test, formal certification, or complete security evaluation of runtime behavior.
 
 See the [AI Scan report](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK) and the machine-readable [JSON report](https://aiscan.visionedge.sk/api/scans/PedUqPhTr1tLaOam3maKbJRK/report.json).
 
@@ -395,4 +395,4 @@ The AMD University Program donated a Minisforum MS-S1 MAX (128 GB) used as the r
 
 ## License
 
-No open-source license has been selected yet. Until a license is added, normal copyright rules apply.
+Original LFO software and technical documentation are licensed under [Apache-2.0](LICENSE). See [licensing scope](LICENSING.md) and [third-party notices](THIRD_PARTY_NOTICES.md) for exclusions and separately licensed research materials.
