@@ -20,11 +20,11 @@ An independent automated repository scan using **AI Scan v1.7.8** awarded LFO **
 
 The low-severity findings are test-fixture/example-file detections (`annotation-plan.json`) rather than live credentials. At scan time, the informational findings included GitHub Actions references pinned by version tag rather than full commit SHA. **Remediation verified on 19 December 2026:** all six workflows identified by AIS-BLD-013 (`g2-p122a`, `g2-p122b`, `g2-p123`, `g2-p128`, `g2-p131`, `g2-p132`) now reference `actions/checkout` by full commit SHA. This is a targeted source check, not a new scan or a complete workflow audit. This automated result is useful as a repository-level signal, but it is **not** a penetration test, formal certification, or complete security evaluation of runtime behavior.
 
-See the [AI Scan report](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK) and the machine-readable [JSON report](https://aiscan.visionedge.sk/api/scans/PedUqPhTr1tLaOam3maKbJRK/report.json).
+The external per-scan report and JSON are no longer available. See the [AI Scan service](https://aiscan.visionedge.sk/). The recorded scan ID, findings, scope and remediation are preserved here.
 
-[![Illustrated AI Scan results: grade A, 100/100 (main branch scan, 512 files)](../../docs/assets/aiscan-100-2026-11-29.webp)](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK)
+[![Illustrated AI Scan results: grade A, 100/100 (main branch scan, 512 files)](../../docs/assets/aiscan-100-2026-11-29.webp)](../../docs/assets/aiscan-100-2026-11-29.webp)
 
-*Project-generated visual summary based on the 29 November 2026 AI Scan result for the public `main` branch (not an original screenshot). Click the image to open the original report.*
+*Project-generated visual summary based on the 29 November 2026 AI Scan result for the public `main` branch (not an original screenshot). Click the image to view the archived visual summary.*
 
 Historical comparison: the repository received A / 98 out of 100 around the v9.6.4 security-hardening release (200 files in the follow-up scan). See [historical security hardening and scan follow-up](../../docs/SECURITY_HARDENING_V964.md).
 

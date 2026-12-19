@@ -113,7 +113,7 @@ merely after a scanner reports a finding.
 
 ## 6. Audit evidence and maintenance
 
-The [29 November 2026 AI Scan report](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK)
+The [29 November 2026 AI Scan assessment](docs/security/ASSESSMENT-2026-11-29.md)
 (AI Scan v1.7.8, public default branch, 512 files) reports A / 100 out of 100,
 rounded from 99.53; 9 low findings, 6 informational notes, 15 passed checks,
 56 not applicable and 1 failed. Unverified or blocked checks do not reduce

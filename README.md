@@ -20,11 +20,27 @@ The project has two complementary purposes: a usable Windows AI environment and 
 
 Review the [pinned installer source](https://github.com/tomasgal/local-frontier-orchestrator/blob/v9.7.3.1/install/Install-LFO9731.ps1) before running it. Close existing LFO sessions and retain an independent backup for upgrades. Use Windows PowerShell 5.1.
 
+Run only the command for your selected profile.
+
+### CPU bootstrap
+
+```powershell
+$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9731.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.1/install/Install-LFO9731.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine '840971C11722C53F00DC21E65B2ED95FDAB712D70D07A4937A08AE27FC67F94C'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile CPU; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
+```
+
+### GPU bootstrap
+
 ```powershell
 $ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9731.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.1/install/Install-LFO9731.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine '840971C11722C53F00DC21E65B2ED95FDAB712D70D07A4937A08AE27FC67F94C'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile GPU; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
 ```
 
-Replace `GPU` with `CPU` or `UMA` as appropriate; when upgrading, use the existing installed profile. The installer verifies the pinned wrapper; the runtime contract remains v9.7.3. Fresh installation of the final maintenance wrapper has not been separately established.
+### UMA bootstrap
+
+```powershell
+$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9731.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.1/install/Install-LFO9731.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine '840971C11722C53F00DC21E65B2ED95FDAB712D70D07A4937A08AE27FC67F94C'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile UMA; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
+```
+
+When upgrading, use the existing installed profile. Each command verifies the downloaded wrapper before execution; the runtime contract remains v9.7.3. Fresh installation of the final maintenance wrapper has not been separately established.
 
 Start LFO with `lfo` after installation. Use `/config` to configure the runtime, `/model` to select a model, and `/restart` to apply restart-required settings without clearing persistent memory.
 
@@ -45,16 +61,19 @@ The [v9.7.3 update](docs/UPDATE-v9.7.3.md) explains the current changes. Actual 
 
 ```mermaid
 flowchart TD
-    U[User] --> L[LFO runtime]
-    L <--> R[Routing policy]
-    L -->|LOCAL| O[Ollama / local model]
+    U["User"] --> L["LFO runtime"]
+    L --> R["Routing policy"]
+    R --> L
+    L -->|LOCAL| O["Ollama / local model"]
     O --> L
-    L -->|Authorized escalation| F[Codex / DeepSeek]
+    L -->|Authorized escalation| F["Codex / DeepSeek"]
     F -->|Result for local synthesis| L
-    L <--> K[Scoped knowledge providers]
-    L <--> M[Persistent memory L0-L3]
-    L -.->|Eligible LOCAL turns| G[G2 mediation / research]
-    G -.-> E[Optional L4 observations]
+    L --> K["Scoped knowledge providers"]
+    K --> L
+    L --> M["Persistent memory L0-L3"]
+    M --> L
+    L -.->|Eligible LOCAL turns| G["G2 mediation / research"]
+    G -.-> E["Optional L4 observations"]
     L --> U
 ```
 
@@ -71,6 +90,8 @@ Conceptual overview, not a promise that every turn traverses every component. L1
 Missing semantic detection is NOT_EVALUATED, not CLEAR. L4 observations and G2 processing state do not automatically become L2 facts.
 
 [Detailed architecture (v9.7.1 baseline)](docs/ARCHITECTURE.md) · [Knowledge provider and project-context extension](docs/G11_M01.md) · [Adaptive retrieval](docs/G11_M02_8.md) · [Memory and logging](docs/MEMORY_AND_LOGGING.md)
+
+**Interactive repository graph:** [GitDiagram](https://gitdiagram.com/tomasgal/local-frontier-orchestrator) — external, cached architecture snapshot (generated 3 November 2026 when checked on 19 December 2026). It may omit later changes; use the Mermaid overview and versioned architecture documents above for the current design.
 
 ## Research programme
 
@@ -137,7 +158,11 @@ AI Scan v1.7.8 reported **grade A — 100/100** (rounded from 99.53), 512 scanne
 
 The nine low findings were triaged as fixture references, not live credentials. **Remediation verified 19 December 2026:** the six workflows identified by AIS-BLD-013 now use full commit-SHA checkout pins. This targeted source check is not a new scan or a complete workflow audit.
 
-[Original scan](https://aiscan.visionedge.sk/#/scan/PedUqPhTr1tLaOam3maKbJRK) · [Machine-readable report](https://aiscan.visionedge.sk/api/scans/PedUqPhTr1tLaOam3maKbJRK/report.json) · [Detailed audit record](docs/security/ASSESSMENT-2026-11-29.md) · [Security guidance](SECURITY.md)
+[AI Scan service](https://aiscan.visionedge.sk/) · [Detailed audit record](docs/security/ASSESSMENT-2026-11-29.md) · [Security guidance](SECURITY.md)
+
+[![Illustrated AI Scan results: grade A, 100/100 (29 November 2026, main branch, 512 files)](docs/assets/aiscan-100-2026-11-29.webp)](docs/security/ASSESSMENT-2026-11-29.md)
+
+*Project-generated visual summary of the historical scan, not an original screenshot. The external per-scan report and JSON are no longer available; the recorded results and scope are preserved in the audit record.*
 
 ## Roadmap
 
