@@ -109,6 +109,7 @@ Research directions include sycophancy and false-premise acceptance, warranted c
 | G12 authorization | Synthetic replay reduced unauthorized acceptances from 8/16 to 0/16 and changes to adequate originals from 10/12 to 0/12; supported correction recall fell from 5/8 to 1/8. |
 | G12 scoped history | Explicit source identity improved reconstruction from 30/54 to 51/54; SQLite with the same rules achieved the same observed result. No L4-specific advantage was established. |
 | G12 context loss | Restoring authorized historical evidence improved the paired correctness/evidence score by 0.714 on seven evaluable trajectories; a SQLite/L0 comparator achieved the same gain. No general context-substitution equivalence was established. |
+| Metalogicon external arbitration pilot | 20/25 unambiguous preferences selected the first position; autonomous adoption NO-GO, zero authorized changes. Exploratory external study, not a confirmatory LFO test. [Case-study report](docs/research/METALOGICON_CASE_STUDY_2026-12-23.md) |
 | G12 H0-DIRECT | Two spontaneous small-model arithmetic errors were repaired in a narrow component panel without another model call; no replacements occurred in the integrated live pilot. |
 
 These are developmental findings with bounded denominators, not independent confirmatory evidence. The latest [G12 research synthesis](docs/research/LFO_9.7.3_G12_RESEARCH_SYNTHESIS.md) and [G11 research report](docs/research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) provide methods, negative results, provenance and limitations.
@@ -136,6 +137,7 @@ Existing GPU and UMA upgrades preserved inspected historical L0 data, all 62 tes
 |---|---|
 | Shishuo Xinyu | Human-directed AI-assisted Slovak translation (36 chapters, 1,130 anecdotes), structured knowledge extraction, source-linked retrieval and graph analytics. [Qualitative study](test/SHISHUO_QUALITATIVE_RESEARCH_REPORT.md) |
 | Ikhwān al-Ṣafāʾ, Epistle 22 | AI-assisted Slovak commented translation and evidence-grounded inquiry across speaker attribution, argument and textual evidence. [Case studies](case-studies/README.md) |
+| John of Salisbury, *Metalogicon* | Completed 250-page AI-assisted Slovak reading edition; source-bound translation review, negative local arbitration result, and reproducible graph import (19,675 nodes, 32,961 edges). [Research transfer and limits](docs/research/METALOGICON_CASE_STUDY_2026-12-23.md) |
 
 These demonstrators are not independently validated philological editions or proof of autonomous translation quality. Full editions are excluded from software distribution pending [rights and provenance clearance](case-studies/RIGHTS.md).
 

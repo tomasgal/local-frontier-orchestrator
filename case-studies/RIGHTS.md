@@ -2,6 +2,10 @@
 
 **Publication blocked for both PDFs and both Markdown editions.** The original explanatory text in this directory is offered under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) to the extent the LFO contributors control those rights. Credit LFO contributors, name the document, link its source revision and license, and indicate changes. This grant excludes third-party material, the underlying editions, translations pending clearance, images, fonts, software and datasets. No blanket relicensing of historical material is intended.
 
+## Metalogicon (third demonstrator, 23 December 2026)
+
+The completed 250-page C135 reading edition has been published separately from LFO. Its full text, source and comparative editions, graph/data, images and model outputs remain excluded from this repository and its release distributions. The separate publication is not proof of redistribution clearance. Review rights for modern critical texts and professional translations, scholarly excerpts, new illustrations, fonts and attribution before any repository distribution. The new research summary contains only original methodological discussion and aggregated observations; it does not license the underlying material.
+
 ## Source chain and SHA-256
 
 | Local reading copy | SHA-256 |

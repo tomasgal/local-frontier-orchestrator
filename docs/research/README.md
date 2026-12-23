@@ -13,6 +13,7 @@ LFO is a research instrument for studying epistemic mediation, human–AI intera
 | Earlier G2 studies | [Implementation report](../../research/g2/G2_IMPLEMENTATION_REPORT.md), [controller contract](../G2_EPISTEMIC_CONTROLLER_V97.md) |
 | Qwen3.5 4B quantization | [Exploratory compatibility and pilot report](QWEN35_4B_Q4_Q6_PILOT_2026-12-15.md) |
 | Shishuo corpus research | [Qualitative report](../../test/SHISHUO_QUALITATIVE_RESEARCH_REPORT.md), [evaluation suite](../../test/README.md); independent semantic and cross-book validation remain open |
+| Metalogicon literary demonstrator (23 Dec 2026) | [External case study and research transfer](METALOGICON_CASE_STUDY_2026-12-23.md); completed reading edition, negative autonomous arbitration, technical graph import PASS; independent semantic and philological validation open |
 | Runtime priority | [Counterbalanced host experiment](../RUNTIME_PRIORITY_EXPERIMENT_V963.md); host-specific scope |
 
 ## Conceptual framework and methods

@@ -14,6 +14,10 @@ The items below are dissemination outputs and venues. They should not be read as
 - **Informačné interakcie — conference poster** — poster dissemination of the *Balancing the Loop* research programme, archived on Zenodo:  
   https://zenodo.org/records/24287930
 
+## Applied literary demonstrators
+
+- **John of Salisbury, Metalogicon (23 December 2026)** — third completed AI-assisted Slovak reading edition after Shishuo Xinyu and Ikhwān al-Ṣafāʾ, published outside the software repository. [Applied case study and research implications](research/METALOGICON_CASE_STUDY_2026-12-23.md) document negative arbitration evidence, source-bound authorization and deterministic graph validation. This is a demonstrator, not peer-reviewed or confirmatory mediator evidence.
+
 ## Relationship to reproducibility artifacts
 
 Research dissemination is intentionally kept separate from runtime validation and software-release evidence.
