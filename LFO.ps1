@@ -84,7 +84,6 @@ function Resolve-LfoInstallRoot {
         ". Pass -InstallRoot <path> if your LFO bootstrap root is elsewhere.")
 }
 
-$script:Lfo963Version = '9.7.3'
 
 function Get-LfoInstallState {
     param([Parameter(Mandatory=$true)][string]$InstallRoot)
@@ -571,7 +570,7 @@ if (-not [string]::IsNullOrWhiteSpace($BaseUriOverride)) {
     $lfo963FrontierSuppressed = $false
     if ($BatchLocalOnly -and $route -eq 'FRONTIER') {
         $lfo963FrontierSuppressed = $true
-        $finalContent = '[LFO 9.6.8 benchmark: Qwen requested FRONTIER; frontier call suppressed.]'
+        $finalContent = '[LFO benchmark: Qwen requested FRONTIER; frontier call suppressed.]'
         $finalProducer = 'WRAPPER'
         $finalPhase = 'benchmark_frontier_suppressed'
         Write-Host "[batch LOCAL-ONLY] Qwen requested FRONTIER; Codex call suppressed." -ForegroundColor Yellow
@@ -621,7 +620,6 @@ if (-not [string]::IsNullOrWhiteSpace($BatchInputPath)) {
         $content = $content.Insert($loopPos, $batchBlock)
     }
 
-    $content = $content.Replace('Qwen local chat v9.6.2.', 'Qwen local chat v9.6.8.')
     $utf8 = New-Object System.Text.UTF8Encoding($false)
     [IO.File]::WriteAllText($DestinationPath, $content, $utf8)
     return $DestinationPath
@@ -1084,9 +1082,11 @@ function Invoke-LfoExperiment {
 
     $localOnly = $(if ($null -ne $plan.localOnly) { [bool]$plan.localOnly } else { $true })
 
+    . (Join-Path $state.AppRoot 'src/LfoBuild.ps1')
+    $env:LFO_INSTALL_ROOT=$InstallRoot
     $resolved = [ordered]@{
-        runtime = 'LFO 9.6.8'
-        base_runtime = 'v9.6.3 production launcher over accepted QwenChat semantics'
+        runtime = (Get-LfoBuild $state $state.AppRoot).Summary
+        base_runtime = $state.LFO.RuntimeContract
         experiment = [string]$plan.name
         definition = $experimentPathResolved
         started_at = (Get-Date).ToString('o')
@@ -1117,7 +1117,7 @@ function Invoke-LfoExperiment {
     $measuredPrompts = @(Get-LfoPromptArray $plan.workload.prompts)
 
     try {
-        Write-Host ("LFO 9.6.8 experiment: {0}" -f [string]$plan.name) -ForegroundColor Cyan
+        Write-Host ("LFO experiment: {0}" -f [string]$plan.name) -ForegroundColor Cyan
         Write-Host ("Device: {0}; model: {1}; repetitions: {2}" -f $device,[string]$modelSpec.Model,[int]$plan.repetitions)
         Write-Host ("Results: {0}" -f $runDir)
         Write-LfoExperimentProgress ("resolved install root: {0}" -f $InstallRoot) 'OK'
@@ -1579,7 +1579,7 @@ try {
 
         Write-Host ''
         Write-Host 'Local Frontier Orchestrator (LFO)' -ForegroundColor Cyan
-        Write-Host ('Runtime contract: '+$state.LFO.RuntimeContract+' | G2 and configuration manager.')
+        Show-LfoStartupBuild (Get-LfoBuild $state $state.AppRoot)
         Write-Host ("Install root: {0}" -f $resolvedInstallRoot)
         Write-Host ("Device:      {0} (requested: {1})" -f $resolvedDevice,$requestedDevice)
         Write-Host ("Model:       {0}" -f [string]$modelSpec.Model)
@@ -1605,6 +1605,7 @@ try {
         $psi.UseShellExecute = $false
         $psi.EnvironmentVariables['PSModulePath'] = Get-LfoDesktopModulePath $env:PSModulePath
         $psi.EnvironmentVariables['LFO_INTERACTIVE_RESTART'] = '1'
+        $psi.EnvironmentVariables['LFO_STARTUP_BUILD_SHOWN'] = '1'
         [void]$psi.EnvironmentVariables.Remove('LFO_KNOWLEDGE_QUESTION')
         if ($Question) { $psi.EnvironmentVariables['LFO_KNOWLEDGE_QUESTION'] = $Question }
         foreach ($name in @('LFO_L4_ENABLED','LFO_L4_ENDPOINT','LFO_L4_RUNTIME_CREDENTIAL','LFO_L4_OBSERVABILITY')) {
@@ -1638,7 +1639,7 @@ try {
     exit 0
 } catch {
     Write-Host ''
-    Write-Host 'LFO 9.7.3 FAILED' -ForegroundColor Red
+    Write-Host 'LFO FAILED' -ForegroundColor Red
     Write-Host $_.Exception.Message -ForegroundColor Red
     if ($VerbosePreference -ne 'SilentlyContinue' -and $_.ScriptStackTrace) {
         Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray

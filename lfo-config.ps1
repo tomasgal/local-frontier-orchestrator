@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$InstallRoot,[ValidateSet('Models','Inference','Routing','Epistemic','Memory','Hardware','Interface','Research','Services')][string]$Section='Epistemic',[switch]$Ascii)
+param([string]$InstallRoot,[ValidateSet('Models','Inference','Routing','Epistemic','Memory','Hardware','Interface','Research','Services','Privacy Advisor')][string]$Section='Epistemic',[switch]$Ascii)
 $ErrorActionPreference='Stop'
 if($PSVersionTable.PSEdition -eq 'Desktop'){
     $systemModules=Join-Path $PSHOME 'Modules'
@@ -22,5 +22,5 @@ $config=Import-PowerShellDataFile -LiteralPath ([string]$state.LFO.ConfigPath)
 $registry=Get-LfoConfigurationRegistry $config $state $root
 $path=Get-LfoConfigurationPath $InstallRoot
 $settings=Read-LfoConfiguration $registry $path
-Write-Host ('LFO Configuration Manager | Compatible with LFO v9.7.0 and later | Installed '+$state.LFO.RuntimeContract)
+Write-Host ('LFO Configuration Manager | '+(Get-LfoBuild $state $root).Summary)
 $null=Show-LfoConfigurationTui $registry $settings $path -Section $Section -Ascii:($Ascii -or $env:LFO_CONFIG_ASCII -eq '1')

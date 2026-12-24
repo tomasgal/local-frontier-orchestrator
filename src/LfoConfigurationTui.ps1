@@ -55,8 +55,8 @@ function Split-LfoConfigurationHelpText([string]$Text,[int]$Width){
 function Show-LfoConfigurationTui {
     param($Registry,[hashtable]$Values,[string]$Path,[string]$Section='Epistemic',[switch]$Session,[switch]$Ascii)
     $work=@{};foreach($id in $Values.Keys){$work[$id]=$Values[$id]}
-    $sections=@('Models','Inference','Routing','Epistemic','Memory','Hardware','Interface','Research','Services')
-    $icons=@(0xf1b2,0xf0eb,0xf074,0xf05b,0xf1c0,0xf2db,0xf108,0xf0c3,0xf085)
+    $sections=@('Models','Inference','Routing','Epistemic','Memory','Hardware','Interface','Research','Services','Privacy Advisor')
+    $icons=@(0xf1b2,0xf0eb,0xf074,0xf05b,0xf1c0,0xf2db,0xf108,0xf0c3,0xf085,0xf132)
     $si=[array]::IndexOf($sections,$Section);if($si -lt 0){$si=0}
     $ri=0;$offset=0;$focus=0;$status='Tab: panels | Enter: edit | arrows: navigate/change'
     $esc=[string][char]27
@@ -176,14 +176,15 @@ function Show-LfoConfigurationTui {
                     [void]$sb.Append($blue+$esc+'[2J')
                     $lastWidth=$width;$lastHeight=$height
                 }
-                $runtimeLabel = if($Registry['Runtime.Version']){'Installed '+$Registry['Runtime.Version'].Default}else{'LFO v9.7.0 and later'}
+                $runtimeLabel = if($Registry['Runtime.Version']){'Contract '+$Registry['Runtime.Version'].Default}else{'Contract unknown'}
                 [void]$sb.Append($esc+'[H'+$blue+(Fit (' LFO-CONFIG  |  '+$runtimeLabel) $width)+$esc+'[K')
                 [void]$sb.Append([Environment]::NewLine+$cyan+(Fit (' '+$sections[$si]+'  |  '+$(if($Session){'session + persistent'}else{'persistent settings'})) $width)+$esc+'[K'+$blue)
                 [void]$sb.Append([Environment]::NewLine+(Fit ($rule*$width) $width)+$esc+'[K')
                 for($i=0;$i -lt $rows;$i++){
                     $leftText=''
-                    if($i -lt $sections.Count){$glyph=if($Ascii){'>'}else{[string][char]$icons[$i]};$leftText=' '+$glyph+' '+$sections[$i]}
-                    $lc=if($i -eq $si){$cyan}else{$blue}
+                    $sectionIndex=$i+[Math]::Max(0,$si-$rows+1)
+                    if($sectionIndex -lt $sections.Count){$glyph=if($Ascii){'>'}else{[string][char]$icons[$sectionIndex]};$leftText=' '+$glyph+' '+$sections[$sectionIndex]}
+                    $lc=if($sectionIndex -eq $si){$cyan}else{$blue}
                     [void]$sb.Append([Environment]::NewLine+$lc+(Fit $leftText $left)+$blue+' | ')
                     $index=$i+$offset
                     if($index -lt $items.Count){
@@ -256,7 +257,7 @@ function Show-LfoConfigurationTui {
         }
     }
     while($true){
-        $runtimeLabel = if($Registry['Runtime.Version']){'Installed '+$Registry['Runtime.Version'].Default}else{'LFO v9.7.0 and later'}
+        $runtimeLabel = if($Registry['Runtime.Version']){'Contract '+$Registry['Runtime.Version'].Default}else{'Contract unknown'}
         Write-Host ('LFO-CONFIG | '+$runtimeLabel+' | '+$sections[$si]+' | '+$status)
         $items=@($Registry.Values|Where-Object Section -eq $sections[$si])
         for($i=0;$i -lt $items.Count;$i++){Write-Host ('{0,2} {1} = {2} [{3}]' -f ($i+1),$items[$i].DisplayLabel,(Format-LfoConfigurationDisplayValue $items[$i] (Get-LfoConfigurationValue $Registry $work $items[$i].Id)),$items[$i].Apply) -ForegroundColor $(if($items[$i].Dimmed){'DarkGray'}else{'Gray'})}

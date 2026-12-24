@@ -1,4 +1,5 @@
 # PS5.1 offline; no API call, no installed configuration or memory mutation.
+param([switch]$Privacy)
 $ErrorActionPreference='Stop'
 if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) { throw 'Use Windows PowerShell 5.1' }
 $root=Split-Path -Parent $PSScriptRoot
@@ -136,7 +137,7 @@ function Run-Handoff([string[]]$Clauses=@()) {
     $script:stages=New-Object 'System.Collections.Generic.List[object]'
     $script:errors=New-Object 'System.Collections.Generic.List[object]'
     $script:execution=[ordered]@{outcome='SUCCEEDED';cause_category='NONE';reason=$null}
-    Invoke-LfoFrontierHandoff $task '' $null $script:execution $script:errors $script:stages $Clauses
+    Invoke-LfoFrontierHandoff $task $script:fixtureAnchor $null $script:execution $script:errors $script:stages $Clauses
 }
 $previousKey=[Environment]::GetEnvironmentVariable('DEEPSEEK_API_KEY','Process')
 $credRoot=Join-Path ([IO.Path]::GetTempPath()) ('lfo-frontier-credentials-'+[guid]::NewGuid().ToString('N'))
@@ -241,7 +242,9 @@ try{if(([Management.Automation.PSCredential]::new('fixture',$s)).GetNetworkCrede
     $script:LfoUserSettings=@{'Frontier.Provider'='CODEX'}
     $r=Run-Handoff
     Check ($r.provider -ceq 'CODEX' -and $r.external_evidence_status -ceq 'REQUESTED' -and $script:codexCalls -eq 2) 'Switch back preserves Codex path'
+    if($Privacy){. (Join-Path $PSScriptRoot 'G13PrivacyCases.ps1')}
 } finally {
+    Stop-LfoPrivacyWorker
     [Environment]::SetEnvironmentVariable('DEEPSEEK_API_KEY',$previousKey,'Process')
     if(Test-Path -LiteralPath $credRoot){Remove-Item -LiteralPath $credRoot -Recurse -Force}
 }

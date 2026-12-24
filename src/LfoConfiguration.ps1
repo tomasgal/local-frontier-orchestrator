@@ -1,6 +1,8 @@
 # Shared data-only settings; bootstrap state and frozen contracts remain untouched.
 . (Join-Path $PSScriptRoot 'LfoG2ModelConfig.ps1')
 . (Join-Path $PSScriptRoot 'LfoModelControl.ps1')
+. (Join-Path $PSScriptRoot 'LfoBuild.ps1')
+. (Join-Path $PSScriptRoot 'LfoPrivacy.ps1')
 function Get-LfoConfigurationPath([string]$InstallRoot){Join-Path $InstallRoot 'config/user-settings.json'}
 function Get-LfoConfigurationRegistry {
     param([hashtable]$BaseConfig,$InstallState,[string]$RepositoryRoot)
@@ -14,8 +16,25 @@ function Get-LfoConfigurationRegistry {
     $hasL1M = $runtimeVersion -cmatch '^v9\.7\.[1-9][0-9]*(?:-|$)' -and
         (Test-Path -LiteralPath (Join-Path $RepositoryRoot 'src/LfoMetacognitiveRouting.ps1') -PathType Leaf)
     $g2Enabled = $InstallState.LFO.G2RuntimeEnabled -eq $true
+    $build=Get-LfoBuild $InstallState $RepositoryRoot
+    foreach($field in 'InstalledRelease','Source','Environment','Worktree'){
+        AddEntry ('Services.'+$field) 'Services' $build.$field 'string' @() 'Managed' $build.Summary $false
+    }
+    $levels=@('OFF','LOW','MEDIUM','HIGH')
+    $helpText='Global OFF disables every category. LOW uses rules, MEDIUM adds local CPU recognition, HIGH expands detection and can change meaning. INHERIT follows the global level. Misses are possible. Files and local memory remain unchanged. Detector errors block dispatch.'
+    AddEntry 'Privacy.Mode' 'Privacy Advisor' 'OFF' 'enum' $levels 'Live' 'Pseudonymize delegated FRONTIER prompts locally. No anonymity guarantee.'
+    $r['Privacy.Mode'].LongHelp=$helpText
+    $r['Privacy.Mode'].DisplayLabel='Global mode'
+    foreach($key in $script:LfoPrivacyCategories.Keys){
+        $id='Privacy.'+$key
+        $label=$script:LfoPrivacyCategories[$key]
+        AddEntry $id 'Privacy Advisor' 'INHERIT' 'enum' (@('INHERIT')+$levels) 'Live' ($label+' sensitivity for authorized outbound context.')
+        $r[$id].DisplayLabel=$label
+        $r[$id].LongHelp=$label+'. '+$helpText
+    }
     if ($runtimeVersion) {
-        AddEntry 'Runtime.Version' 'Services' $runtimeVersion 'string' @() 'Managed' 'Installed runtime. This manager supports LFO v9.7.0 and later.' $false
+        AddEntry 'Runtime.Version' 'Services' $runtimeVersion 'string' @() 'Managed' 'Runtime compatibility contract.' $false
+        $r['Runtime.Version'].DisplayLabel='Runtime contract'
         $capability = if (!$g2Enabled) { 'Not admitted by the installation' }
             elseif ($InstallState.LFO.DefaultProfile -eq 'UMA') { 'Deterministic; NPU/reviewer reference requires runtime checks' }
             else { 'Deterministic CPU/GPU; D2B and semantic NOT_EVALUATED' }
@@ -145,7 +164,7 @@ function ConvertTo-LfoConfigurationValue($Entry,$Value){
     if(-not $Entry.Editable){throw 'Managed setting is read-only.'}
     switch($Entry.Kind){
         'bool' {if($Value -isnot [bool]){throw 'Boolean required.'};return $Value}
-        'enum' {if(($Entry.Id -cin @('Models.ControlTokenIsolation','Models.G2.Arbitration') -and $Value -isnot [string]) -or $Value -cnotin $Entry.Choices){throw 'Unknown choice.'};return [string]$Value}
+        'enum' {if((($Entry.Id -like 'Privacy.*' -or $Entry.Id -cin @('Models.ControlTokenIsolation','Models.G2.Arbitration')) -and $Value -isnot [string]) -or $Value -cnotin $Entry.Choices){throw 'Unknown choice.'};return [string]$Value}
         'model' {if($Value -isnot [string]){throw 'Model id required'};Assert-LfoG2ModelId $Value;return [string]$Value}
         'auto-int' {
             if ($Value -is [string] -and $Value -ceq 'AUTO') { return 'AUTO' }

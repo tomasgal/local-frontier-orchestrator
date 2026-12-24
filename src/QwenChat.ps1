@@ -40,17 +40,23 @@ $script:LfoStreamShownPrefix = ''
 . (Join-Path $PSScriptRoot 'LfoDeepSeekProvider.ps1')
 $script:LfoUserSettings=@{}
 $script:LfoCtx1=$null
-# Batch does not load UI overlays. Respect just this safety preference.
+# Batch reads only safety preferences, preserving frozen research overlays.
 if($env:LFO_RUNTIME_BATCH -eq '1' -and $env:LFO_INSTALL_ROOT){
+    $installedState=Get-Content -LiteralPath (Join-Path $env:LFO_INSTALL_ROOT 'config/install-state.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     $pathCti=Join-Path $env:LFO_INSTALL_ROOT 'config/user-settings.json'
     if(Test-Path -LiteralPath $pathCti -PathType Leaf){
         $savedCti=(Read-LfoUtf8Text $pathCti|ConvertFrom-Json).settings
+        foreach($setting in $savedCti.PSObject.Properties){
+            if($setting.Name -like 'Privacy.*'){$script:LfoUserSettings[$setting.Name]=$setting.Value}
+        }
         if($savedCti.PSObject.Properties['Models.ControlTokenIsolation']){
             $script:LfoUserSettings['Models.ControlTokenIsolation']=$savedCti.'Models.ControlTokenIsolation'
             $null=Get-LfoControlTokenStatus
         }
     }
 }
+. (Join-Path $PSScriptRoot 'LfoPrivacy.ps1')
+. (Join-Path $PSScriptRoot 'LfoBuild.ps1')
 $script:LfoUserRegistry=$null
 $script:LfoUserSettingsPath=$null
 if($env:LFO_RUNTIME_BATCH -ne '1' -and $env:LFO_INSTALL_ROOT){
@@ -396,7 +402,7 @@ function Trim-Messages {
 # Explicit user control, not a broad negation classifier. Only an anchored
 # prohibition or the session command changes the normal routing policy.
 function Get-LfoRequestedRouteMode([string]$Prompt,[string]$Mode){
-    if($Prompt -match '(?i)^\s*(?:bez\s+pou[žz]itia\s+(?:frontier|extern[ýy]ch\s+zdrojov)|without\s+(?:using\s+)?(?:the\s+)?(?:frontier|external\s+sources))\b'){return 'LOCAL'}
+    if($Prompt -match '(?i)^\s*(?:bez\s+pou[Å¾z]itia\s+(?:frontier|extern[Ã½y]ch\s+zdrojov)|without\s+(?:using\s+)?(?:the\s+)?(?:frontier|external\s+sources))\b'){return 'LOCAL'}
     if($Mode -in @('LOCAL','FRONTIER')){return $Mode.ToUpperInvariant()}
     return 'AUTO'
 }
@@ -618,6 +624,7 @@ function Invoke-CodexReadOnly([string]$Prompt) {
         $stderr = $stderrTask.Result
 
         if ($p.ExitCode -ne 0) {
+            if($script:LfoUserSettings['Privacy.Mode'] -in @('LOW','MEDIUM','HIGH')){throw 'Codex process failed.'}
             $detail = ([string]$stderr).Trim()
             if ($detail.Length -gt 2000) { $detail = $detail.Substring($detail.Length - 2000) }
             throw ("codex exec exited with code {0}. {1}" -f $p.ExitCode, $detail)
@@ -637,6 +644,7 @@ function Invoke-CodexReadOnly([string]$Prompt) {
             if ($evt.type -eq 'turn.failed') {
                 $msg = [string]$evt.error.message
                 if (-not [string]::IsNullOrWhiteSpace($msg)) {
+                    if($script:LfoUserSettings['Privacy.Mode'] -in @('LOW','MEDIUM','HIGH')){throw 'Codex turn failed.'}
                     throw "codex exec turn failed: $msg"
                 }
             }
@@ -1943,6 +1951,8 @@ $recentContext
     $providerUsage=$null
     $externalEvidenceStatus='NONE'
     $frontierSw = [Diagnostics.Stopwatch]::StartNew()
+    $privacyMap=$null
+    $privacyBlocked=$false
     $frontierSuccess = $false
     try {
         # A call attempt is not evidence that Codex opened a source.
@@ -1954,6 +1964,25 @@ $recentContext
             $frontierResult = "[Deterministic provider replay; no live external verification.]`n" + $replayProvider.response
         } else {
             $selection=Get-LfoFrontierSelection
+            if($script:LfoUserSettings -and $script:LfoUserSettings.ContainsKey('Privacy.Mode') -and $script:LfoUserSettings['Privacy.Mode'] -cne 'OFF'){
+                try {
+                    if((Get-LfoControlTokenStatus 'FRONTIER').Requested -ceq 'ON'){Assert-LfoContentBoundary $codexPrompt 'frontier'}
+                    $policy=Get-LfoPrivacyPolicy $script:LfoUserSettings
+                    $protected=Invoke-LfoPrivacyWorker $codexPrompt $policy
+                    if(!$protected.payload -or $protected.payload.Length -gt [int]$script:Config.Frontier.MaxPromptChars){
+                        throw 'Privacy payload outside provider limit.'
+                    }
+                    $codexPrompt=$protected.payload
+                    $privacyMap=$protected.restore
+                    Write-Host ("[Privacy Advisor {0}: {1} substitutions]" -f $policy.Mode,$protected.count) -ForegroundColor Cyan
+                    $protected=$null
+                } catch {
+                    $privacyBlocked=$true
+                    Stop-LfoPrivacyWorker
+                    Write-Host '[Privacy Advisor failed. FRONTIER dispatch blocked. Try LOCAL.]' -ForegroundColor Red
+                    throw 'PRIVACY_BLOCKED'
+                }
+            }
             if ($selection.Provider -ceq 'DEEPSEEK') {
                 $providerMeta=[pscustomobject]@{provider='DEEPSEEK';status='attempted';requested_model=$selection.Model;reasoning_effort=$selection.Effort;web_tools_supported=$selection.WebSupported;web_tools_enabled=$selection.WebEnabled;web_tools_requested=$null;failure_code=$null;requested_max_tokens=$selection.MaxTokens;prompt_tokens=$null;completion_tokens=$null;reasoning_tokens=$null;safety_tokens=$null;visible_output_tokens=$null;finish_reason=$null;budget_exhausted=$null}
             } else {
@@ -1988,6 +2017,7 @@ $recentContext
             $safeCode=[string]$_.Exception.Message
             if ($safeCode -cmatch '\ADEEPSEEK_[A-Z0-9_]+\z') { $providerMeta.failure_code=$safeCode; Write-Host ('[DeepSeek: '+$safeCode+']') -ForegroundColor Yellow }
         }
+        if($privacyBlocked){$execution.reason='privacy-blocked'}
         Add-LfoRuntimeDiagnostic 'handoff' $execution.reason $_ $runtimeErrors
     } finally {
         $frontierSw.Stop()
@@ -1997,7 +2027,7 @@ $recentContext
     }
 
     if (-not $frontierSuccess) {
-        $finalContent = 'The FRONTIER request failed. Please try again.'
+        $finalContent = if($privacyBlocked){'Privacy Advisor blocked FRONTIER dispatch. Try LOCAL.'}else{'The FRONTIER request failed. Please try again.'}
         Add-LfoL0StageSource $stageSources 'FRONTIER' 'FRONTIER_RESPONSE' 'handoff' 'WRAPPER' $finalContent 'failed' -ProviderMetadata $providerMeta
         $finalPhase = 'frontier_failed'
     } else {
@@ -2070,6 +2100,10 @@ $recentContext
         }
     }
 
+    if($privacyMap -and $frontierSuccess){
+        $finalContent=Restore-LfoPrivacyAnswer $finalContent $privacyMap
+        $privacyMap=$null
+    }
     [pscustomobject]@{
         response = $r
         raw = $frontierResult
@@ -3186,7 +3220,7 @@ try {
             }catch{Write-Host '[G2 compute ledger failed; chat continues.]' -ForegroundColor Yellow}
         }
     }
-    Write-Host ('[G2 '+$script:LfoG2Controller.Mode+'; policy='+$script:LfoG2Controller.InterventionPolicy+'; /epistemic status]')
+    Write-Host ('[G2 controller mode='+$script:LfoG2Controller.Mode+'; policy='+$script:LfoG2Controller.InterventionPolicy+'; /epistemic status]')
 } catch {Write-Host '[G2 unavailable; chat continues.]' -ForegroundColor Yellow}
 $script:LfoG2P131BEnabled=$false
 $script:LfoG2P128Enabled=$false
@@ -3210,12 +3244,17 @@ if($script:LfoG2InstalledRequested){
             if (!(Test-LfoG2SamePath $script:DataRoot (Get-LfoProjectDataRoot $script:LfoBaseDataRoot $script:LfoProject))) { throw 'Installed G2 project path binding mismatch' }
             $admissionRoot = $script:LfoBaseDataRoot
         }
-        if(!(Test-LfoG2InstalledAdmission $installedState $runtimeInstallRoot $app $admissionRoot $ConfigPath $env:LFO_RUNTIME_BATCH)){throw 'Installed G2 disabled or path binding mismatch'}
-        if(!$script:LfoG2Controller -or !$script:MemoryEnabled -or !$script:L0StageSourcesEnabled){throw 'G2 requires durable L0 provenance'}
-        . (Join-Path $PSScriptRoot 'LfoG2P123Runtime.ps1')
-        $deterministicAdmitted=$true
-        $script:LfoG2P120Enabled=$true;$script:LfoG2P121Enabled=$true
-        $script:LfoG2P122Enabled=$true;$script:LfoG2P123Enabled=$true
+        if($installedState.LFO.G2RuntimeEnabled -isnot [bool]){throw 'Missing or invalid G2RuntimeEnabled'}
+        if(!$installedState.LFO.G2RuntimeEnabled){
+            Write-Host '[G2 installed runtime disabled by configuration.]'
+        }else{
+            if(!(Test-LfoG2InstalledAdmission $installedState $runtimeInstallRoot $app $admissionRoot $ConfigPath $env:LFO_RUNTIME_BATCH)){throw 'Installed G2 path binding mismatch'}
+            if(!$script:LfoG2Controller -or !$script:MemoryEnabled -or !$script:L0StageSourcesEnabled){throw 'G2 requires durable L0 provenance'}
+            . (Join-Path $PSScriptRoot 'LfoG2P123Runtime.ps1')
+            $deterministicAdmitted=$true
+            $script:LfoG2P120Enabled=$true;$script:LfoG2P121Enabled=$true
+            $script:LfoG2P122Enabled=$true;$script:LfoG2P123Enabled=$true
+        }
     }catch{
         Write-Host ('[G2 installed runtime unavailable; ordinary chat continues: '+$_.Exception.Message+']') -ForegroundColor Yellow
     }
@@ -3237,7 +3276,9 @@ if($script:LfoG2InstalledRequested){
                 $competencies.Semantic='NOT_EVALUATED';$competencies.SemanticReason='REFERENCE_POLICY_OR_ADAPTER_UNAVAILABLE'
             }
         }
-        Write-Host ('[G2 installed; typed D1 enabled={0}; D2b={1}; semantic detector={2}]' -f $deterministicAdmitted,$competencies.D2b,$competencies.Semantic)
+        if($deterministicAdmitted){
+            Write-Host ('[G2 installed; typed D1 enabled=True; D2b={0}; semantic detector={1}]' -f $competencies.D2b,$competencies.Semantic)
+        }
     }
 }elseif($env:LFO_G2_RUNTIME_OBSERVE -ceq '1' -and !$env:LFO_INSTALL_ROOT -and $script:LfoG2Controller -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled){
     try{
@@ -3315,8 +3356,12 @@ $script:PolicyFingerprint = Get-PolicyFingerprint
 if ($script:LfoP143Session -or $script:LfoP144Session) { return }
 Test-Ollama
 Write-Host ""
-$runtimeVersion = if ($installedState.LFO.RuntimeContract) { $installedState.LFO.RuntimeContract } elseif ($script:Config.RuntimeVersion) { $script:Config.RuntimeVersion } else { 'v9.7.0' }
-Write-Host "LFO local chat $runtimeVersion. Commands: /exit, /restart, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /kg, /model, /config, /help"
+$buildState=if($installedState){$installedState}else{@{LFO=@{RuntimeContract=$script:Config.RuntimeVersion}}}
+if($env:LFO_STARTUP_BUILD_SHOWN -ne '1'){
+    Show-LfoStartupBuild (Get-LfoBuild $buildState (Split-Path -Parent $PSScriptRoot))
+}
+Show-LfoPrivacyStatus $script:LfoUserSettings -Startup
+Write-Host "LFO local chat. Commands: /exit, /restart, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /kg, /model, /config, /help"
 Write-Host ("Streaming: {0}; routing mode: {1}. /stream on|off; /route auto|local|frontier" -f $script:LfoStreamEnabled,$script:LfoRouteMode)
 Write-Host ("Frontier provider: {0} (read-only, max 1 call per user turn)" -f (Get-LfoFrontierSelection).Provider)
 Write-Host "Routing: hard freshness/web gate + local model ROUTE: LOCAL/FRONTIER (no Ollama tools)"
@@ -3340,6 +3385,8 @@ $script:LfoImportQueue=$null
 function Open-LfoChatConfiguration([string]$Section){
     if(-not $script:LfoUserRegistry){Write-Host '[Configuration unavailable without installed state.]';return}
     if($env:LFO_EPISTEMIC_PROFILE){Write-Host '[Explicit research profile in use: persistent configuration menu disabled.]';return}
+    # A running DEV session can outlive a commit or a worktree edit.
+    Update-LfoBuildSettings $script:LfoUserRegistry $installedState
     $current=@{};foreach($id in $script:LfoUserSettings.Keys){$current[$id]=$script:LfoUserSettings[$id]}
     $current['Session.Think']=[bool]$script:ThinkEnabled
     $current['Session.Route']=$script:LfoRouteMode
@@ -3353,6 +3400,7 @@ function Open-LfoChatConfiguration([string]$Section){
     $new=Show-LfoConfigurationTui $script:LfoUserRegistry $current $script:LfoUserSettingsPath -Section $Section -Session -Ascii:($env:LFO_CONFIG_ASCII -eq '1')
     if($null -eq $new){return}
     $script:LfoUserSettings=$new
+    Show-LfoPrivacyStatus $new
     $script:ThinkEnabled=Get-LfoConfigurationValue $script:LfoUserRegistry $new 'Session.Think'
     $script:LfoRouteMode=Get-LfoConfigurationValue $script:LfoUserRegistry $new 'Session.Route'
     $stream=Get-LfoConfigurationValue $script:LfoUserRegistry $new 'Session.Stream'
@@ -3422,6 +3470,7 @@ function Show-LfoSlashHelp([string]$Command,[switch]$ExplicitHelp){
     Write-Host 'Use /help to list available commands.' -ForegroundColor Cyan
 }
 
+try {
 if ($KnowledgeQuestionFromEnvironment) { Invoke-Qwen $knowledgeQuestion; return }
 
 while ($true) {
@@ -3603,3 +3652,5 @@ while ($true) {
         }
     }
 }
+
+} finally { Stop-LfoPrivacyWorker }
