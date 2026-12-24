@@ -15,3 +15,23 @@ Terminal rendering: UTF-8 output is set while the full-screen UI is open and res
 Contextual footer: meaning, type-aware action and application effect are separate rows; F1 opens a paginated help screen showing the full explanation, current and default values. Help strings live in config/ConfigurationHelp.json, keyed by parameter ID, with typed fallback for new entries. Line fallback supports h<number>. The UI preserves its existing English terminology. Help does not change configuration semantics.
 
 Epistemic axes show their ID and canonical name together (for example, E1 - Integrity) in the parameter list and contextual help. The label is derived from EpistemicRegistry.psd1; persistent keys and CLI syntax remain unchanged.
+
+## Privacy Advisor
+
+Global `Privacy.Mode` defaults to OFF. OFF overrides every category, leaves delegated content unchanged and requires no Python installation, detector initialization or download. AUTO and FRONTIER can send context to external providers. Use LOCAL for secrets, identifying narratives and work that depends on exact hidden values.
+
+For any active level on CPU, GPU or UMA, close chat and run this optional step once per Windows account from a verified v9.7.3.3 installation. Adjust the root for a custom installation. Supply x64 Python 3.12 with py.exe, venv and pip. Keep that Python installation available.
+
+```powershell
+$root = Join-Path $env:LOCALAPPDATA 'LFO'
+$state = Get-Content (Join-Path $root 'config/install-state.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($state.SourceCommit -cne '3b511f4f85be5611191214716ca1a5ff18363d3d') { throw 'Check the installed release' }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $state.AppRoot 'install/Install-Privacy.ps1')
+if ($LASTEXITCODE) { throw 'Privacy setup failed' }
+```
+
+Setup downloads hash-locked Windows wheels from PyPI and PyTorch and verifies five files from [the Apache-2.0 model revision](https://huggingface.co/bardsai/eu-pii-anonimization-multilang-v3/tree/091984b5fbce4c161abc4776ed0f4e3206e1b374). LFO distributes the pins in `install/privacy-win312.lock` and `src/privacy-model.json`. The external decoder and weights are fetched directly. Model inference runs offline on CPU. Keep the directory at `%LOCALAPPDATA%\LFO-Privacy\9733`. To reinstall, close LFO and move that directory aside first.
+
+In `/config` choose Privacy Advisor. LOW uses rules. MEDIUM adds the existing quantized ONNX detector and boundary repairs. HIGH expands patterns and labels. Authentication, identifiers, contact, financial, names, location, sensitive and indirect categories each take INHERIT or an explicit level including OFF. Categories overlap. F1 shows help, F10 applies in chat, F2 persists settings and Esc discards unsaved edits.
+
+Protection covers the authorized delegated prompt, including any selected history and memory. Known aliases can be restored locally in the final answer except masked credentials. Edits can prevent restoration. A missing runtime, detector error, oversized input or 30-second worker timeout can block dispatch. Try LOCAL. Local logs and memory may retain originals. Codex read-only access still permits reading accessible files. The advisor cannot enforce filesystem confidentiality or anonymity.

@@ -1,6 +1,6 @@
 # LFO v9.7.3 — Windows bootstrap and upgrade
 
-Historical instructions for the immutable [v9.7.3 release](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3), published on 16 December 2026. For a current installation or upgrade, use the [v9.7.3.2 maintenance wrapper](RELEASE-v9.7.3.2.md), which fixes SurrealDB discovery while retaining the v9.7.3 runtime contract. Use Windows PowerShell 5.1. Close running LFO sessions and retain an independent backup of important data. Do not run an upgrade in a production installation just to test it.
+Historical instructions for the immutable [v9.7.3 release](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3), published on 16 December 2026. For a current installation or upgrade, use the [v9.7.3.3 maintenance wrapper](RELEASE-v9.7.3.3.md), which fixes SurrealDB discovery while retaining the v9.7.3 runtime contract. Use Windows PowerShell 5.1. Close running LFO sessions and retain an independent backup of important data. Do not run an upgrade in a production installation just to test it.
 
 ## Version identity
 
