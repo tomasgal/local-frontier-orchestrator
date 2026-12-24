@@ -1,11 +1,11 @@
 # Offline only. Import fixed reviewed statements, never execute a conversation or a model.
 . (Join-Path $PSScriptRoot 'G12Replay.ps1')
 $chat = [IO.File]::ReadAllText((Resolve-Path (Join-Path $PSScriptRoot '../../src/QwenChat.ps1')).Path).Replace([string][char]13,'')
-if ((Get-LfoG2ConstructionHash $chat) -cne '52fd46d9f81d4af703a6dd5eca7f54393917f657445b284da33dc6a82bc3309d') { throw 'Review wrapper source before changing the pinned slice' }
+if ((Get-LfoG2ConstructionHash $chat) -cne 'adfa8ecceb4dd4b37e10e53fa551f54a228ff35adfe723b107d880a3680de795') { throw 'Review wrapper source before changing the pinned slice' }
 $lines = $chat.Split([char]10)
-$script:G12P128 = [scriptblock]::Create(($lines[2844..2853] -join [char]10))
-$script:G12M04 = [scriptblock]::Create(($lines[2895..2898] -join [char]10))
-. ([scriptblock]::Create(($lines[1125..1138] -join [char]10)))
+$script:G12P128 = [scriptblock]::Create(($lines[2847..2856] -join [char]10))
+$script:G12M04 = [scriptblock]::Create(($lines[2898..2901] -join [char]10))
+. ([scriptblock]::Create(($lines[1126..1139] -join [char]10)))
 
 function Get-LfoG12Visible($Case,$Run,[ValidateSet('AR0-RAW','AR0-AUTH','AR1')]$Arm,
     [ValidateSet('P128','M04')]$Path='P128') {

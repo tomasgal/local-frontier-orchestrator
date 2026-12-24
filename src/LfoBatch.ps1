@@ -18,6 +18,7 @@ function Invoke-LfoBatchJob {
     Assert-LfoModelRequest $Json
     $packet=$Json|ConvertFrom-Json
     $options=$packet.options
+    if($options.num_predict -isnot [int] -and $options.num_predict -isnot [long]){throw 'Invalid output limit'}
     if($packet.stream -isnot [bool] -or $packet.stream -or $packet.tools -or $packet.model -match 'cloud|://' -or
        $options.num_predict -lt 1 -or $options.num_predict -gt 65536){throw 'Invalid local batch request'}
     if($Profile -eq 'Adaptive' -and ($null -eq $options.temperature -or $options.temperature -ne 0 -or $options.seed -ne 42)){
@@ -52,7 +53,7 @@ function Invoke-LfoBatchJob {
             Send-LfoBatchRequest $payload $ms $token $client $packet $Digest $Profile $state
         }
         $state=@{context=0}
-        $answer=Invoke-LfoRecovery -Json $Json -Phase batch -Send $send -Seconds $Seconds -Profile $Profile -Observed $state -Ceiling $Ceiling -Digest $Digest -Cancel $Cancel -History $history
+        $answer=Invoke-LfoRecovery -Json $Json -Phase batch -Send $send -Seconds $Seconds -Profile $Profile -Observed $state -Ceiling $Ceiling -Digest $Digest -JobKey $key -Cancel $Cancel -History $history
         $valid=& $Validate $answer
         if($valid -isnot [bool] -or !$valid){throw 'HOLD VALIDATION'}
         $result=[pscustomobject]@{key=$key;status='COMPLETE';attempts=$history;response=$answer}

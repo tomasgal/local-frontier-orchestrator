@@ -24,7 +24,7 @@ function Save-LfoIncident($Record,$Partial,[string]$Directory) {
 function Invoke-LfoRecovery {
     param([string]$Json,[string]$Phase,[scriptblock]$Send,[int]$Seconds=600,
           [ValidateSet('Frozen','Transport','Adaptive')]$Profile='Frozen',
-          $Observed=@{context=0},[int]$Ceiling=0,[string]$Digest,
+          $Observed=@{context=0},[int]$Ceiling=0,[string]$Digest,[string]$JobKey,
           [Threading.CancellationToken]$Cancel=[Threading.CancellationToken]::None,
           $History=[Collections.ArrayList]::new(),
           $Directory=(Join-Path $env:LOCALAPPDATA 'LFO-Recovery\incidents'))
@@ -41,7 +41,7 @@ function Invoke-LfoRecovery {
         $Cancel.ThrowIfCancellationRequested()
         $remaining=$Seconds*1000-[int]$timer.ElapsedMilliseconds
         if($remaining -le 0){throw 'HOLD DEADLINE'}
-        $entry=[ordered]@{operation=$id;phase=$Phase;attempt=$i;utc=[datetime]::UtcNow.ToString('o')
+        $entry=[ordered]@{operation=$id;job=$JobKey;phase=$Phase;attempt=$i;utc=[datetime]::UtcNow.ToString('o')
             model=$req.model;digest=$Digest;temperature=$opt.temperature;seed=$opt.seed;num_predict=$opt.num_predict}
         $original=$raw=$detail=$network=$r=$null
         $status=0
@@ -73,19 +73,19 @@ function Invoke-LfoRecovery {
             if($raw){try{$parsed=$raw|ConvertFrom-Json -ErrorAction Stop;if($parsed.error){$detail=$parsed.error}}catch{}}
         }
         $kind=Get-LfoFailure $r $status $detail $network
-        if($batch -and $r -and $r.model -cne $req.model){$kind='IDENTITY'}
+        if($batch -and $r -and (!$r.error -or $r.model) -and $r.model -cne $req.model){$kind='IDENTITY'}
         $entry.status=$status
         $entry.network=$network
         $entry.finish=$r.done_reason
         $entry.actualModel=$r.model
         $entry.evalCount=$r.eval_count
         $entry.elapsedMs=$timer.ElapsedMilliseconds
+        if($batch -and $timer.ElapsedMilliseconds -ge $Seconds*1000){$kind='DEADLINE'}
         $entry.failure=$kind
         $entry.decision='HOLD'
         if($raw -cmatch '^\s*\{\s*"error"\s*:\s*"(prediction aborted, token repeat limit reached|internal server error|server busy)"\s*\}\s*$'){$entry.body=$raw}
         $null=$History.Add($entry)
         $Cancel.ThrowIfCancellationRequested()
-        if($batch -and $timer.ElapsedMilliseconds -ge $Seconds*1000){$kind='DEADLINE'}
         if($kind -eq 'OK'){$entry.decision='VALIDATE';return $r}
         if($i -lt 3 -and $batch -and $Profile -ne 'Frozen'){
             if($kind -eq 'TRANSIENT'){$entry.decision='BACKOFF'}
