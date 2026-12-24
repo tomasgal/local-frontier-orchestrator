@@ -12,6 +12,7 @@ foreach ($statement in $ast.EndBlock.Statements) {
     }
 }
 . (Join-Path $repo 'src/LfoModelControl.ps1')
+. (Join-Path $repo 'src/LfoRecovery.ps1')
 . (Join-Path $repo 'src/LfoProjectContext.ps1')
 . (Join-Path $repo 'src/LfoStructuredMemory.ps1')
 . (Join-Path $repo 'src/LfoTurnTelemetry.ps1')
@@ -36,7 +37,7 @@ function Get-FrontierPolicyReason($Prompt) {
     return ''
 }
 function New-FixtureResponse([string]$Content, [string]$Done = 'stop') {
-    return [pscustomobject]@{message=@{content=$Content};done_reason=$Done;eval_count=1;eval_duration=1;prompt_eval_count=1}
+    return [pscustomobject]@{message=@{content=$Content};done=$true;done_reason=$Done;eval_count=1;eval_duration=1;prompt_eval_count=1}
 }
 function Invoke-QwenLocalApi {
     $script:Calls += 'local'

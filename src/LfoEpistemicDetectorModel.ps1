@@ -118,6 +118,7 @@ function Invoke-LfoEpistemicModelDetectorBatch {
     if($Protocol -ceq 'schema'){$bodyObj.format=Get-LfoModelDetectorFormat $AllowedLabels}else{$bodyObj.format='json'}
     $sw=[Diagnostics.Stopwatch]::StartNew()
     try{$resp=Invoke-LfoDetectorHttp -BaseUri $BaseUri -BodyObject $bodyObj -TimeoutSec $TimeoutSec}finally{$sw.Stop()}
+    if($resp.done_reason -in 'length','max_tokens' -or $resp.finish_reason -eq 'length'){throw 'HOLD LENGTH_LIMIT'}
     $parsed=@(ConvertFrom-LfoDetectorJson -Content ([string]$resp.message.content) -Cases $Cases -AllowedLabels $AllowedLabels)
     return [pscustomobject]@{
         Results=$parsed

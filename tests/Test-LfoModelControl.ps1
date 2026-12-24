@@ -9,6 +9,7 @@ function Reject([scriptblock]$action,$reason){
     throw "Expected $reason"
 }
 . "$root/src/LfoConfiguration.ps1"
+. "$root/src/LfoRecovery.ps1"
 . "$root/src/LfoProjectContext.ps1"
 . "$root/src/QwenMemory.ps1"
 . "$root/src/LfoG2TurnReview.ps1"

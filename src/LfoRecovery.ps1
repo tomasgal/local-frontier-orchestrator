@@ -1,0 +1,122 @@
+# Windows PowerShell 5.1. Only a pure batch job can opt into regeneration.
+function Get-LfoFailure($Response,[int]$Status,[string]$Detail,[string]$Network) {
+    if(($Status -ge 400 -and $Status -lt 500 -and $Status -notin 408,429) -or $Detail -match 'auth|integrity|digest|invalid|not found|permission|configuration|checksum'){return 'REJECTED'}
+    if($Status -in 200,500 -and $Detail -match '^\s*(prediction aborted,\s*)?token repeat limit reached\s*$'){return 'REPEAT'}
+    if($Status -in 408,429,502,503,504 -or ($Status -eq 500 -and (!$Detail -or $Detail -match 'busy|temporar|timeout|internal server error|unavailable')) -or
+       (!$Status -and $Network -in 'Timeout','ConnectionClosed','ReceiveFailure','ConnectFailure','ConnectionReset')){return 'TRANSIENT'}
+    if($Status -ne 200 -or $Detail -or $Response.error){return 'REJECTED'}
+    if($Response.done_reason -in 'length','max_tokens' -or $Response.finish_reason -in 'length','max_tokens'){return 'LENGTH_LIMIT'}
+    if($Response.done -isnot [bool] -or !$Response.done -or $Response.done_reason -cne 'stop' -or !$Response.message){return 'INCOMPLETE'}
+    return 'OK'
+}
+
+function Save-LfoIncident($Record,$Partial,[string]$Directory) {
+    # Never persist headers, request text, or arbitrary server error strings.
+    Add-Type -AssemblyName System.Security
+    $null=[IO.Directory]::CreateDirectory($Directory)
+    $files=@(Get-ChildItem -LiteralPath $Directory -Filter '*.incident' -File | Sort-Object LastWriteTimeUtc -Descending)
+    foreach($file in $files | Select-Object -Skip 99){[IO.File]::Delete($file.FullName)}
+    $payload=@{event=$Record;partial=$Partial}|ConvertTo-Json -Compress -Depth 12
+    $encrypted=[Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($payload),$null,'CurrentUser')
+    [IO.File]::WriteAllBytes((Join-Path $Directory ([guid]::NewGuid().ToString('N')+'.incident')),$encrypted)
+}
+
+function Invoke-LfoRecovery {
+    param([string]$Json,[string]$Phase,[scriptblock]$Send,[int]$Seconds=600,
+          [ValidateSet('Frozen','Transport','Adaptive')]$Profile='Frozen',
+          $Observed=@{context=0},[int]$Ceiling=0,[string]$Digest,
+          [Threading.CancellationToken]$Cancel=[Threading.CancellationToken]::None,
+          $History=[Collections.ArrayList]::new(),
+          $Directory=(Join-Path $env:LOCALAPPDATA 'LFO-Recovery\incidents'))
+    Set-StrictMode -Off
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    $req=ConvertFrom-Json -InputObject $Json -ErrorAction Stop
+    $opt=$req.options
+    $step=0
+    $grown=$false
+    $batch=$Phase -ceq 'batch'
+    $adaptive=$batch -and $Profile -eq 'Adaptive'
+    $id=[guid]::NewGuid().ToString('N')
+    for($i=1;$i -le 3;$i++){
+        $Cancel.ThrowIfCancellationRequested()
+        $remaining=$Seconds*1000-[int]$timer.ElapsedMilliseconds
+        if($remaining -le 0){throw 'HOLD DEADLINE'}
+        $entry=[ordered]@{operation=$id;phase=$Phase;attempt=$i;utc=[datetime]::UtcNow.ToString('o')
+            model=$req.model;digest=$Digest;temperature=$opt.temperature;seed=$opt.seed;num_predict=$opt.num_predict}
+        $original=$raw=$detail=$network=$r=$null
+        $status=0
+        try{
+            $r=& $Send $Json $remaining $Cancel
+            $status=200
+            $detail=[string]$r.error
+        }catch{
+            $original=$_
+            $ex=$_.Exception.GetBaseException()
+            $Cancel.ThrowIfCancellationRequested()
+            if($ex -is [Net.WebException]){
+                $network=[string]$ex.Status
+                if($ex.Response){
+                    $status=[int]$ex.Response.StatusCode
+                    try{
+                        $reader=[IO.StreamReader]::new($ex.Response.GetResponseStream())
+                        try{$raw=$reader.ReadToEnd()}finally{$reader.Dispose()}
+                    }finally{$ex.Response.Dispose()}
+                }
+            }elseif($ex -is [Net.Sockets.SocketException]){$network=[string]$ex.SocketErrorCode}
+            elseif($ex -is [TimeoutException] -or $ex -is [OperationCanceledException]){$network='Timeout'}
+            elseif($_.Exception.Data.Contains('http')){
+                $status=[int]$_.Exception.Data['http']
+                $raw=$_.Exception.Data['body']
+            }else{throw}
+            if(!$raw){$raw=$_.ErrorDetails.Message}
+            $detail=$raw
+            if($raw){try{$parsed=$raw|ConvertFrom-Json -ErrorAction Stop;if($parsed.error){$detail=$parsed.error}}catch{}}
+        }
+        $kind=Get-LfoFailure $r $status $detail $network
+        if($batch -and $r -and $r.model -cne $req.model){$kind='IDENTITY'}
+        $entry.status=$status
+        $entry.network=$network
+        $entry.finish=$r.done_reason
+        $entry.actualModel=$r.model
+        $entry.evalCount=$r.eval_count
+        $entry.elapsedMs=$timer.ElapsedMilliseconds
+        $entry.failure=$kind
+        $entry.decision='HOLD'
+        if($raw -cmatch '^\s*\{\s*"error"\s*:\s*"(prediction aborted, token repeat limit reached|internal server error|server busy)"\s*\}\s*$'){$entry.body=$raw}
+        $null=$History.Add($entry)
+        $Cancel.ThrowIfCancellationRequested()
+        if($batch -and $timer.ElapsedMilliseconds -ge $Seconds*1000){$kind='DEADLINE'}
+        if($kind -eq 'OK'){$entry.decision='VALIDATE';return $r}
+        if($i -lt 3 -and $batch -and $Profile -ne 'Frozen'){
+            if($kind -eq 'TRANSIENT'){$entry.decision='BACKOFF'}
+            if($adaptive -and $kind -eq 'REPEAT'){
+                $step++
+                $opt.temperature=0.2*$step
+                $opt.seed=42+$step
+                $entry.decision='SAMPLING'
+            }
+            if($adaptive -and $kind -eq 'LENGTH_LIMIT' -and !$grown -and $Observed.context -gt 0){
+                $next=[Math]::Min([int]$Ceiling,2*[int]$opt.num_predict)
+                $cap=New-LfoContextCapacity $opt.num_ctx $Observed.context
+                $budget=Measure-LfoContextBudget $req.messages $req.format ($next+128) $cap
+                $tail=([string]$r.message.thinking+[string]$r.message.content).Trim()
+                if($tail.Length -gt 1024){$tail=$tail.Substring($tail.Length-1024)}
+                if($next -gt $opt.num_predict -and $budget.Fits -and $r.prompt_eval_count -gt 0 -and
+                    ($r.prompt_eval_count+$next+128) -le $cap.Tokens -and $r.eval_count -eq $opt.num_predict -and
+                    $tail -and $tail -notmatch '(?s)(.{1,128})\1{4,}\s*$'){
+                    $opt.num_predict=$next
+                    $grown=$true
+                    $entry.decision='OUTPUT_BUDGET'
+                }
+            }
+        }
+        $partial=if($kind -eq 'LENGTH_LIMIT'){$r.message}else{$null}
+        Save-LfoIncident $entry $partial $Directory
+        if(!$batch -and $original -and !$status){throw $original}
+        if($entry.decision -eq 'HOLD'){throw "HOLD $kind"}
+        if($entry.decision -eq 'BACKOFF'){
+            $delay=[Math]::Min(250*$i,[int][Math]::Max(0,($Seconds*1000-$timer.ElapsedMilliseconds)))
+            if($Cancel.WaitHandle.WaitOne($delay)){$Cancel.ThrowIfCancellationRequested()}
+        }else{$Json=$req|ConvertTo-Json -Depth 20 -Compress}
+    }
+}

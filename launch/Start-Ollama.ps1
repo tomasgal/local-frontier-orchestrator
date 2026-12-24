@@ -30,7 +30,8 @@ try {
 } catch {}
 
 New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
-$stamp=Get-Date -Format 'yyyyMMdd-HHmmss'
+& (Join-Path $PSScriptRoot 'Limit-OllamaLogs.ps1') -LogDirectory $LogDirectory
+$stamp=Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $stdout=Join-Path $LogDirectory ('ollama-'+$stamp+'.stdout.log')
 $stderr=Join-Path $LogDirectory ('ollama-'+$stamp+'.stderr.log')
 

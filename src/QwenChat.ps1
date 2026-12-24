@@ -36,6 +36,7 @@ $script:LfoTurnRouteMode = 'AUTO'
 $script:LfoStreamEnabled = ($env:LFO_RUNTIME_DEVICE -eq 'UMA' -and $env:LFO_RUNTIME_BATCH -ne '1')
 $script:LfoStreamShownPrefix = ''
 . (Join-Path $PSScriptRoot 'LfoModelControl.ps1')
+. (Join-Path $PSScriptRoot 'LfoRecovery.ps1')
 . (Join-Path $PSScriptRoot 'LfoDeepSeekProvider.ps1')
 $script:LfoUserSettings=@{}
 $script:LfoCtx1=$null
@@ -1387,10 +1388,12 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
             if (!$replay) { throw "Unexpected replay model call: $Phase" }
             if ($replay.error) { throw [IO.IOException]::new([string]$replay.error) }
             $response = $replay
-        } elseif ($stream) {
-            $response=Invoke-LfoStreamChatApi $Phase $Body $phaseSw
-        }else{
-            $response=Invoke-RestMethod -Uri "$BaseUri/api/chat" -Method Post -ContentType 'application/json; charset=utf-8' -Body (ConvertTo-LfoModelBytes $Body) -TimeoutSec $TimeoutSec
+        } else {
+            $response=Invoke-LfoRecovery -Json $Body -Phase $Phase -Seconds $TimeoutSec -Send {
+                param($payload)
+                if($stream){return Invoke-LfoStreamChatApi $Phase $payload $phaseSw}
+                Invoke-RestMethod -Uri "$BaseUri/api/chat" -Method Post -ContentType 'application/json; charset=utf-8' -Body (ConvertTo-LfoModelBytes $payload) -TimeoutSec $TimeoutSec -ErrorAction Stop
+            }
         }
         if ($ctx1Check -and $script:LfoCtx1.Context -gt 0) {
             $afterCtx1=Get-LfoRuntimeContextCapacity
