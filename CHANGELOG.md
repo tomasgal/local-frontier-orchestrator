@@ -10,6 +10,7 @@ Apache-2.0 introduced for original LFO software and technical documentation on m
 
 | Release | Principal contribution |
 |---|---|
+| **[v9.7.3.2](docs/RELEASE-v9.7.3.2.md)** | Local inference recovery, validated batch checkpoints and Ollama log rotation |
 | **[v9.7.3.1](docs/RELEASE-v9.7.3.1.md)** | Bootstrap maintenance: account-safe SurrealDB discovery; runtime contract remains v9.7.3 |
 | **[v9.7.3](docs/RELEASE-v9.7.3.md)** | Configurable frontier providers and inference budgets; isolated G12 experimental arbitration and consolidation; credential and bootstrap usability |
 | **[v9.7.2.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2.1)** | Maintenance: restart, model-neutral console, in-place upgrade and Windows compatibility |

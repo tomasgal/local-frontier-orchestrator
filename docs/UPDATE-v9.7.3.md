@@ -2,7 +2,7 @@
 
 **Release retrospective · 16 December 2026**
 
-[Current immutable release v9.7.3.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3.1) · [Pinned installation](RELEASE-v9.7.3.1.md) · [Original v9.7.3 release notes](RELEASE-v9.7.3.md) · [G12 research synthesis](research/LFO_9.7.3_G12_RESEARCH_SYNTHESIS.md)
+[Historical maintenance release v9.7.3.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3.1) · [Pinned installation](RELEASE-v9.7.3.1.md) · [Original v9.7.3 release notes](RELEASE-v9.7.3.md) · [G12 research synthesis](research/LFO_9.7.3_G12_RESEARCH_SYNTHESIS.md)
 
 LFO 9.7.2 introduced the typed knowledge-provider, evidence and adaptive-retrieval architecture on which later work could build. Version 9.7.3 extends the operational system with provider choice, explicit inference budgets and a safer upgrade path. In parallel, G12 investigates when a mediator has sufficient grounds to change an answer and how selective historical evidence can support a local model. Technical implementation, experimental availability and demonstrated epistemic efficacy remain separate claims.
 
@@ -89,6 +89,6 @@ In total, all 62 inspected historical SQLite rows and 12 tested retrieval aliase
 | Maintenance installer source | `6a3f4f941bbff285bacc503718119a452f45937c` |
 | Maintenance installer Git blob | `3be94c01c1da22c055b180ce9f71804fc60bacdd` |
 
-The maintenance runtime contract remains v9.7.3. Use the [version-pinned bootstrap](RELEASE-v9.7.3.1.md), rather than moving-main installer code, for new upgrades. An existing functioning v9.7.3 installation upgraded with the local discovery repair does not require another installation solely for that fix.
+The maintenance runtime contract remains v9.7.3. Use the [version-pinned bootstrap](RELEASE-v9.7.3.2.md), rather than moving-main installer code, for new upgrades. An existing functioning v9.7.3 installation upgraded with the local discovery repair does not require another installation solely for that fix.
 
 G12 is technically closed; confirmatory empirical acceptance remains HOLD. The next planned functional version is v9.7.4 (offline Kiwix knowledge infrastructure and evidence-aware status). General retrieval/generation validation and broader evidence-operation routing remain separate later research goals. This retrospective is documentation on main, not a change to an immutable release, an authorization to run further experiments, or a claim that those future capabilities are already implemented.

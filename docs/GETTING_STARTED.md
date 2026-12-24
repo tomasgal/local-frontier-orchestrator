@@ -1,16 +1,16 @@
 # Getting started with LFO
 
-[Home](../README.md) · [Latest pinned installation](RELEASE-v9.7.3.1.md)
+[Home](../README.md) · [Latest pinned installation](RELEASE-v9.7.3.2.md)
 
 ## 1. Select the reference profile
 
-Use Windows PowerShell 5.1. CPU and GPU provision or reuse the reference 4B model; UMA requires compatible existing native Ollama and the existing reference model store. NPU is optional. For an existing installation use the same installed profile, close sessions and retain an independent backup. Consult the [release-specific prerequisites and migration boundary](BOOTSTRAP_V9.7.3.md) and the [maintenance wrapper](RELEASE-v9.7.3.1.md).
+Use Windows PowerShell 5.1. CPU and GPU provision or reuse the reference 4B model; UMA requires compatible existing native Ollama and the existing reference model store. NPU is optional. For an existing installation use the same installed profile, close sessions and retain an independent backup. Consult the [release-specific prerequisites and migration boundary](BOOTSTRAP_V9.7.3.md) and the [maintenance wrapper](RELEASE-v9.7.3.2.md).
 
 ## 2. Install or upgrade
 
-Use the version-pinned wrapper and checksum in [Quick start](../README.md#quick-start) or [the maintenance release](RELEASE-v9.7.3.1.md#pinned-installation). Review the script before execution. Use `-SkipLaunch` to prepare without starting chat, or `-LaunchExisting` for a matching prepared installation. Do not change data paths or bypass an installer rejection merely to force an upgrade.
+Use the version-pinned wrapper and checksum in [Quick start](../README.md#quick-start) or [the maintenance release](RELEASE-v9.7.3.2.md#pinned-installation). Review the script before execution. Use `-SkipLaunch` to prepare without starting chat, or `-LaunchExisting` for a matching prepared installation. Do not change data paths or bypass an installer rejection merely to force an upgrade.
 
-The final v9.7.3.1 wrapper passed targeted regression, preflight and synthetic migration/rollback; existing production installations exercised the equivalent local repair. A separate fresh-host acceptance of the final wrapper is not claimed.
+The v9.7.3.2 wrapper was exercised on an existing UMA installation. Core GPU deployment and its minimal smoke test are deferred. Fresh-host acceptance remains separate.
 
 ## 3. First use
 

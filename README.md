@@ -2,7 +2,7 @@
 
 **Local-first AI orchestration and an open-source research platform for epistemic mediation, human–AI interaction, and evidence-grounded reasoning.**
 
-[Latest immutable release: v9.7.3.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3.1) · [Apache-2.0](LICENSE) · [Research programme](docs/research/README.md) · [Documentation](docs/README.md) · [Citation](CITATION.cff)
+[Latest immutable release: v9.7.3.2](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3.2) · [Apache-2.0](LICENSE) · [Research programme](docs/research/README.md) · [Documentation](docs/README.md) · [Citation](CITATION.cff)
 
 LFO runs language models locally through Ollama, maintains persistent, evidence-linked memory, and can selectively delegate tasks to a frontier AI provider. It is designed for sustained local assistance, document and corpus analysis, and experiments on the reliability of human–AI reasoning.
 
@@ -18,33 +18,33 @@ The project has two complementary purposes: a usable Windows AI environment and 
 | GPU | Discrete GPU with compatible Ollama; reference 4B model |
 | UMA | Unified-memory systems; compatible native Ollama and an existing reference model store required; NPU optional |
 
-Review the [pinned installer source](https://github.com/tomasgal/local-frontier-orchestrator/blob/v9.7.3.1/install/Install-LFO9731.ps1) before running it. Close existing LFO sessions and retain an independent backup for upgrades. Use Windows PowerShell 5.1.
+Review the [pinned installer source](https://github.com/tomasgal/local-frontier-orchestrator/blob/v9.7.3.2/install/Install-LFO9732.ps1) before running it. Close existing LFO sessions and retain an independent backup for upgrades. Use Windows PowerShell 5.1.
 
 Run only the command for your selected profile.
 
 ### CPU bootstrap
 
 ```powershell
-$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9731.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.1/install/Install-LFO9731.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine '840971C11722C53F00DC21E65B2ED95FDAB712D70D07A4937A08AE27FC67F94C'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile CPU; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
+$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9732.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.2/install/Install-LFO9732.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine 'D28D78F4EADBFADCA199A0D1E1BAF3E24073EF418CBC0FB91A606B9F4F658204'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile CPU; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
 ```
 
 ### GPU bootstrap
 
 ```powershell
-$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9731.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.1/install/Install-LFO9731.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine '840971C11722C53F00DC21E65B2ED95FDAB712D70D07A4937A08AE27FC67F94C'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile GPU; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
+$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9732.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.2/install/Install-LFO9732.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine 'D28D78F4EADBFADCA199A0D1E1BAF3E24073EF418CBC0FB91A606B9F4F658204'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile GPU; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
 ```
 
 ### UMA bootstrap
 
 ```powershell
-$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9731.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.1/install/Install-LFO9731.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine '840971C11722C53F00DC21E65B2ED95FDAB712D70D07A4937A08AE27FC67F94C'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile UMA; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
+$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9732.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.2/install/Install-LFO9732.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine 'D28D78F4EADBFADCA199A0D1E1BAF3E24073EF418CBC0FB91A606B9F4F658204'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile UMA; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
 ```
 
 When upgrading, use the existing installed profile. Each command verifies the downloaded wrapper before execution; the runtime contract remains v9.7.3. Fresh installation of the final maintenance wrapper has not been separately established.
 
 Start LFO with `lfo` after installation. Use `/config` to configure the runtime, `/model` to select a model, and `/restart` to apply restart-required settings without clearing persistent memory.
 
-[Getting started](docs/GETTING_STARTED.md) · [Pinned installation and upgrade details](docs/RELEASE-v9.7.3.1.md) · [v9.7.3 release notes](docs/RELEASE-v9.7.3.md)
+[Getting started](docs/GETTING_STARTED.md) · [Pinned installation and upgrade details](docs/RELEASE-v9.7.3.2.md) · [v9.7.3 release notes](docs/RELEASE-v9.7.3.md)
 
 ## Capabilities
 
@@ -145,7 +145,7 @@ These demonstrators are not independently validated philological editions or pro
 
 The research record preserves versioned protocols, frozen release tags, development evidence, matched comparisons and negative results. See [research and reproducibility resources](docs/research/README.md).
 
-Use [CITATION.cff](CITATION.cff) for the archived software citation and report the exact release, model, configuration and source revision used in an experiment. The [Zenodo software DOI 10.5281/zenodo.23373391](https://doi.org/10.5281/zenodo.23373391) identifies **v9.6.2**, not v9.7.3.1. See [dissemination](docs/DISSEMINATION.md) for additional publications.
+Use [CITATION.cff](CITATION.cff) for the archived software citation and report the exact release, model, configuration and source revision used in an experiment. The [Zenodo software DOI 10.5281/zenodo.23373391](https://doi.org/10.5281/zenodo.23373391) identifies **v9.6.2**, not v9.7.3.2. See [dissemination](docs/DISSEMINATION.md) for additional publications.
 
 ## Security and privacy
 

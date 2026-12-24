@@ -4,7 +4,7 @@
 
 | Need | Start here |
 |---|---|
-| Install and use LFO | [Getting started](GETTING_STARTED.md), [v9.7.3.1 pinned installation](RELEASE-v9.7.3.1.md) |
+| Install and use LFO | [Getting started](GETTING_STARTED.md), [v9.7.3.2 pinned installation](RELEASE-v9.7.3.2.md) |
 | Configure runtime | [v9.7.3 bootstrap/configuration](BOOTSTRAP_V9.7.3.md), [configuration manager reference](LFO_CONFIG_V97.md) |
 | Understand the design | [Architecture (v9.7.1 baseline)](ARCHITECTURE.md), [knowledge provider/project contexts](G11_M01.md), [adaptive retrieval](G11_M02_8.md), [v9.7.3 changes](UPDATE-v9.7.3.md) |
 | Understand storage | [Memory and logging](MEMORY_AND_LOGGING.md), [memory strategy](MEMORY_STRATEGY.md) |
