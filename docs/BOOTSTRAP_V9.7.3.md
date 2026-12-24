@@ -1,6 +1,6 @@
 # LFO v9.7.3 — Windows bootstrap and upgrade
 
-The commands below are valid after publication of the immutable `v9.7.3` release. Use Windows PowerShell 5.1. Close running LFO sessions and retain an independent backup of important data. Do not run an upgrade in a production installation just to test it.
+Historical instructions for the immutable [v9.7.3 release](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3), published on 16 December 2026. For a current installation or upgrade, use the [v9.7.3.1 maintenance wrapper](RELEASE-v9.7.3.1.md), which fixes SurrealDB discovery while retaining the v9.7.3 runtime contract. Use Windows PowerShell 5.1. Close running LFO sessions and retain an independent backup of important data. Do not run an upgrade in a production installation just to test it.
 
 ## Version identity
 
@@ -16,6 +16,7 @@ Download and review the versioned wrapper, then run one profile:
 
 ```powershell
 Invoke-WebRequest -UseBasicParsing "https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3/install/Install-LFO973.ps1" -OutFile "$env:TEMP\Install-LFO973.ps1" -ErrorAction Stop
+if((Get-FileHash "$env:TEMP\Install-LFO973.ps1" -Algorithm SHA256).Hash -ine '246C1B34558C4C407AB5646CE82218765B05EDB3C3C93E0DDFB70B758D172F54'){throw 'Checksum mismatch'}
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\Install-LFO973.ps1" -Profile CPU -PreflightOnly
 ```
 

@@ -1,4 +1,4 @@
-# LFO v9.7.3.1 â€” bootstrap maintenance
+# LFO v9.7.3.1 - bootstrap maintenance
 
 This maintenance release fixes SurrealDB executable discovery in multi-account Windows environments. The chat runtime contract remains `v9.7.3`; there are no changes to inference, experimental profiles, memory schema, credentials or epistemic behavior.
 
@@ -22,3 +22,8 @@ Substitute `CPU` or `UMA` for `GPU` as appropriate. `-SkipLaunch` prepares the i
 ## Acceptance scope
 
 Targeted Windows PowerShell 5.1 regression of the real discovery block (synthetic access denial, path precedence, invalid version and exit, fallback), CPU/GPU preflight, pin rejection, and mocked migration/rollback including a synthetic DPAPI canary are publication gates. The published tag retains the original research and runtime files. No new model evaluations are performed.
+
+
+## Publication checkpoint
+
+Published 2026-12-16T00:53:23Z as an immutable release (draft=false). Distribution commit `e8aa39ef9bfd96ab1bb958d05c01f051a54ba419`; installer source `6a3f4f941bbff285bacc503718119a452f45937c`. The final wrapper passed targeted Windows PowerShell 5.1 discovery regression, CPU/GPU preflight and synthetic migration/rollback. The equivalent local repair had already been exercised on existing production installations. No separate fresh installation of the final maintenance wrapper is claimed. The immutable tags and their contents remain unchanged.

@@ -1,10 +1,10 @@
 # LFO v9.7.2
 
-**Local preparation only.** [Technical integration](G11_M07.md) passed. [Development calibration](research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) closed negative. Installed G2 retains competency admission and OBSERVE defaults. A is the default study architecture. B and C require explicit isolated DEV admission. The auxiliary default is qwen3.5:4b. No automatic fallback. Control Token Isolation defaults to ON for missing settings and rejects known markers. OFF retains legacy behavior. Native segment isolation remains unavailable.
+**Released on 13 December 2026.** [Technical integration](G11_M07.md) passed. [Development calibration](research/LFO_9.7.2_EPISTEMIC_MEDIATION.md) closed negative. Installed G2 retains competency admission and OBSERVE defaults. A is the default study architecture. B and C require explicit isolated DEV admission. The auxiliary default is qwen3.5:4b. No automatic fallback. Control Token Isolation defaults to ON for missing settings and rejects known markers. OFF retains legacy behavior. Native segment isolation remains unavailable.
 
 The reference UMA model is Qwen3.5 35B Q8_0 at 16k. CPU/GPU retain deterministic G2 without NPU. The managed FLM SystemOne primary d3:nano and three ordered FLM secondary slots including nemotron3.5-bolt-dflash:e4b remain separate from the C reviewer. Inactive CPU/GPU bindings remain configurable where editable. UMA availability depends on actual runtime admission, identity and transport. Missing FLM leaves the optional semantic competency unevaluated. A catalog entry grants no authority.
 
-## Side-by-side transition from 9.7.1
+## Original release migration procedure (historical side-by-side acceptance)
 
 1. Record the source commit, profile, services, ports, ACLs and all paths in install-state.json. Quiesce writes with the operator. Make an access-restricted, consistent backup of the complete old installation, external project and transfer data, config, private credentials, SQLite including sidecars, SurrealDB and memory. Use a stopped database copy or supported consistent export. Preserve account-bound credentials locally. Hash the backup and rehearse restore into a disposable location. Never copy a running database directory or commit the backup.
 2. Keep the old root intact. After authorization use the [bootstrap](BOOTSTRAP_V9.7.2.md) with a new root, matching profile, separate data and no concurrent writers. Verify service ownership. Stop if endpoints resolve to production data. Compare G2Hybrid.config.psd1 against the old bindings. Reconcile custom primary, model IDs, aliases, endpoints and timeouts explicitly before accepting a draft. The managed primary is outside user-settings.json. Unrecognized or duplicate slots must fail review.
@@ -17,7 +17,7 @@ The reference UMA model is Qwen3.5 35B Q8_0 at 16k. CPU/GPU retain deterministic
 The helper validates schema 1 and merges explicit values over fresh settings. It creates a draft without replacing either input. Missing CTI becomes ON. Compare all explicit keys, especially NONE, ordering, routes, model availability, privacy and logging. Keep generated install state, paths and managed bindings specific to the target. Without a settings file review defaults manually. Reject DEV keys. Only after review and authorization back up the target settings, install the draft as config/user-settings.json while idle and reopen Config Tool. Validate a cloned data set with the same database versions, counts, epochs, L0 receipts, source binding and optional L4 readback. Invalid compaction retains pending work. Publication and pending cleanup remain nontransactional. Inspect for duplicate notes after interruption.
 4. On mismatch, unexpected external routing, storage or admission failure, halt candidate writes, preserve the failed copy privately and return to the original launcher and original data. If restoration is needed restore config, credentials and data together from the verified snapshot under the original identity. Recheck hashes, counts, LOCAL and readback. Reconcile later writes separately before any retry.
 
-## Core acceptance record
+## Original Core acceptance procedure
 
 Verify the supplied archive SHA-256 against a separate record. Extract to an empty private folder. Record candidate SHA, Windows and PS versions, available RAM, GPU/driver, Ollama version, installed model digest and profile. Run the offline command in the bootstrap guide. Require exit 0 and the final PASS line. Record failure details without credentials or transcripts. This is the portable source test.
 
@@ -48,3 +48,16 @@ Accepted runtime commit: 384a356a3cfb5f5f2342bb90840269037c4d96fe
 Installer Git blob: 2e1f86db5132dc037b922ab4a885220edcce56e1
 
 The v9.7.2 release tag identifies the distribution commit containing the pinned wrapper and final documentation. The accepted runtime is its direct parent. Production rollout remains separate from publication.
+
+
+## Post-release maintenance checkpoint — 13 December 2026
+
+The original tag is immutable. Runtime commit `384a356a3cfb5f5f2342bb90840269037c4d96fe`; distribution commit `8914ebe64e8ee92ed7e82653c0ca3b1778d81c96`. M08 technical acceptance closed; original release publication was confirmed at 2026-12-13T11:48:49Z. No change to calibration or efficacy conclusions.
+
+Subsequent operator-reported deployment: in-place upgrades from v9.6.3 (GPU) and v9.7.1 (UMA), base installer L4 36-check acceptance and interactive startup on both hosts. A maintenance candidate also started on both hosts after promotion. Live `/restart` was subsequently confirmed by the operator. Historical-memory readback and the complete fresh/upgrade matrix for the final repinned wrapper are not separately established.
+
+Maintenance changes: local Ollama discovery/startup; synchronous installer invocation; cold snapshot, migration and rollback for supported in-place upgrades; per-user command registration; Windows PowerShell module-path normalization; model-neutral LFO console branding; local `/restart` command, which requests child exit 75, completes owned-resource cleanup and reloads saved settings without clearing persistent memory. Explicit launch overrides remain in effect. Model choices are saved with F2 and apply on restart. The internal runtime contract remains v9.7.2.
+
+[Maintenance candidate](https://github.com/tomasgal/local-frontier-orchestrator/commit/91eb4ef87888bcd76c7b1a5769c8917fbf30b9a8), runtime `0c949c6194c959da4ebaa3531e6f72d6e5ac3f9b`. The maintenance candidate was integrated and published as [immutable v9.7.2.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2.1) at 2026-12-13T13:00:30Z. Distribution commit `79893a245870e2084d84409be86b15874cdd87b7`. The original v9.7.2 is unchanged. See [maintenance bootstrap and updater notes](BOOTSTRAP_V9.7.2.md#maintenance-candidate).
+
+The release API confirms `immutable: true`, `draft: false` and five assets. Uploaded assets were downloaded and hash-compared before publication. See [SHA256SUMS.txt](https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.2.1/SHA256SUMS.txt). G11 remains closed; no new efficacy claim.

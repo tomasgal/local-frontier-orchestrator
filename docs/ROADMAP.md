@@ -1,14 +1,18 @@
 # Roadmap
 
-## v9.7.2 candidate
+## v9.7.3 and v9.7.3.1 released — 2026-12-16
 
-M07 technical integration passed. Calibration closed negative. Confirmatory freeze remains on hold. [M08 release gates](RELEASE-v9.7.2.md) remain open. Active evidence acquisition moves to G24 ERO v9.7.6.
+[Immutable v9.7.3](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3) and [maintenance v9.7.3.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3.1) are published. Maintenance distribution commit `e8aa39ef9bfd96ab1bb958d05c01f051a54ba419`; installer source `6a3f4f941bbff285bacc503718119a452f45937c`; chat runtime contract v9.7.3. G12 technical integration and distribution acceptance passed; confirmatory epistemic efficacy remains on hold. Existing GPU and UMA installations were upgraded with the local installer repair. Historical L0/L2 and L2 retrieval were preserved on both hosts; the available L4 observation was preserved, and an empty baseline authenticated successfully. L3 was not verified. The final maintenance wrapper passed synthetic migration/rollback, not a new live installation. Next functional scope: v9.7.4 offline Kiwix and evidence-aware turn/phase status; v9.7.5 retrieval validation and v9.7.6 ERO remain separate.
+
+## v9.7.2 released — 2026-12-13
+
+M07 technical integration passed; calibration closed negative, confirmatory freeze HOLD, V4/V5 not executed. M08 technical release acceptance passed and [v9.7.2](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2) was published as an immutable release. Subsequent in-place deployment and maintenance-candidate startup succeeded on GPU and UMA hosts, as reported by the operator. Live `/restart` was operator-confirmed and [v9.7.2.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.2.1) was published as a separate immutable maintenance release on 13 December 2026. Historical-memory readback and the complete final-wrapper migration matrix are not separately established. See [release and maintenance status](RELEASE-v9.7.2.md). Functional successor scopes remain v9.7.3 arbitration, v9.7.4 offline Kiwix, v9.7.5 systematic retrieval/generation validation and v9.7.6 ERO.
 
 ## v9.7.0 G2 — 2026-11-29
 
 P132C DEV technical acceptance passed 13/13 gates and 25 live turns. P133 reference installed smoke, reversible production promotion and production OBSERVE confirmation passed (`P133_PRODUCTION_PASS`, operator console); receipt JSON not independently inspected. See [release notes](RELEASE_V9.7.0.md), [bootstraps](BOOTSTRAP_V9.7.0.md) and [G2 report](../research/g2/G2_IMPLEMENTATION_REPORT.md). G4/v10 remains separate.
 
-### v9.7.1 released; planned v9.7.2 and v9.7.3
+### Historical v9.7.1 and v9.7.2 research scope; planned v9.7.3
 
 - v9.7.1: released; deterministic G2 without NPU, explicit detector-free CPU/GPU profiles, metacognitive routing and memory authority options. See [release notes](RELEASE-v9.7.1.md).
 - v9.7.2: evaluate single-model and serial small/main-model G2 configurations without NPU, with separate calibration and acceptance. Include one bounded **research evaluation contract hardening** milestone covering phenomenon/correctness/utility separation, a study-detector adapter, trial-local A2-compatible research harness, design-leakage audit and plateau/operating-region reporting. See [G11 research evaluation contract milestone](G11_RESEARCH_EVALUATION_CONTRACT.md).
@@ -24,7 +28,7 @@ limitations and reopen criteria.
 
 ### v9.6.3 operational controlled-runtime release
 
-**v9.6.3 is the current operational Windows release and is frozen at immutable annotated tag `v9.6.3` as of 2026-10-20.** It preserves the accepted L0-L4 behavior and v9.6.2 bootstrap/model-store baseline while promoting the controlled `LFO.ps1` runtime and unattended experiment runner.
+**v9.6.3 was the operational Windows release and is frozen at immutable annotated tag `v9.6.3` as of 2026-10-20.** It preserves the accepted L0-L4 behavior and v9.6.2 bootstrap/model-store baseline while promoting the controlled `LFO.ps1` runtime and unattended experiment runner.
 
 The promotion adds Auto/CPU/GPU device selection, isolated declarative experiments, checkpoint/resume, process-tree/placement verification, compact dotted waiting output, and **High Windows process priority as the default inference policy**. The priority choice is backed by the bounded counterbalanced CPU-only host experiment documented in [RUNTIME_PRIORITY_EXPERIMENT_V963.md](RUNTIME_PRIORITY_EXPERIMENT_V963.md): High improved mean prefill throughput by 17.7% and won all 18 matched prefill pairs; decode improved by 7.6% on average but remained materially noisier. SurrealDB/L4 stays at Normal priority and Realtime is not a production default.
 
