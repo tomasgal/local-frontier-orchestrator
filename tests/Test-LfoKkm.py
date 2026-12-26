@@ -1,0 +1,107 @@
+"""Consolidated offline checks, plus opt-in MS1 snapshot and live replay."""
+import base64
+import hashlib
+import json
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from kkm_client import request, project, evidence, TEST
+
+
+def offline():
+    inner = dict(status='complete', coverage_complete=True, no_match=True,
+                 outcomes=[], data={'items': []})
+    b = dict(state='returned', response=inner)
+    r = dict(status='complete', revision='3', data=dict(schema='kkm.knowledge/1',
+             requested_sources=['semantic'], results={'semantic': b}))
+    assert project(r, 'semantic', 1)['status'] == 'complete'
+    inner['outcomes'] = [dict(state='no_fulltext')]
+    p = project(r, 'semantic', 1)
+    assert p['status'] == 'partial' and p['omission'] == 'KKM_NO_FULLTEXT'
+    inner['outcomes'] = []
+    inner['data']['stages'] = [{'attempts': [{'errors': [{'code': 'no_fulltext'}]}]}]
+    assert project(r, 'semantic', 1)['omission'] == 'KKM_NO_FULLTEXT'
+    del inner['data']['stages']
+    inner['status'] = 'partial'
+    assert project(r, 'semantic', 1)['status'] == 'partial'
+    inner.update(status='failed', errors=[{'code': 'timeout'}])
+    assert project(r, 'semantic', 1)['timeout']
+    inner.update(status='complete', errors=[], no_match=False)
+    loc = dict(edition_id=TEST, entry_path='entry')
+    inner['data']['items'] = [dict(title='x', snippet='a'*1021 + '🌍', locator=loc)]
+    assert not project(r, 'semantic', 1)['hits']
+    loc['edition_id'] = 'real'
+    row = inner['data']['items'][0]
+    row.update(origin_group='same', origins=[dict(origin_uuid='original', origin_path='book.pdf', page=2)])
+    inner['data']['items'].append(dict(row, locator=dict(edition_id='second', entry_path='copy')))
+    p = project(r, 'semantic', 2)
+    assert len(p['hits']) == 1 and p['hits'][0]['locator'] == 'book.pdf#page=2'
+    p = project(r, 'semantic', 1)
+    assert p['status'] == 'partial' and 'truncated' in p['hits'][0]['attribution']
+    for op in ('cancel', '../health', 'http://example.invalid'):
+        try:
+            request(op, {})
+        except ValueError:
+            continue
+        raise AssertionError(op)
+
+
+def pages(op):
+    args = {'limit': 100}
+    while True:
+        r = request(op, args)
+        assert r['status'] == 'complete'
+        yield from r['data']['items']
+        if not r['next_cursor']:
+            break
+        args = {'cursor': r['next_cursor']}
+
+
+def inventory(snapshot, library):
+    raw = Path(snapshot).read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == '850c05422400bad01d8de8533d7c84a120d54cc94120d41667ca5df9e29403e5'
+    tables = json.loads(raw)['payload']['tables']
+    editions = list(pages('editions'))
+    locations = list(pages('locations'))
+    assert {e['edition_id'] for e in editions} == {e[0] for e in tables['edition']}
+    assert {(c['copy_id'], c['store'], c['representation_id']) for c in locations} == {
+        tuple(c[:3]) for c in tables['copy']}
+    path = Path(library)
+    files = {f.name: f.stat().st_size for f in path.glob('*.zim')}
+    registered = {Path(b.get('path')).name for b in ET.parse(path/'library.xml').iter('book')}
+    assert files == {c[3]: json.loads(c[4])['stat'][0] for c in tables['copy'] if c[1] == 'K'}
+    print('editions', len(editions), 'locations', len(locations), 'registered', len(registered),
+          'unregistered', len(files.keys()-registered), 'parts', len(list(path.glob('*.part*'))))
+    assert registered == files.keys()
+    assert all(c['availability'] == 'live' for c in locations)
+
+
+def replay():
+    r = request('knowledge', dict(q='Aristotle', language='eng', sources=['wikipedia']))
+    wiki = r['data']['results']['wikipedia']['response']['data']
+    candidate = wiki['candidates'][0]
+    accepted = request('wikilookup', dict(action='accept', lookup_id=wiki['lookup_id'],
+                                          canonical=candidate['canonical'][0]))
+    assert accepted['data']['state'] == 'accepted_by_caller'
+    loc = accepted['data']['accepted']['locator']
+    a, b = evidence(loc), evidence(loc)
+    d = a['retrieval']['data']
+    assert d['locator'] == loc and d['provenance']['origin_uuid'] == loc['edition_id']
+    assert d['provenance']['entry_sha256'] == b['retrieval']['data']['provenance']['entry_sha256']
+    assert d['derived'] == b['retrieval']['data']['derived']
+    assert d['raw']['truncated'] and d['derived']['truncated']
+    assert b'<' in base64.b64decode(d['raw']['base64'])
+    text = d['derived']['text']
+    assert 'Aristotle' in text and 'Stagira' in text and '<html' not in text and 'Ἀ' in text
+    assert a['metadata']['data']['items'][0]['date'] and a['license']
+    print('accepted locator, raw/derived Unicode, truncation and replay PASS')
+
+
+if __name__ == '__main__':
+    offline()
+    print('offline projection PASS')
+    if len(sys.argv) > 1:
+        inventory(*sys.argv[1:])
+        replay()

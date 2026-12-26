@@ -19,6 +19,12 @@ function Get-LfoKnowledgeHost($Project, [string]$Path) {
             !(Test-LfoKnowledgeId $entry.Corpus) -or $entry.Settings -isnot [hashtable]) { throw 'Invalid knowledge provider entry.' }
         if ($entry.Project -cne $Project.Id) { continue }
         switch -CaseSensitive ($entry.Adapter) {
+            'kkm' {
+                if ($entry.Corpus -cne 'kkm') { throw 'Invalid KKM corpus.' }
+                . (Join-Path $PSScriptRoot 'LfoKkmProvider.ps1')
+                Register-LfoKkmProvider $registry $Project.Id $entry.Settings
+                $services['kkm'] = [pscustomobject]@{Kind='KKM_REST';Endpoint='http://127.0.0.1:8097'}
+            }
             'shishuo' {
                 $s = $entry.Settings
                 if ($s.Count -ne 4 -or @($s.Keys | Where-Object { $_ -cnotin @('Endpoint','CredentialPath','Fingerprint','Python') }).Count -or

@@ -234,6 +234,11 @@ function Invoke-LfoKnowledgeRetrieval($Turn, $Plan) {
     $result.Items = $hits.ToArray()
     $result.Status = if ($response.Status -ceq 'PARTIAL') { 'PARTIAL' } elseif ($hits.Count) { 'OK' } else { 'NO_MATCHES' }
     if ($result.Status -ceq 'PARTIAL') { $result.Omission='PROVIDER_LIMIT' }
+    if ($result.Status -ceq 'PARTIAL' -and $Turn.Provider -ceq 'kkm' -and
+        $response.Omission -cin @('KKM_NO_FULLTEXT','KKM_CANDIDATE','KKM_PARTIAL','KKM_TRUNCATED',
+            'KKM_IMAGE_NO_TRANSCRIPT','KKM_METADATA_ONLY')) {
+        $result.Omission=$response.Omission
+    }
     return $result
 }
 
