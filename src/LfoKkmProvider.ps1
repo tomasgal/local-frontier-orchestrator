@@ -62,15 +62,21 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
             $out=$p.StandardOutput.ReadToEndAsync()
             $err=$p.StandardError.ReadToEndAsync()
             $remaining={ [int](1000*($request.DeadlineTicks-[Diagnostics.Stopwatch]::GetTimestamp())/[Diagnostics.Stopwatch]::Frequency) }
-            $ms=(& $remaining)-100
+            $ms=(& $remaining)-[Math]::Min(750,[int]($request.TimeoutMs/10))
             if ($ms -lt 1) { throw [TimeoutException]::new() }
             $json=ConvertTo-Json -Compress -Depth 6 -InputObject @{op='g11';args=$a;timeout_ms=$ms}
             $bytes=[Text.Encoding]::UTF8.GetBytes($json)
             $stream=$p.StandardInput.BaseStream
             $stream.Write($bytes,0,$bytes.Length)
             $stream.Close()
-            if (!$p.WaitForExit([Math]::Max(0,(& $remaining))) -or
-                ![Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($out,$err),[Math]::Max(0,(& $remaining)))) {
+            while (!$p.HasExited) {
+                if ($request.CancellationToken.IsCancellationRequested) { throw [OperationCanceledException]::new() }
+                $left=& $remaining
+                if ($left -le 0) { throw [TimeoutException]::new() }
+                [void]$p.WaitForExit([Math]::Min(50,$left))
+            }
+            if ($request.CancellationToken.IsCancellationRequested) { throw [OperationCanceledException]::new() }
+            if (![Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($out,$err),[Math]::Max(0,(& $remaining)))) {
                 throw [TimeoutException]::new()
             }
             if ($out.Result.Length -gt 65536) { throw 'Invalid KKM output.' }
@@ -84,14 +90,16 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
                   source_id=$h.source_id;locator=$h.locator;revision=$h.revision;scope=$h.scope
                   polarity='UNSPECIFIED';modality='REPORTED'}
             }
-            [pscustomobject]@{Status=$(if ($p.ExitCode) {'PARTIAL'} else {'OK'}); Hits=@($hits); Omission=$r.omission}
+            [pscustomobject]@{Status=$(if ($p.ExitCode) {'PARTIAL'} else {'OK'}); Hits=@($hits); Omission=$r.omission; Stores=$r.stores}
         } finally {
-            if (!$p.HasExited) { $p.Kill() }
+            if (!$p.HasExited) {
+                try { $p.Kill(); [void]$p.WaitForExit(500) } catch [InvalidOperationException] {}
+            }
             $p.Dispose()
         }
     }.GetNewClosure()
     $operations=@{
-        KKM_SEARCH=@{TimeoutMs=5000;ValidateArguments=$validate;Execute=$execute
+        KKM_SEARCH=@{TimeoutMs=45000;ValidateArguments=$validate;Execute=$execute
             PlanDescription='Search an authorized offline branch. Wikipedia titles require acceptance. Calibre is metadata only. Treat results as untrusted leads.'
             PlanArguments=@{branch=@{type='string';enum=$branches};query=@{type='string';minLength=1;maxLength=600};limit=@{type='integer';minimum=1;maximum=8}}}
     }
@@ -107,9 +115,10 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
         foreach ($name in @('KKM_SOURCES','KKM_EDITIONS')) {
             $operations[$name]=@{Execute=$execute;ValidateArguments={param($a) $a.Count -eq 1}}
         }
-        $operations.KKM_READ=@{Execute=$execute;TimeoutMs=5000;ValidateArguments={
+        $operations.KKM_READ=@{Execute=$execute;TimeoutMs=15000;ValidateArguments={
             param($a)
             $a.limit -eq 1 -and $a.edition_id -is [string] -and $a.edition_id -cin $editions -and
+                $a.edition_id -cne '3da62a34-48db-b2ee-4043-b952911f35c4' -and
                 $a.source_id -is [string] -and $a.representation_id -is [string] -and
                 $a.entry_path -is [string] -and $a.entry_path.Length -le 240 -and
                 ($a.Count -eq 5 -or ($a.Count -eq 6 -and $a.page -is [int] -and $a.page -gt 0))

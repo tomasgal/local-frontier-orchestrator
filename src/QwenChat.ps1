@@ -378,6 +378,7 @@ function Get-LfoProviderFailureReason([string]$ProviderPhase, [Exception]$Except
 function Test-Ollama {
     try {
         $v = Invoke-RestMethod -Uri "$BaseUri/api/version" -Method Get -TimeoutSec 3
+        $script:LfoBackendVersion=$v.version
         Write-Host ("Ollama {0}; model {1}" -f $v.version, $Model)
     } catch {
         if ($env:LFO_RUNTIME_BATCH -eq '1') { throw }
@@ -2108,6 +2109,7 @@ $recentContext
         response = $r
         raw = $frontierResult
         external_evidence_status = $externalEvidenceStatus
+        web_state = $providerMeta.web.state
         provider = $(if($providerMeta){$providerMeta.provider}else{$null})
         answer = $finalContent
         producer = $finalProducer
@@ -2939,8 +2941,8 @@ function Invoke-Qwen([string]$Prompt) {
     # even if the model fails to follow its epistemic instruction.
     $runtimeAnnotation=''
     $contextAnswer=[string]$finalContent
-    $deepSeekNoLookup=($route -ceq 'FRONTIER' -and $handoff -and $handoff.provider -ceq 'DEEPSEEK')
-    if(($deepSeekNoLookup -or ($localLookupBlocked -and $route -eq 'LOCAL')) -and $execution.outcome -ne 'FAILED' -and -not [string]::IsNullOrWhiteSpace($finalContent)){
+    $noLookup=Test-LfoNoLookupNotice $route $handoff $externalEvidenceStatus $localLookupBlocked $projectEvidence
+    if($noLookup -and $execution.outcome -ne 'FAILED' -and -not [string]::IsNullOrWhiteSpace($finalContent)){
         $runtimeAnnotation=Get-LfoNoLookupAnnotation
         $contextAnswer=Remove-LfoNoLookupAnnotation $finalContent
         if([string]::IsNullOrWhiteSpace($contextAnswer)){
@@ -3119,6 +3121,10 @@ function Invoke-Qwen([string]$Prompt) {
                 context_stats=$script:LfoTurnContext.Stats; receipt=$receipt; runtime_errors=$runtimeErrors.ToArray()
                 g2=$script:LfoG2Controller.InstalledCompetencies; typed_d1=$typedD1TurnRecord; phases=@(Get-LfoTurnPhases)}
         }
+    }
+    if ($env:LFO_RUNTIME_BATCH -ne '1' -and !$script:LfoP144Session -and !$p143Turn) {
+        $view=Get-LfoTurnEvidenceStatus $script:LfoTurnContext $script:LfoProject.Provider @(Get-LfoTurnPhases) $externalEvidenceStatus $execution.outcome
+        Write-Host ('[Turn {0} | {1} | Web {2} | Independent verification {3}]' -f $view.Status,($view.Phases -join ' > '),$view.Web,$view.Verification) -ForegroundColor DarkGray
     }
     if ($p143Turn) {
         if (!$routing) { $routing = [ordered]@{schema_version=1; decisions=$decisions; execution=$execution} }
@@ -3361,7 +3367,7 @@ if($env:LFO_STARTUP_BUILD_SHOWN -ne '1'){
     Show-LfoStartupBuild (Get-LfoBuild $buildState (Split-Path -Parent $PSScriptRoot))
 }
 Show-LfoPrivacyStatus $script:LfoUserSettings -Startup
-Write-Host "LFO local chat. Commands: /exit, /restart, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /kg, /model, /config, /help"
+Write-Host "LFO local chat. Commands: /exit, /restart, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /kg, /model, /config, /version, /help"
 Write-Host ("Streaming: {0}; routing mode: {1}. /stream on|off; /route auto|local|frontier" -f $script:LfoStreamEnabled,$script:LfoRouteMode)
 Write-Host ("Frontier provider: {0} (read-only, max 1 call per user turn)" -f (Get-LfoFrontierSelection).Provider)
 Write-Host "Routing: hard freshness/web gate + local model ROUTE: LOCAL/FRONTIER (no Ollama tools)"
@@ -3412,6 +3418,7 @@ function Open-LfoChatConfiguration([string]$Section){
 function Get-LfoSlashCommands {
     return [ordered]@{
         '/help'=@{Usage='/help [command]';Pattern='\A/help(?:[ \t]+/?[a-z-]+)?\z'}
+        '/version'=@{Usage='/version';Pattern='\A/version\z'}
         '/think'=@{Usage='/think on | /think off';Pattern='\A/think[ \t]+(?:on|off)\z'}
         '/kg'=@{Usage='/kg list | /kg use <corpus> | /kg status | /kg off';Pattern='\A/kg[ \t]+(?:list|status|off|use[ \t]+[a-z0-9][a-z0-9_-]{0,63})\z'}
         '/route'=@{Usage='/route auto | /route local | /route frontier';Pattern='\A/route[ \t]+(?:auto|local|frontier)\z'}
@@ -3494,6 +3501,10 @@ while ($true) {
     }
 
     switch -Regex ($prompt.Trim()) {
+        '^/version$' {
+            Show-LfoVersion (Get-LfoBuild $buildState (Split-Path -Parent $PSScriptRoot)) $env:LFO_RUNTIME_DEVICE $buildState.LFO.DefaultProfile $script:LfoBackendVersion
+            continue
+        }
         '^/kg(?:\s|$)' {
             if ($null -ne $script:LfoImportQueue) { Write-Host '[KG: selection requires a direct console command.]' -ForegroundColor Yellow; continue }
             Show-LfoKgResult (Invoke-LfoKgCommand $script:LfoKnowledgeRegistry $script:LfoProject $prompt.Trim())

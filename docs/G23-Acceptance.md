@@ -1,0 +1,32 @@
+# G23 acceptance matrix · MS1 DEV · 2026-12-26
+
+**7/9 locally accepted.** No release, deployment or cross-host approval.
+
+| Milestone | Decision | Evidence and limits |
+|---|---|---|
+| M01 | PASS carried forward | Revision 3, 440 editions, 677 bindings, 302 registered ZIMs. Unknown freshness remains explicit. |
+| M02 | PASS carried forward | Explicit G11 opt-in and read-only KKM. Additional pre-dispatch and server scope checks passed. |
+| M03 | PASS carried forward | Five real branches, filters, Unicode, genuine no-match and partial outcomes. Semantic recall remains limited. |
+| M04 | PASS carried forward | Exact replay, OCR uncertainty, historical GFS, image without transcript, metadata-only and candidate boundaries. |
+| M05 | PASS carried forward | JSON stdin/stdout, bounded REST and distinct exit codes. |
+| M06 | PASS bounded | 45/15 s KKM deadlines, parent cap, >5 s partial, live cancellation and recovery. Cold-client first access, warm samples, SMB, disk, RAM, estimated token budgets and concurrent real Ollama measured. No OS cold reset. |
+| UIx | PASS bounded | Turn and phase states, web notice regression, local/remote attempts and offline identity. Synthetic release lifecycle and authorized web fixtures. No live external call. |
+| M07 | NEXT | Core/MS1 acceptance, offline and disruption cases, scoped regressions. |
+| M08 | OPEN | Versioned packaging, metadata write, actual upgrade/rollback and authorized release. |
+
+## Consolidated checks
+
+| Test | Result |
+|---|---|
+| Test-G23M06UI.ps1 -Live | 35 checks passed |
+| Test-LfoKnowledgeOperations.ps1 | 23 checks passed |
+| Test-LfoAdaptiveRetrieval.ps1 | 36 checks passed |
+| Test-LfoContextBudget.ps1 | 41 checks passed |
+| Test-LfoConfiguration.ps1 | Registry, persistence fixture, viewport, help and menu passed |
+| Test-LfoFrontierDeepSeek.ps1 | 113 offline checks passed |
+| Measure-LfoKkm.ps1 | Five successful G11 samples, streamed generation overlap confirmed |
+| KKM test-only scope probe | Search excluded before dispatch, both recommenders empty |
+| Store provenance probe | Wikipedia K candidate and semantic K + DS partial confirmed |
+
+The two technical reports detail scope, environment and caveats.
+No frozen experiments or broad G26 regressions were rerun.

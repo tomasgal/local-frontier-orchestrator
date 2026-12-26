@@ -17,7 +17,7 @@ function Get-LfoConfigurationRegistry {
         (Test-Path -LiteralPath (Join-Path $RepositoryRoot 'src/LfoMetacognitiveRouting.ps1') -PathType Leaf)
     $g2Enabled = $InstallState.LFO.G2RuntimeEnabled -eq $true
     $build=Get-LfoBuild $InstallState $RepositoryRoot
-    foreach($field in 'InstalledRelease','Source','Environment','Worktree'){
+    foreach($field in 'InstalledRelease','Source','Environment','Worktree','ReleaseTag','ReleasePublishedUtc','InstalledAt','DistributionCommit'){
         AddEntry ('Services.'+$field) 'Services' $build.$field 'string' @() 'Managed' $build.Summary $false
     }
     $levels=@('OFF','LOW','MEDIUM','HIGH')

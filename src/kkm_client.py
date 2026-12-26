@@ -246,7 +246,12 @@ def run(payload):
     branch, = args['sources']
     if branch not in BRANCHES or not 1 <= args['limit'] <= 8:
         raise ValueError()
-    return project(request('knowledge', args, payload['timeout_ms']), branch, args['limit'])
+    result = request('knowledge', args, payload['timeout_ms'])
+    out = project(result, branch, args['limit'])
+    if result['status'] != 'failed':
+        parts = states(result['data']['results'][branch])
+        out['stores'] = sorted({p['store'] for p in parts if p.get('store') in ('K', 'DS', 'G17')})
+    return out
 
 
 if __name__ == '__main__':

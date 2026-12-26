@@ -22,11 +22,14 @@ function Register-LfoKnowledgeProvider($Registry, [string]$Id, [hashtable]$Proje
     $registered = @{}
     foreach ($name in $Operations.Keys) {
         $operation = $Operations[$name]
+        $ceiling=5000
+        if ($Id -ceq 'kkm' -and $name -ceq 'KKM_SEARCH') { $ceiling=45000 }
+        if ($Id -ceq 'kkm' -and $name -ceq 'KKM_READ') { $ceiling=15000 }
         if ($name -isnot [string] -or $name -cnotmatch '\A[A-Z][A-Z0-9_]{0,47}\z' -or
             $name -cin @('SEARCH_TEXT','NONE') -or $operation -isnot [System.Collections.IDictionary] -or
             @($operation.Keys | Where-Object { $_ -cnotin @('ValidateArguments','Execute','EvidenceRole','TimeoutMs','PlanDescription','PlanArguments','PlanVocabulary') }).Count -or
             ($operation.Contains('EvidenceRole') -and ($operation.EvidenceRole -isnot [string] -or $operation.EvidenceRole -cnotin @('SOURCE_EVIDENCE','MODEL_CLAIM'))) -or
-            ($operation.Contains('TimeoutMs') -and ($operation.TimeoutMs -isnot [int] -or $operation.TimeoutMs -lt 1500 -or $operation.TimeoutMs -gt 5000)) -or
+            ($operation.Contains('TimeoutMs') -and ($operation.TimeoutMs -isnot [int] -or $operation.TimeoutMs -lt 1500 -or $operation.TimeoutMs -gt $ceiling)) -or
             ($operation.Contains('PlanDescription') -and ($operation.PlanDescription -isnot [string] -or [string]::IsNullOrWhiteSpace($operation.PlanDescription) -or $operation.PlanDescription.Length -gt 1024)) -or
             ($operation.Contains('PlanArguments') -and ($operation.PlanArguments -isnot [hashtable] -or !$operation.PlanDescription -or !$operation.PlanArguments.Count -or $operation.PlanArguments.Count -gt 8)) -or
             ($operation.Contains('PlanVocabulary') -and ($operation.PlanVocabulary -isnot [scriptblock] -or !$operation.Contains('PlanArguments'))) -or
@@ -174,6 +177,7 @@ function Invoke-LfoKnowledgeRetrieval($Turn, $Plan) {
         $timeoutMs = $operation.TimeoutMs
     }
     if ($Turn.Dispatched) { $result.Status='TURN_LIMIT'; return $result }
+    if ($Turn.CancellationToken.IsCancellationRequested) { $result.Status='CANCELLED'; $result.Omission='CANCELLED'; return $result }
     $Turn.Dispatched = $true
     $now = [Diagnostics.Stopwatch]::GetTimestamp()
     $deadline = $now + [long]([Diagnostics.Stopwatch]::Frequency * $timeoutMs / 1000)
@@ -189,8 +193,12 @@ function Invoke-LfoKnowledgeRetrieval($Turn, $Plan) {
         $request = [pscustomobject]@{ ProjectId=$Turn.ProjectId; Corpus=$Turn.Corpus; Capability=$capability
             Arguments=$validated; Limit=$limit; MaxExcerptChars=1024; TimeoutMs=$timeoutMs; DeadlineTicks=$deadline }
     }
+    if ($Turn.Provider -ceq 'kkm') { $request | Add-Member NoteProperty CancellationToken $Turn.CancellationToken }
     try {
         $response = & $handler $request
+    } catch [OperationCanceledException] {
+        if ($Turn.Provider -cne 'kkm') { $result.Status='UNAVAILABLE'; $result.FailureCode='CALLBACK_ERROR'; return $result }
+        $result.Status='CANCELLED'; $result.Omission='CANCELLED'; return $result
     } catch [TimeoutException] {
         $result.Status='TIMEOUT'; $result.TimeoutOrigin='HOST_OR_CALLBACK'; return $result
     } catch {
@@ -232,6 +240,9 @@ function Invoke-LfoKnowledgeRetrieval($Turn, $Plan) {
         } catch { $result.Status='INVALID_RESULT'; return $result }
     }
     $result.Items = $hits.ToArray()
+    if ($Turn.Provider -ceq 'kkm') {
+        $result | Add-Member NoteProperty Stores @($response.Stores | Where-Object { $_ -cin @('K','DS','G17') })
+    }
     $result.Status = if ($response.Status -ceq 'PARTIAL') { 'PARTIAL' } elseif ($hits.Count) { 'OK' } else { 'NO_MATCHES' }
     if ($result.Status -ceq 'PARTIAL') { $result.Omission='PROVIDER_LIMIT' }
     if ($result.Status -ceq 'PARTIAL' -and $Turn.Provider -ceq 'kkm' -and
@@ -541,8 +552,10 @@ function Invoke-LfoAdaptiveRetrieval($Turn,[string]$Query,[string]$Policy,[scrip
     $omissions=New-Object 'System.Collections.Generic.List[string]'
     $last=$null; $lastCapability=$null; $stop='ROUND_LIMIT'; $attempted=0; $incomplete=$false; $misses=0; $previousResult=$null
     for($i=1;$i -le $MaxRounds;$i++) {
+        if ($Turn.CancellationToken.IsCancellationRequested) { $stop='CANCELLED';$incomplete=$true;break }
         if ([Diagnostics.Stopwatch]::GetTimestamp() -ge $deadline) { $stop='ARL_DEADLINE';$incomplete=$true;break }
         $child=[pscustomobject]@{ProjectId=$Turn.ProjectId;Provider=$Turn.Provider;Corpus=$Turn.Corpus;Adapter=$Turn.Adapter;Dispatched=$false;DeadlineTicks=$deadline}
+        if ($Turn.CancellationToken) { $child | Add-Member NoteProperty CancellationToken $Turn.CancellationToken }
         $state=[pscustomobject]@{Round=$i;MaxRounds=$MaxRounds;DeadlineTicks=$deadline;SeenPlans=$seen;PreviousPlans=$plans.ToArray();PreviousResult=$previousResult;Items=$selection.Items;Memory=$memory;CurrentPlan=$null;PlanningBudget=$null}
         $last=Invoke-LfoKnowledgePlanning $child $Query $Policy $Generate -History $History -Adaptive $state
         if ($state.CurrentPlan) { $plans.Add($state.CurrentPlan) }
@@ -566,6 +579,7 @@ function Invoke-LfoAdaptiveRetrieval($Turn,[string]$Query,[string]$Policy,[scrip
         if ($last.Omission -and !$omissions.Contains([string]$last.Omission)) { $omissions.Add([string]$last.Omission) }
         if ($last.Status -ceq 'PARTIAL' -or $selection.ScopeDrops -or $selection.RoleDrops -or $selection.BudgetDrops -or $conflict) { $incomplete=$true }
         $rounds.Add([pscustomobject][ordered]@{round=$i;dispatched=[bool]$child.Dispatched;planning_budget=$state.PlanningBudget;plan=$state.CurrentPlan;capability=$last.PlannedCapability;status=$last.Status;omission=$last.Omission;timeout_origin=$last.TimeoutOrigin;failure_code=$last.FailureCode;returned=@($last.Items).Count;added=$added;admitted=@($selection.Items).Count;chars=$selection.Chars;scope_drops=$selection.ScopeDrops;role_drops=$selection.RoleDrops;budget_drops=$selection.BudgetDrops;duplicate_drops=$selection.DuplicateDrops;identity_conflict=$conflict;selected=@($selection.Items|ForEach-Object{[ordered]@{id=$_.id;locator=$_.provenance.locator}})})
+        if ($last.Stores) { $rounds[-1] | Add-Member NoteProperty Stores $last.Stores }
         if ($conflict) { $stop='EVIDENCE_ID_CONFLICT';break }
         $previousResult=[ordered]@{status=$last.Status;added=$added;admitted=@($selection.Items).Count;omission=$last.Omission}
         if ($last.Status -ceq 'NOT_REQUESTED') { $stop=if($attempted -and !@($selection.Items).Count -and $misses){'NO_MATCHES'}elseif($attempted){'MODEL_STOP'}else{'NOT_REQUESTED'};break }
@@ -584,5 +598,6 @@ function Invoke-LfoAdaptiveRetrieval($Turn,[string]$Query,[string]$Policy,[scrip
     if ($stop -cnotin @('MODEL_STOP','NOT_REQUESTED') -and !$omissions.Contains($stop)) {$omissions.Add($stop)}
     foreach($key in $totals.Keys){$selection.$key=$totals[$key]}
     $status=if(@($selection.Items).Count){if($incomplete -or $stop -cne 'MODEL_STOP'){'PARTIAL'}else{'OK'}}elseif($stop -ceq 'NO_MATCHES'){'NO_MATCHES'}elseif($last){if($last.Status -cin @('OK','PARTIAL')){'PARTIAL'}else{$last.Status}}else{'TIMEOUT'}
+    if ($stop -eq 'CANCELLED' -and !$selection.Items.Count) { $status='CANCELLED' }
     [pscustomobject]@{Status=$status;Items=$selection.Items;Selection=$selection;Omission=$(if($omissions.Count){$omissions -join ';'}else{$null});TimeoutOrigin=$last.TimeoutOrigin;FailureCode=$last.FailureCode;PlannedCapability=$(if($lastCapability){$lastCapability}else{$last.PlannedCapability});Adaptive=[pscustomobject][ordered]@{max_rounds=$MaxRounds;retrieval_rounds=$attempted;planner_steps=$rounds.Count;stop_reason=$stop;memory_selected=@($memory|ForEach-Object{[ordered]@{kind=$_.kind;scope=$_.scope;locator=$_.locator;source_turn=$_.source_turn}});elapsed_ms=[int](1000.0*([Diagnostics.Stopwatch]::GetTimestamp()-$started)/[Diagnostics.Stopwatch]::Frequency);rounds=$rounds.ToArray()}}
 }

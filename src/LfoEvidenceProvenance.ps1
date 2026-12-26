@@ -14,6 +14,86 @@ function Get-LfoHistoricalTurnLabel($Row){
 }
 
 
+function Test-LfoNoLookupNotice($Route,$Handoff,$External,$Blocked,$Evidence) {
+    if ($External -cne 'NONE' -or ($Evidence.Status -and $Evidence.Status -notin @('DISABLED','NOT_REQUESTED'))) { return $false }
+    if ($Route -ceq 'LOCAL') { return [bool]$Blocked }
+    return ($Route -ceq 'FRONTIER' -and $Handoff.provider -ceq 'DEEPSEEK' -and
+        $Handoff.web_state -cin @('NOT_ENABLED','NOT_USED'))
+}
+
+# Read-only projection. Only runtime fields, never model text or citations, establish access.
+function Get-LfoTurnEvidenceStatus($Context,[string]$Provider,[object[]]$Phases,[string]$External,[string]$Outcome) {
+    $events=New-Object 'System.Collections.Generic.List[string]'
+    $stats=$Context.Stats
+    $ev=$Context.ProjectEvidence
+    $limited=$false
+    $lookup=$false
+    $web='none'
+    if ($stats.l0_old_data_items -or $stats.l1_core_chars -or $stats.l2_read_items -or $stats.l3_selected) {
+        $events.Add('local memory selected')
+        $lookup=$true
+    }
+    if ($stats.l2_read_error -or $stats.l3_error) {
+        $events.Add('local memory read failed')
+        $limited=$lookup=$true
+    }
+    $rounds=if ($ev.Adaptive) { $ev.Adaptive.rounds } elseif ($ev.Status -and $ev.Status -notin @('DISABLED','NOT_REQUESTED')) { $ev }
+    $planners=@($Phases | Where-Object { $_.phase -eq 'knowledge_planning' })
+    $index=0
+    foreach ($r in $rounds) {
+        if ($index -lt $planners.Count) {
+            $events.Add($(if ($planners[$index].success) {'local planner OK'} else {'local planner FAILED'}))
+            $index++
+        }
+        if ($ev.Adaptive -and !$r.dispatched) {
+            if ($r.status -ne 'NOT_REQUESTED') { $events.Add("planner $($r.status)") }
+            continue
+        }
+        $source=if ($Provider -eq 'kkm') { 'local KKM' } else { 'local KG' }
+        if ($r.status -in @('INVALID_PLAN','PLAN_UNAVAILABLE','NO_ELIGIBLE_OPERATION')) {
+            $events.Add("planner $($r.status)")
+            $limited=$true
+            continue
+        }
+        $lookup=$true
+        if ('K' -in $r.Stores) { $source+=' + K NAS (LAN)' }
+        if ('DS' -in $r.Stores) { $source+=' + DS (LAN/VPN)' }
+        if ('G17' -in $r.Stores) { $source+=' + G17' }
+        if ($r.Stores) { $source+=' attempted' }
+        $events.Add("$source $($r.status)")
+    }
+    if ($ev.Status -and $ev.Status -notin @('OK','NO_MATCHES','NOT_REQUESTED','DISABLED')) { $limited=$true }
+    if ($ev.ContextBudgetBlocked -or $ev.BudgetDrops -or $ev.ScopeDrops -or $ev.RoleDrops) {
+        $events.Add('evidence admission partial')
+        $limited=$true
+    }
+    foreach ($p in $Phases) {
+        if ($p.kind -notin @('model','frontier')) { continue }
+        $state=if ($p.success) { 'OK' } else { $limited=$true; 'FAILED' }
+        if ($p.phase -eq 'knowledge_planning' -and $index -gt 0) { $index--; continue }
+        if ($p.kind -eq 'model') {
+            $events.Add("local $($p.phase) $state")
+            continue
+        }
+        $meta=$p.frontier_provider
+        if (!$meta) { $events.Add('FRONTIER dispatch unconfirmed'); $limited=$true; $web='UNKNOWN'; $lookup=$true; continue }
+        if ($meta.provider -eq 'REPLAY') { $events.Add("replay $state"); continue }
+        $events.Add("FRONTIER $($meta.provider) $state")
+        $access=$meta.web.state
+        if ($access -notin @('NOT_ENABLED','NOT_USED','OBSERVED','PARTIAL','FAILED','UNKNOWN')) {
+            $access=if ($meta.web_tools_enabled) { 'UNKNOWN' } else { 'NOT_ENABLED' }
+        }
+        $events.Add("web $access")
+        if ($access -in @('PARTIAL','FAILED','UNKNOWN')) { $limited=$true }
+        if ($access -notin @('NOT_ENABLED','NOT_USED')) { $lookup=$true; $web=$access }
+    }
+    if ($External -eq 'OBSERVED' -and $web -ne 'PARTIAL') { $web='OBSERVED'; $lookup=$true }
+    if ($External -in @('REQUESTED','UNKNOWN') -and $web -eq 'none') { $web=$External; $lookup=$limited=$true }
+    if (!$lookup -and $web -eq 'none') { $events.Add('no lookup') }
+    $summary=if ($Outcome -in @('FAILED','SUPPRESSED')) {$Outcome} elseif ($limited -or $Outcome -eq 'PARTIAL') {'PARTIAL'} elseif ($Outcome -eq 'RECOVERED') {'RECOVERED'} else {'OK'}
+    [pscustomobject]@{Status=$summary;Phases=$events.ToArray();Web=$web;Verification='not established'}
+}
+
 # Reserved wrapper annotation. Keep the delivered text intact for audit/export.
 function Get-LfoNoLookupAnnotation {
     return '[LFO: No external lookup was performed in this turn. Current facts and cited sources have not been independently reverified.]'

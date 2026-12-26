@@ -52,6 +52,13 @@ function Split-LfoConfigurationHelpText([string]$Text,[int]$Width){
     }
     if($remaining){$remaining}
 }
+function Get-LfoConfigurationIdentity($Registry) {
+    $release=$Registry['Services.InstalledRelease'].Default
+    $contract=$Registry['Runtime.Version'].Default
+    if (!$release) { $release='unknown' }
+    if (!$contract) { $contract='unknown' }
+    "Release $release | Contract $contract"
+}
 function Show-LfoConfigurationTui {
     param($Registry,[hashtable]$Values,[string]$Path,[string]$Section='Epistemic',[switch]$Session,[switch]$Ascii)
     $work=@{};foreach($id in $Values.Keys){$work[$id]=$Values[$id]}
@@ -176,7 +183,7 @@ function Show-LfoConfigurationTui {
                     [void]$sb.Append($blue+$esc+'[2J')
                     $lastWidth=$width;$lastHeight=$height
                 }
-                $runtimeLabel = if($Registry['Runtime.Version']){'Contract '+$Registry['Runtime.Version'].Default}else{'Contract unknown'}
+                $runtimeLabel = Get-LfoConfigurationIdentity $Registry
                 [void]$sb.Append($esc+'[H'+$blue+(Fit (' LFO-CONFIG  |  '+$runtimeLabel) $width)+$esc+'[K')
                 [void]$sb.Append([Environment]::NewLine+$cyan+(Fit (' '+$sections[$si]+'  |  '+$(if($Session){'session + persistent'}else{'persistent settings'})) $width)+$esc+'[K'+$blue)
                 [void]$sb.Append([Environment]::NewLine+(Fit ($rule*$width) $width)+$esc+'[K')
@@ -257,7 +264,7 @@ function Show-LfoConfigurationTui {
         }
     }
     while($true){
-        $runtimeLabel = if($Registry['Runtime.Version']){'Contract '+$Registry['Runtime.Version'].Default}else{'Contract unknown'}
+        $runtimeLabel = Get-LfoConfigurationIdentity $Registry
         Write-Host ('LFO-CONFIG | '+$runtimeLabel+' | '+$sections[$si]+' | '+$status)
         $items=@($Registry.Values|Where-Object Section -eq $sections[$si])
         for($i=0;$i -lt $items.Count;$i++){Write-Host ('{0,2} {1} = {2} [{3}]' -f ($i+1),$items[$i].DisplayLabel,(Format-LfoConfigurationDisplayValue $items[$i] (Get-LfoConfigurationValue $Registry $work $items[$i].Id)),$items[$i].Apply) -ForegroundColor $(if($items[$i].Dimmed){'DarkGray'}else{'Gray'})}

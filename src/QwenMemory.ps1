@@ -966,6 +966,7 @@ function Start-LfoTurnContext([string]$Query) {
             ScopeDrops=$selection.ScopeDrops; RoleDrops=$selection.RoleDrops; BudgetDrops=$selection.BudgetDrops; DuplicateDrops=$selection.DuplicateDrops
             PlannedCapability=$knowledge.PlannedCapability }
         if ($knowledge.PSObject.Properties['Adaptive']) { $evidence | Add-Member -NotePropertyName Adaptive -NotePropertyValue $knowledge.Adaptive }
+        if ($knowledge.Stores) { $evidence | Add-Member NoteProperty Stores $knowledge.Stores }
         $script:LfoTurnContext | Add-Member -NotePropertyName ProjectEvidence -NotePropertyValue $evidence
     }
     $sw.Stop()
