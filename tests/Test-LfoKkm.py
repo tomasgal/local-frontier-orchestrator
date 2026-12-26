@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from functools import partial
 from unittest.mock import patch
-from kkm_client import run
+from kkm_client import run, probe_branches
 from kkm_client import exchange, project, evidence, TEST
 
 # Historical G26 replay only. This fixture targets the accepted revision explicitly.
@@ -17,6 +17,20 @@ request = partial(exchange, ('http', '127.0.0.1', 8097), 'HOST_LAN_VPN', '3', ti
 
 
 def offline():
+    def forbidden(*args):
+        raise AssertionError('Unexpected branch query')
+    assert probe_branches(dict(scope_contract='legacy-blocked', branches=['kiwix']), forbidden) == []
+    assert probe_branches(dict(scope_contract='kkm.locality/1', eligible=0, branches=['kiwix']), forbidden) == []
+    assert probe_branches(dict(scope_contract='kkm.locality/1', eligible=1,
+                               branches=['kiwix', 'unknown']), forbidden) == ['kiwix']
+    def probe(op, args):
+        assert op == 'knowledge' and args['q'] == 'Aristotle' and args['limit'] == 1
+        results = dict(wikipedia=dict(state='returned', response=dict(coverage_complete=False, data={})),
+                       semantic=dict(state='returned', response=dict(data={}, outcomes=[dict(state='unavailable')])),
+                       kiwix=dict(state='skipped'), bibliotheca=dict(state='failed'),
+                       calibre=dict(state='returned', data={}, errors=[dict(code='forbidden')]))
+        return dict(status='partial', data=dict(schema='kkm.knowledge/1', results=results))
+    assert probe_branches(dict(scope_contract='legacy-trusted'), probe) == ['wikipedia']
     origin = 'http://127.0.0.1:8097'
     data = dict(service='KKM', catalog='ok', snapshot_revision='3', backends=[dict(store='archive')])
     health = dict(status='complete', revision='3', data=data, truncated=False)

@@ -59,9 +59,36 @@ function Get-LfoConfigurationIdentity($Registry) {
     if (!$contract) { $contract='unknown' }
     "Release $release | Contract $contract"
 }
+function Get-LfoConfigurationRows($Registry,$Values,$Section,$Capabilities) {
+    foreach($key in 'Knowledge.Endpoint','Knowledge.Scope','Knowledge.TrustedLegacyEndpoint'){
+        if($Capabilities.Count -and $Capabilities[$key] -cne (Get-LfoConfigurationValue $Registry $Values $key)){
+            $Capabilities.Clear()
+            break
+        }
+    }
+    foreach($entry in $Registry.Values){
+        if($entry.Section -ne $Section){continue}
+        if($entry.Id -match '^Knowledge\.(Wikipedia|Kiwix|Semantic|Calibre|Bibliotheca)$' -and
+            $Matches[1] -notin $Capabilities.Branches){
+            # Only the view is locked. Saved settings remain valid and unchanged.
+            $entry=$entry.PSObject.Copy()
+            $entry.Editable=$false
+            $entry.Apply='Unavailable'
+            $entry | Add-Member NoteProperty Dimmed $true -Force
+        }
+        $entry
+    }
+}
+function Move-LfoConfigurationRow($Items,[int]$Index,[int]$Direction){
+    for($i=$Index+$Direction;$i -ge 0 -and $i -lt $Items.Count;$i+=$Direction){
+        if($Items[$i].Apply -ne 'Unavailable'){return $i}
+    }
+    return $Index
+}
 function Show-LfoConfigurationTui {
     param($Registry,[hashtable]$Values,[string]$Path,[string]$Section='Epistemic',[switch]$Session,[switch]$Ascii)
     $work=@{};foreach($id in $Values.Keys){$work[$id]=$Values[$id]}
+    $capabilities=@{}
     $sections=@('Models','Inference','Routing','Epistemic','Memory','Hardware','Interface','Research','Services','Privacy Advisor','Knowledge Retrieval')
     $icons=@(0xf1b2,0xf0eb,0xf074,0xf05b,0xf1c0,0xf2db,0xf108,0xf0c3,0xf085,0xf132,0xf02d)
     $si=[array]::IndexOf($sections,$Section);if($si -lt 0){$si=0}
@@ -172,8 +199,9 @@ function Show-LfoConfigurationTui {
             while($true){
                 $view=Get-LfoConfigurationViewport ([Console]::WindowWidth) ([Console]::WindowHeight)
                 $width=$view.Width;$height=$view.Height
-                $items=@($Registry.Values|Where-Object Section -eq $sections[$si])
+                $items=@(Get-LfoConfigurationRows $Registry $work $sections[$si] $capabilities)
                 if($ri -ge $items.Count){$ri=[Math]::Max(0,$items.Count-1)}
+                if($items.Count -and $items[$ri].Apply -eq 'Unavailable'){$ri=0}
                 $rows=$view.Rows
                 if($ri -lt $offset){$offset=$ri};if($ri -ge $offset+$rows){$offset=$ri-$rows+1}
                 $left=$view.Left;$right=$view.Right
@@ -198,7 +226,7 @@ function Show-LfoConfigurationTui {
                     if($index -lt $items.Count){
                         $item=$items[$index];$v=Format-LfoConfigurationDisplayValue $item (Get-LfoConfigurationValue $Registry $work $item.Id)
                         $key=$item.DisplayLabel
-                        $suffix=if($item.Editable){' ['+$item.Apply+']'}else{' [RO]'}
+                        $suffix=if($item.Apply -eq 'Unavailable'){' [unavailable]'}elseif($item.Editable){' ['+$item.Apply+']'}else{' [RO]'}
                         $rowText=Fit ($key+' = '+$v+$suffix) $right
                         $rc=if($item.Dimmed){if($focus -eq 1 -and $index -eq $ri){$esc+'[90;46m'}else{$esc+'[90;44m'}}elseif($focus -eq 1 -and $index -eq $ri){$cyan}else{$blue}
                         [void]$sb.Append($rc+$rowText+$blue)
@@ -230,8 +258,8 @@ function Show-LfoConfigurationTui {
                 $k=[Console]::ReadKey($true).Key
                 switch($k){
                     'Tab' {$focus=1-$focus}
-                    'UpArrow' {if($focus -eq 0){$si=($si+$sections.Count-1)%$sections.Count;$ri=0;$offset=0}else{$ri=[Math]::Max(0,$ri-1)}}
-                    'DownArrow' {if($focus -eq 0){$si=($si+1)%$sections.Count;$ri=0;$offset=0}else{$ri=[Math]::Min([Math]::Max(0,$items.Count-1),$ri+1)}}
+                    'UpArrow' {if($focus -eq 0){$si=($si+$sections.Count-1)%$sections.Count;$ri=0;$offset=0}else{$ri=Move-LfoConfigurationRow $items $ri -1}}
+                    'DownArrow' {if($focus -eq 0){$si=($si+1)%$sections.Count;$ri=0;$offset=0}else{$ri=Move-LfoConfigurationRow $items $ri 1}}
                     'LeftArrow' {if($focus -eq 1 -and $items.Count){$status=UpdateValue $items[$ri] -1}}
                     'RightArrow' {if($focus -eq 1 -and $items.Count){$status=UpdateValue $items[$ri] 1}else{$focus=1}}
                     'Spacebar' {if($focus -eq 1 -and $items.Count){$status=UpdateValue $items[$ri] 1}}
@@ -253,7 +281,7 @@ function Show-LfoConfigurationTui {
                             $lastWidth=0;$lastHeight=0
                         }
                     }
-                    'F8' {if($sections[$si] -eq 'Knowledge Retrieval'){$status=Test-LfoKkmConnection $Registry $work}}
+                    'F8' {if($sections[$si] -eq 'Knowledge Retrieval'){$status=Test-LfoKkmConnection $Registry $work $capabilities}}
                     'F9' {$status=DoValidate}
                     'Escape' {return $null}
                     'F10' {if($Session){try{Assert-LfoConfiguration $Registry $work;return $work}catch{$status=$_.Exception.Message}}else{return $null}}
@@ -269,7 +297,7 @@ function Show-LfoConfigurationTui {
     while($true){
         $runtimeLabel = Get-LfoConfigurationIdentity $Registry
         Write-Host ('LFO-CONFIG | '+$runtimeLabel+' | '+$sections[$si]+' | '+$status)
-        $items=@($Registry.Values|Where-Object Section -eq $sections[$si])
+        $items=@(Get-LfoConfigurationRows $Registry $work $sections[$si] $capabilities)
         for($i=0;$i -lt $items.Count;$i++){Write-Host ('{0,2} {1} = {2} [{3}]' -f ($i+1),$items[$i].DisplayLabel,(Format-LfoConfigurationDisplayValue $items[$i] (Get-LfoConfigurationValue $Registry $work $items[$i].Id)),$items[$i].Apply) -ForegroundColor $(if($items[$i].Dimmed){'DarkGray'}else{'Gray'})}
         Write-Host 'n/p section | number edit | h<number> help | s save | f profiles | k DeepSeek key | v validate | q exit | x cancel'
         if($sections[$si] -eq 'Knowledge Retrieval'){Write-Host 't Test Connection'}
@@ -282,7 +310,7 @@ function Show-LfoConfigurationTui {
             's'{$status=DoSave}
             'f'{$status=ProfileAction}
             'k'{$status=Show-LfoDeepSeekCredentialMenu $Path}
-            't'{if($sections[$si] -eq 'Knowledge Retrieval'){$status=Test-LfoKkmConnection $Registry $work}}
+            't'{if($sections[$si] -eq 'Knowledge Retrieval'){$status=Test-LfoKkmConnection $Registry $work $capabilities}}
             'v'{$status=DoValidate}
             default{
                 if($choice -match '^h([0-9]+)$'){
@@ -292,7 +320,7 @@ function Show-LfoConfigurationTui {
                         Write-Host $h.Meaning;Write-Host $h.LongHelp;Write-Host $h.Action;Write-Host $h.Impact
                         $null=Read-Host 'Enter to return'
                     }
-                }else{$idx=0;if([int]::TryParse($choice,[ref]$idx) -and $idx -ge 1 -and $idx -le $items.Count){$status=EditValue $items[$idx-1]}}
+                }else{$idx=0;if([int]::TryParse($choice,[ref]$idx) -and $idx -ge 1 -and $idx -le $items.Count -and $items[$idx-1].Apply -ne 'Unavailable'){$status=EditValue $items[$idx-1]}}
             }
         }
     }

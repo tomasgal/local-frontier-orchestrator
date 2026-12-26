@@ -246,12 +246,38 @@ def inspect_source(op, args, timeout_ms, request):
     hits = []
     partial = degraded(r) or r['truncated']
     for row in rows:
-        fields = {k: row[k] for k in ('service', 'catalog', 'snapshot_revision', 'degraded', 'scope_contract',
+        fields = {k: row[k] for k in ('service', 'catalog', 'snapshot_revision', 'degraded', 'scope_contract', 'branches',
                   'title', 'type', 'languages', 'variant', 'date', 'capabilities') if k in row}
         hits.append(dict(source_id='kkm', locator=row.get('edition_id') or row.get('source_id') or op,
                          revision=r['revision'], attribution='KKM '+op+' metadata only',
                          text=json.dumps(fields, ensure_ascii=False), scope='kkm/catalog'))
     return dict(status='partial' if partial else 'complete', hits=hits)
+
+
+def probe_branches(data, request):
+    if data['scope_contract'] == 'legacy-blocked' or data.get('eligible') == 0:
+        return []
+    if 'branches' in data:
+        names = data['branches']
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+            raise ValueError()
+        return [b for b in BRANCHES if b in names]
+    # G26 has no branch manifest. Only the manual, explicitly trusted probe
+    # uses this fixed public term. Never send a conversation or return probe hits.
+    r = request('knowledge', dict(q='Aristotle', sources=list(BRANCHES), limit=1,
+                                  max_editions=1, interpretation=dict(mode='raw')))
+    if r['status'] == 'failed' or r['data']['schema'] != 'kkm.knowledge/1':
+        return []
+    results = r['data']['results']
+    available = []
+    for name in BRANCHES:
+        b = results.get(name, {})
+        response = b.get('response', b)
+        if (b.get('state') == 'returned' and isinstance(response.get('data'), dict)
+                and not degraded(b) and not any(p.get('state') in
+                    ('denied', 'forbidden', 'unavailable', 'unsupported', 'not_in_scope') for p in states(b))):
+            available.append(name)
+    return available
 
 
 def run(payload):
@@ -277,7 +303,7 @@ def run(payload):
         authorized = scope == 'HOST_LAN_VPN' and trusted == endpoint
         if payload.get('op') == 'health':
             return health
-        if payload.get('op') == 'g11' and payload['args'].get('inspect') == 'health':
+        if payload.get('op') == 'g11' and payload['args'].get('inspect') in ('health', 'probe'):
             health = dict(health, data=dict(data, scope_contract='legacy-trusted' if authorized else 'legacy-blocked'))
         elif not authorized and payload.get('op') == 'g11':
             return dict(status='partial', hits=[], omission='KKM_NOT_IN_SCOPE')
@@ -285,7 +311,7 @@ def run(payload):
             raise ValueError()
     elif (data.get('scope_contract') != 'kkm.locality/1' or health.get('locality_scope') != scope
           or not isinstance(data.get('branches'), list) or type(data.get('eligible')) is not int
-          or data['eligible'] < 0 or not set(data['branches']).intersection(BRANCHES)):
+          or data['eligible'] < 0 or not all(isinstance(b, str) for b in data['branches'])):
         raise ValueError()
 
     def request(op, args, timeout_ms=30000):
@@ -304,6 +330,9 @@ def run(payload):
     if payload.get('op') != 'g11':
         return request(**payload)
     args = payload['args']
+    if args.get('inspect') == 'probe':
+        health['data']['branches'] = probe_branches(health['data'], request)
+        return inspect_source('health', args, timeout, request)
     if args.get('inspect') in ('health', 'editions', 'sources', 'read', 'gfs'):
         return inspect_source(args['inspect'], args, timeout, request)
     branch, = args['sources']

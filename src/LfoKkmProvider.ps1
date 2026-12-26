@@ -1,5 +1,5 @@
 # Host registration does no retrieval. Only trusted settings select scope and interpreter.
-function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
+function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) {
     if ($Settings.FederatedRead -isnot [bool] -or !$Settings.FederatedRead -or
         @($Settings.Keys | Where-Object { $_ -cnotin @('Python','FederatedRead','Branches','Language','Topic','ReadEditions','Endpoint','KnowledgeScope','TrustedLegacyEndpoint') }).Count -or
         $Settings.Python -isnot [string] -or $Settings.Python -cnotmatch '\A[A-Za-z]:\\' -or
@@ -41,6 +41,7 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
             if ($topic) { $scope.domains=@($topic) }
             if ($editions) { $scope.edition_ids=$editions }
             $a=@{inspect=$request.Capability.Substring(4).ToLowerInvariant();scope=$scope;limit=$request.Limit}
+            if ($Probe -and $a.inspect -eq 'health') { $a.inspect='probe' }
             if ($a.inspect -eq 'read') {
                 $a.locator=$request.Arguments.Clone()
                 $a.locator.Remove('limit')
@@ -109,6 +110,7 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
             PlanArguments=@{branch=@{type='string';enum=$branches};query=@{type='string';minLength=1;maxLength=600};limit=@{type='integer';minimum=1;maximum=8}}}
     }
     $operations.KKM_HEALTH=@{Execute=$execute;ValidateArguments={param($a) $a.Count -eq 1 -and $a.limit -eq 1}}
+    if ($Probe) { $operations.KKM_HEALTH.TimeoutMs=5000 }
     if ($editions) {
         if ('c15804a8-76f4-4655-324a-0431c57194d4' -cin $editions -and !$language -and !$topic) {
             $operations.KKM_GFS=@{Execute=$execute;ValidateArguments={
@@ -157,16 +159,22 @@ function New-LfoConfiguredKkmTurn($Registry,$Values,$Project,$Existing,[switch]$
     if ($Probe) { $settings.Branches=@('kiwix') }
     $id=if ($Project) { $Project.Id } else { 'knowledge' }
     $providers=@{}
-    Register-LfoKkmProvider $providers $id $settings
+    Register-LfoKkmProvider $providers $id $settings -Probe:$Probe
     New-LfoKnowledgeTurn $providers $id kkm kkm
 }
 
-function Test-LfoKkmConnection($Registry,$Values) {
+function Test-LfoKkmConnection($Registry,$Values,[hashtable]$Capabilities=@{}) {
+    $Capabilities.Clear()
     try {
         $turn=New-LfoConfiguredKkmTurn $Registry $Values $null $null -Probe
         $r=Invoke-LfoKnowledgeRetrieval $turn @{provider='kkm';corpus='kkm';capability='KKM_HEALTH';arguments=@{limit=1}}
         if ($r.Items.Count -eq 1) {
-            $mode=($r.Items[0].text | ConvertFrom-Json).scope_contract
+            $info=$r.Items[0].text | ConvertFrom-Json
+            $mode=$info.scope_contract
+            foreach($key in 'Knowledge.Endpoint','Knowledge.Scope','Knowledge.TrustedLegacyEndpoint'){
+                $Capabilities[$key]=Get-LfoConfigurationValue $Registry $Values $key
+            }
+            $Capabilities.Branches=@($info.branches)
             if ($mode -eq 'legacy-blocked') { return 'Connected. KKM 0.1.0 legacy. Retrieval blocked without HOST_LAN_VPN and exact endpoint trust.' }
             if ($mode -eq 'legacy-trusted') { return 'Connected. KKM 0.1.0 legacy. Deployment trusted under HOST_LAN_VPN. Locality unverified.' }
             if ($mode -eq 'kkm.locality/1') { return 'Connected. KKM 0.1.0 and locality contract verified.' }

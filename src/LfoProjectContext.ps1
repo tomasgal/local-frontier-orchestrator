@@ -135,7 +135,11 @@ function New-LfoKgDelivery($Evidence, $Project, [AllowEmptyString()][string]$Ans
         $lines.Add('')
         $lines.Add(('**{0} | {1}/{2} | {3}**' -f $item.role,$pr.provider,$pr.corpus,$pr.locator))
         if ($item.role -ceq 'SOURCE_EVIDENCE') {
-            $lines.Add('Corpus text as stored (may be a translation or commentary); not independently established historical fact.')
+            if ($pr.provider -ceq 'kkm') {
+                $lines.Add(('{0} | source {1} | catalog revision {2} | independent verification not established' -f $item.attribution,$pr.source_id,$pr.revision))
+            } else {
+                $lines.Add('Corpus text as stored (may be a translation or commentary); not independently established historical fact.')
+            }
             # Select a fence longer than any run in the admitted text, so a
             # passage containing Markdown is still displayed as literal data.
             $n=3

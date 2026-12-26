@@ -20,7 +20,40 @@ try {
     $v['Knowledge.Endpoint']=$Incompatible
     Assert-Setting ((Test-LfoKkmConnection $r $v) -notlike 'Connected*') 'Incompatible accepted'
     $v['Knowledge.Endpoint']=$Endpoint
-    $status=Test-LfoKkmConnection $r $v
+    $caps=@{}
+    function Rows { Get-LfoConfigurationRows $r $v 'Knowledge Retrieval' $caps }
+    Assert-Setting (@(Rows | Where-Object Dimmed).Count -eq 5) 'Unprobed switches'
+    $status=Test-LfoKkmConnection $r $v $caps
+    $rows=@(Rows)
+    Assert-Setting (@($rows | Where-Object Dimmed).Count -eq 3 -and $rows[4].Editable -and $rows[5].Editable) 'Native capabilities'
+    Assert-Setting ((Move-LfoConfigurationRow $rows 5 1) -eq 5) 'Skip unavailable rows'
+    if([Console]::IsInputRedirected){
+        function Test-PlainKnowledge {
+            $keys=[Collections.Generic.Queue[string]]::new()
+            foreach($key in '5','t','7','5','q'){$keys.Enqueue($key)}
+            function Read-Host { $keys.Dequeue() }
+            $edited=Show-LfoConfigurationTui $r $v $file 'Knowledge Retrieval' -Session 6>$null
+            Assert-Setting ($edited.ContainsKey('Knowledge.Wikipedia') -and !$edited['Knowledge.Wikipedia'] -and
+                !$edited.ContainsKey('Knowledge.Semantic')) 'Plain mode locked and enabled switches'
+        }
+        Test-PlainKnowledge
+    }
+    $v['Knowledge.Semantic']=$true
+    Save-LfoConfiguration $r $v $file
+    Assert-Setting ((Read-LfoConfiguration $r $file)['Knowledge.Semantic'] -and !$rows[6].Editable) 'Preserve disabled preference'
+    $snapshot=$caps.Clone()
+    foreach($key in 'Knowledge.Endpoint','Knowledge.Scope','Knowledge.TrustedLegacyEndpoint'){
+        $caps=$snapshot.Clone()
+        $old=$v[$key]
+        $v[$key]=if($key -eq 'Knowledge.Scope'){'HOST_LAN_VPN'}else{$Missing}
+        Assert-Setting (@(Rows | Where-Object Dimmed).Count -eq 5 -and !$caps.Count) "Invalidate $key"
+        if($null -eq $old){$v.Remove($key)}else{$v[$key]=$old}
+    }
+    $caps=$snapshot.Clone()
+    $v['Knowledge.Endpoint']=$Missing
+    $null=Test-LfoKkmConnection $r $v $caps
+    Assert-Setting (!$caps.Count) 'Failed probe retained cache'
+    $v['Knowledge.Endpoint']=$Endpoint
     Assert-Setting ($status -like 'Connected*' -and !(New-LfoConfiguredKkmTurn $r $v)) "Probe $status"
     $v['Knowledge.Enabled']=$true
     foreach ($branch in 'Wikipedia','Kiwix','Semantic','Calibre','Bibliotheca') {

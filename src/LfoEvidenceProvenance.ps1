@@ -76,7 +76,8 @@ function Get-LfoTurnEvidenceStatus($Context,[string]$Provider,[object[]]$Phases,
         $state=if ($p.success) { 'OK' } else { $limited=$true; 'FAILED' }
         if ($p.phase -eq 'knowledge_planning' -and $index -gt 0) { $index--; continue }
         if ($p.kind -eq 'model') {
-            $events.Add("local $($p.phase) $state")
+            if ($p.phase -eq 'local_generation') { $events.Add("local synthesis $state") }
+            else { $events.Add("local $($p.phase) $state") }
             continue
         }
         $meta=$p.frontier_provider

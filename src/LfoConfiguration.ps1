@@ -21,15 +21,15 @@ function Get-LfoConfigurationRegistry {
     $build=Get-LfoBuild $InstallState $RepositoryRoot
     $section='Knowledge Retrieval'
     AddEntry 'Knowledge.Enabled' $section $false 'bool' @() 'Live' 'Enable local planning and bounded offline retrieval. Independent of inference routing.'
-    AddEntry 'Knowledge.Endpoint' $section '' 'endpoint' @() 'Live' 'KKM API origin with explicit port. Enter - to clear. F8 tests the pending value.'
+    AddEntry 'Knowledge.Endpoint' $section '' 'endpoint' @() 'Live' 'F8 tests the origin and unlocks available branches. Trusted legacy KKM receives a fixed Aristotle probe. Enter - to clear.'
     AddEntry 'Knowledge.Scope' $section 'HOST_ONLY' 'enum' @('HOST_ONLY','HOST_LAN_VPN') 'Live' 'HOST_ONLY requires loopback and local storage. HOST_LAN_VPN also authorizes sending search terms to the configured private service and reading network sources.'
     AddEntry 'Knowledge.TrustedLegacyEndpoint' $section '' 'endpoint' @() 'Live' 'Only for HOST_LAN_VPN. Repeat the exact API origin after verifying every legacy backend stays within authorized host/LAN/VPN scope. Enter - to revoke.'
-    $r['Knowledge.TrustedLegacyEndpoint'].DisplayLabel='Trusted legacy endpoint'
     foreach ($branch in 'Wikipedia','Kiwix','Semantic','Calibre','Bibliotheca') {
         AddEntry ('Knowledge.'+$branch) $section ($branch -in @('Wikipedia','Kiwix')) 'bool' @() 'Live' ('Allow '+$branch+' retrieval when supported by KKM. Calibre supplies metadata only.')
     }
     foreach ($id in @($r.Keys | Where-Object {$_ -like 'Knowledge.*'})) { $r[$id].DisplayLabel=$id.Substring(10) }
     $r['Knowledge.Kiwix'].DisplayLabel='Kiwix native fulltext'
+    $r['Knowledge.TrustedLegacyEndpoint'].DisplayLabel='Trusted legacy endpoint'
     $r['Knowledge.Endpoint'].DisplayLabel='KKM API endpoint'
     $r['Knowledge.Scope'].DisplayLabel='Knowledge Scope'
     foreach($field in 'InstalledRelease','Source','Environment','Worktree','ReleaseTag','ReleasePublishedUtc','InstalledAt','DistributionCommit'){

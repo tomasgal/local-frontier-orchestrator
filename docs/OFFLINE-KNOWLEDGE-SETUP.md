@@ -1,5 +1,9 @@
 # Offline knowledge for LFO
 
+Open /config and choose Knowledge Retrieval. Use **F8 Test Connection** (t in line mode) to unlock the branch switches. Until then all five are dimmed. A failed test or a change to the API endpoint, scope or trusted origin clears the previous result. Saved ON/OFF preferences survive. Test again after service changes or when reopening /config. The master switch remains independent.
+
+The manual check uses structured capabilities when supplied. For explicitly trusted legacy G26 without a branch list, it also sends a fixed public search for Aristotle across the five branches, limited to one result and one edition per branch where applicable. No user prompt, conversation or memory is sent. The probe tests availability, including branches whose saved preference is OFF. Its results are discarded. The five-second limit can leave rows unavailable on a slow service. Retest when the service recovers. A successful probe does not guarantee full text for a later query.
+
 Already running KKM 0.1.0? Use your existing API directly. Test Connection checks the protocol separately from retrieval authorization. The standalone kit below is optional.
 
 For a legacy service without source-locality enforcement, first confirm that **every** backend and downstream lookup stays within your authorized host, LAN or VPN. If you cannot establish that, leave trust blank. Otherwise select HOST_LAN_VPN and repeat the exact API origin, including scheme and port, in **Trusted legacy endpoint**. Save and test. Trust defaults to empty. A different endpoint does not inherit it. Enter - to revoke it and reassess after deployment or backend changes. Protect the connection against impersonation. This setting records your deployment decision and cannot verify physical storage. It grants no FRONTIER permissions.
