@@ -6,7 +6,9 @@ $root=Split-Path -Parent $PSScriptRoot
 . "$root/src/LfoKkmProvider.ps1"
 . "$root/src/LfoContextBudget.ps1"
 $reg=@{}
-Register-LfoKkmProvider $reg bench @{Python=(Get-Command python.exe).Source;FederatedRead=$true;Branches=@('kiwix')}
+$origin='http://127.0.0.1:8097'
+Register-LfoKkmProvider $reg bench @{Python=(Get-Command python.exe).Source;FederatedRead=$true;Branches=@('kiwix')
+    Endpoint=$origin;TrustedLegacyEndpoint=$origin;KnowledgeScope='HOST_LAN_VPN'}
 $server=(Get-NetTCPConnection -LocalPort 8097 -State Listen | Select-Object -First 1).OwningProcess
 $share=(Get-PSDrive K).DisplayRoot.Split('\')[-1]
 $instance=([Diagnostics.PerformanceCounterCategory]::new('SMB Client Shares')).GetInstanceNames() | Where-Object { $_.EndsWith('\'+$share) }

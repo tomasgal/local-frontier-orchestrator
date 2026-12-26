@@ -32,6 +32,25 @@ Assert-Kkm ((Invoke-KkmTest KKM_READ $loc).Status -eq 'INVALID_PLAN') 'Unbound e
 $loc.edition_id=$uid
 Write-Host 'PASS host, scope, explicit authorization and plan isolation'
 if (!$Live) { return }
+. (Join-Path $root 'src/LfoKkmProvider.ps1')
+$origin='http://127.0.0.1:8097'
+. (Join-Path $root 'src/LfoConfiguration.ps1')
+$registry=Get-LfoConfigurationRegistry (Import-PowerShellDataFile "$root/config/QwenChat.config.psd1") $null $root
+$values=@{'Knowledge.Endpoint'=$origin;'Knowledge.Enabled'=$true}
+Assert-Kkm ((Test-LfoKkmConnection $registry $values) -like '*Retrieval blocked*') 'Legacy HOST_ONLY'
+$values['Knowledge.Scope']='HOST_LAN_VPN'
+Assert-Kkm ((Test-LfoKkmConnection $registry $values) -like '*Retrieval blocked*') 'Automatic legacy trust'
+$values['Knowledge.TrustedLegacyEndpoint']=$origin
+Assert-Kkm ((Test-LfoKkmConnection $registry $values) -like '*Deployment trusted*') 'Trusted legacy connection'
+function Register-LiveKkm($settings) {
+    $settings.Endpoint=$origin
+    $settings.TrustedLegacyEndpoint=$origin
+    $settings.KnowledgeScope='HOST_LAN_VPN'
+    Register-LfoKkmProvider $reg knowledge $settings
+}
+$settings=$reg.kkm.HostSettings.Clone()
+$reg=@{}
+Register-LiveKkm $settings
 foreach ($branch in @('wikipedia','kiwix','semantic','calibre','bibliotheca')) {
     $q=if ($branch -eq 'bibliotheca') {'ratio'} else {'Aristotle'}
     $generate={ [pscustomobject]@{done_reason='stop';message=@{content=(ConvertTo-Json -Compress -InputObject @{
@@ -39,6 +58,7 @@ foreach ($branch in @('wikipedia','kiwix','semantic','calibre','bibliotheca')) {
     $r=Invoke-LfoKnowledgePlanning (New-KkmTurn) $q SCOPED $generate
     Write-Host "$branch $($r.Status) $($r.Omission) hits=$($r.Items.Count)"
     Assert-Kkm ($r.Status -in @('OK','PARTIAL')) $branch
+    Assert-Kkm ('LEGACY' -in $r.Stores) 'Lost deployment trust provenance'
     if ($branch -eq 'semantic') { Assert-Kkm ($r.Omission -eq 'KKM_NO_FULLTEXT') 'Lost degradation'; continue }
     $item=$r.Items[0]
     Assert-Kkm ($item.role -eq 'SOURCE_EVIDENCE' -and $item.scope -eq "kkm/$branch" -and $item.polarity -eq 'UNSPECIFIED') 'Evidence scope'
@@ -59,8 +79,7 @@ Assert-Kkm ($e.source -eq $uid -and $e.content -match 'Stagira' -and $r.Omission
 Write-Host 'PASS live G11 planning, branches, metadata and evidence'
 $ocr='5c854de2-a8bc-0b9d-0cfb-5c0e2a3fef3a'
 $reg=@{}
-. (Join-Path $root 'src/LfoKkmProvider.ps1')
-Register-LfoKkmProvider $reg knowledge @{Python=$Python;FederatedRead=$true;Branches=@('kiwix')
+Register-LiveKkm @{Python=$Python;FederatedRead=$true;Branches=@('kiwix')
     ReadEditions=@($ocr,'c15804a8-76f4-4655-324a-0431c57194d4')}
 $page=@{limit=1;source_id='9c1d57c629071ed6152ef38a6984fa1503e57dcdc1eb05c895e0cfe78792bb51'
     edition_id=$ocr;representation_id="zim:$ocr";entry_path='doc-0621';page=10}
@@ -76,13 +95,13 @@ Assert-Kkm ($r.Status -eq 'OK' -and $r.Items[0].provenance.locator -match 'epak#
     $r.Items[0].text -match 'speed_m_s' -and $r.Items[0].attribution -match 'Historical') 'GFS provenance'
 Write-Host 'PASS G17 OCR, image without transcript and historical GFS'
 $reg=@{}
-Register-LfoKkmProvider $reg knowledge @{Python=$Python;FederatedRead=$true;Branches=@('calibre')
+Register-LiveKkm @{Python=$Python;FederatedRead=$true;Branches=@('calibre')
     Language='eng';Topic='philosophy'}
 Assert-Kkm ((Invoke-KkmTest KKM_SEARCH @{branch='kiwix';query='x';limit=1}).Status -eq 'INVALID_PLAN') 'Disallowed branch'
 $r=Invoke-KkmTest KKM_SEARCH @{branch='calibre';query='Aristotle';limit=2}
 Assert-Kkm ($r.Status -eq 'OK' -and $r.Items.Count -eq 2) 'Filtered metadata'
 $reg=@{}
-Register-LfoKkmProvider $reg knowledge @{Python=$Python;FederatedRead=$true;Branches=@('bibliotheca')}
+Register-LiveKkm @{Python=$Python;FederatedRead=$true;Branches=@('bibliotheca')}
 $r=Invoke-KkmTest SEARCH_TEXT @{query='zzzzqklmmnop999';limit=1}
 Assert-Kkm ($r.Status -eq 'NO_MATCHES') 'Genuine empty result'
 Write-Host 'PASS filters, restricted branch and explicit no-match'

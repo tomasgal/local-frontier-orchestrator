@@ -5,6 +5,7 @@ import socket
 import subprocess
 import sys
 import threading
+import tempfile
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
@@ -114,6 +115,27 @@ with serve(Handler, lib) as endpoint, serve(Incompatible, None) as bad, socket.s
     ev = client.run(dict(payload, op='evidence', args=dict(locator=item['locator'])))
     assert 'Mars' in ev['retrieval']['data']['derived']['text']
     assert ev['retrieval']['data']['provenance']['entry_sha256']
+    # Only the isolated catalog binding changes. The real ZIM remains read-only.
+    uid, book = next(iter(lib.books.items()))
+    with tempfile.TemporaryDirectory(dir=directory.parent) as tmp:
+        missing_book = Path(tmp) / 'missing.zim'
+        corrupt = Path(tmp) / 'corrupt.zim'
+        corrupt.write_bytes(b'not a ZIM archive')
+        for path in (missing_book, corrupt):
+            with patch.dict(lib.books, {uid: (path, *book[1:])}):
+                result = ask(endpoint)
+                assert result['status'] == 'partial' and not result['hits']
+    with patch.object(lib, 'revision', '9999'):
+        stale = client.exchange(client.target(endpoint, 'HOST_ONLY'), 'HOST_ONLY',
+                                ev['retrieval']['revision'], 'retrieve', dict(locator=item['locator']), 2000)
+        assert stale['status'] == 'failed' and stale['errors'][0]['code'] == 'revision_changed'
+    connect = socket.socket.connect
+    def offline(sock, address):
+        assert address[0] == '127.0.0.1', 'unexpected non-loopback connection'
+        return connect(sock, address)
+    with patch.object(socket.socket, 'connect', offline):
+        assert ask(endpoint)['hits']
+    print('PASS missing, corrupt, stale revision, loopback-only recovery')
     with patch('service.locality', return_value='NETWORK'):
         rejects(lambda: Library([str(directory)]))
         network = Library([str(directory)], True)

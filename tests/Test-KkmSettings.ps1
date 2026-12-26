@@ -10,7 +10,7 @@ try {
     $v=Read-LfoConfiguration $r $file
     Assert-Setting (!(New-LfoConfiguredKkmTurn $r $v) -and !$r['Knowledge.Enabled'].Default -and
         !$r['Knowledge.Endpoint'].Default -and $r['Knowledge.Scope'].Default -eq 'HOST_ONLY') 'Fresh disabled'
-    Assert-Setting (@($r.Values | Where-Object Section -eq 'Knowledge Retrieval').Count -eq 8) 'Section'
+    Assert-Setting (!$r['Knowledge.TrustedLegacyEndpoint'].Default) 'Legacy trust must be opt-in'
     Save-LfoConfiguration $r @{'Session.Route'='AUTO'} $file
     $v=Read-LfoConfiguration $r $file
     Assert-Setting (!(New-LfoConfiguredKkmTurn $r $v) -and $v['Session.Route'] -eq 'AUTO') 'Legacy settings'
@@ -58,9 +58,11 @@ try {
     Start-LfoTurnContext 'Mars' (New-LfoConfiguredKkmTurn $r $v)
     Assert-Setting (!$script:LfoProject -and $script:LfoTurnContext.ProjectEvidence.Items.Count -eq 2) 'Non-project evidence binding'
     $v['Knowledge.Scope']='HOST_LAN_VPN'
+    $v['Knowledge.TrustedLegacyEndpoint']=$Endpoint
     $v['Knowledge.Endpoint']='http://10.0.0.1:8097'
     Save-LfoConfiguration $r $v $file
     $saved=Read-LfoConfiguration $r $file
+    Assert-Setting ($saved['Knowledge.TrustedLegacyEndpoint'] -ceq $Endpoint -and $saved['Knowledge.Endpoint'] -cne $Endpoint) 'Trust follows only the authorized origin'
     Assert-Setting ($saved['Knowledge.Scope'] -eq 'HOST_LAN_VPN' -and $saved['Session.Route'] -eq 'AUTO') 'Independent persistence'
     $v['Knowledge.Scope']='HOST_ONLY'
     Assert-Setting ((Test-LfoKkmConnection $r $v) -like 'HOST_ONLY*') 'Remote endpoint preflight'

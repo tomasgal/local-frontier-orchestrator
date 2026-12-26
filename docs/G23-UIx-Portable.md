@@ -23,4 +23,4 @@ To repeat, build and extract per [KKM installation](KKM-INSTALL.md). From the re
 
 ## Limits and NEXT
 
-The legacy unscoped 0.1.0 instance cannot establish locality and is rejected. It was left unchanged. Only the two native branches ship in this kit. Full optional services need the [scope-aware contract](KKM-EXTENSIONS.md). The server must be trusted and access restricted. Same-machine private interface testing does not establish cross-host or VPN interoperability. No inference benchmark was repeated. The archived metrics belong to M06. M07 remains pending, including cross-host acceptance against the intended service. No deployment, publication or push.
+The [M07 compatibility revision](G23-M07.md) supersedes this build's mandatory locality handshake. The original MS1 service supports all five branches under explicit deployment trust. Only the two native branches ship in this kit. Same-machine private interface testing does not establish cross-host or VPN interoperability. The archived metrics belong to M06. No deployment, publication or push.

@@ -246,7 +246,7 @@ def inspect_source(op, args, timeout_ms, request):
     hits = []
     partial = degraded(r) or r['truncated']
     for row in rows:
-        fields = {k: row[k] for k in ('service', 'catalog', 'snapshot_revision', 'degraded',
+        fields = {k: row[k] for k in ('service', 'catalog', 'snapshot_revision', 'degraded', 'scope_contract',
                   'title', 'type', 'languages', 'variant', 'date', 'capabilities') if k in row}
         hits.append(dict(source_id='kkm', locator=row.get('edition_id') or row.get('source_id') or op,
                          revision=r['revision'], attribution='KKM '+op+' metadata only',
@@ -257,7 +257,9 @@ def inspect_source(op, args, timeout_ms, request):
 def run(payload):
     payload = payload.copy()
     scope = payload.pop('scope')
-    address = target(payload.pop('endpoint'), scope)
+    endpoint = payload.pop('endpoint')
+    trusted = payload.pop('trusted_legacy_endpoint', None)
+    address = target(endpoint, scope)
     timeout = payload.get('timeout_ms', 30000)
     deadline = time.monotonic() + timeout / 1000
     health = exchange(address, scope, None, 'health', {}, min(timeout, 2000))
@@ -265,10 +267,25 @@ def run(payload):
     revision = health['revision']
     if (health['status'] != 'complete' or data['service'] != 'KKM' or data['catalog'] != 'ok'
             or not isinstance(revision, str) or not revision.isdigit() or len(revision) > 18
-            or data['snapshot_revision'] != revision or data.get('scope_contract') != 'kkm.locality/1'
-            or health.get('locality_scope') != scope or not isinstance(data.get('branches'), list)
-            or type(data.get('eligible')) is not int or data['eligible'] < 0
-            or not set(data['branches']).intersection(BRANCHES)):
+            or data['snapshot_revision'] != revision):
+        raise ValueError()
+    legacy = 'scope_contract' not in data and 'locality_scope' not in health
+    if legacy:
+        if not isinstance(data.get('backends'), list) or not data['backends'] or not all(
+                isinstance(b, dict) and isinstance(b.get('store'), str) and b['store'] for b in data['backends']):
+            raise ValueError()
+        authorized = scope == 'HOST_LAN_VPN' and trusted == endpoint
+        if payload.get('op') == 'health':
+            return health
+        if payload.get('op') == 'g11' and payload['args'].get('inspect') == 'health':
+            health = dict(health, data=dict(data, scope_contract='legacy-trusted' if authorized else 'legacy-blocked'))
+        elif not authorized and payload.get('op') == 'g11':
+            return dict(status='partial', hits=[], omission='KKM_NOT_IN_SCOPE')
+        elif not authorized:
+            raise ValueError()
+    elif (data.get('scope_contract') != 'kkm.locality/1' or health.get('locality_scope') != scope
+          or not isinstance(data.get('branches'), list) or type(data.get('eligible')) is not int
+          or data['eligible'] < 0 or not set(data['branches']).intersection(BRANCHES)):
         raise ValueError()
 
     def request(op, args, timeout_ms=30000):
@@ -278,7 +295,7 @@ def run(payload):
         if left <= 0:
             raise TimeoutError()
         r = exchange(address, scope, revision, op, args, left)
-        if r['status'] != 'failed' and r.get('locality_scope') != scope:
+        if not legacy and r['status'] != 'failed' and r.get('locality_scope') != scope:
             raise ValueError()
         return r
 
@@ -292,16 +309,18 @@ def run(payload):
     branch, = args['sources']
     if branch not in BRANCHES or not 1 <= args['limit'] <= 8:
         raise ValueError()
-    if branch not in data['branches'] or data.get('eligible') == 0:
+    if not legacy and (branch not in data['branches'] or data['eligible'] == 0):
         return dict(status='partial', hits=[], omission='KKM_NOT_IN_SCOPE')
     result = request('knowledge', args, timeout)
     out = project(result, branch, args['limit'])
     if result['status'] != 'failed':
         parts = states(result['data']['results'][branch])
         stores = {p['store'] for p in parts if 'store' in p}
-        if not stores.issubset({'HOST', 'NETWORK', 'K', 'DS', 'G17'}) or (out['hits'] and not stores):
+        if not legacy and (not stores.issubset({'HOST', 'NETWORK', 'K', 'DS', 'G17'}) or (out['hits'] and not stores)):
             raise ValueError()
-        out['stores'] = sorted(stores)
+        out['stores'] = sorted(stores.intersection({'HOST', 'NETWORK', 'K', 'DS', 'G17'}))
+        if legacy:
+            out['stores'].append('LEGACY')
         if not ipaddress.ip_address(address[1]).is_loopback:
             out['stores'].append('REMOTE_API')
         if scope == 'HOST_ONLY' and any(s != 'HOST' for s in out['stores']):

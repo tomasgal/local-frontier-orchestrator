@@ -1,7 +1,7 @@
 # Host registration does no retrieval. Only trusted settings select scope and interpreter.
 function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
     if ($Settings.FederatedRead -isnot [bool] -or !$Settings.FederatedRead -or
-        @($Settings.Keys | Where-Object { $_ -cnotin @('Python','FederatedRead','Branches','Language','Topic','ReadEditions','Endpoint','KnowledgeScope') }).Count -or
+        @($Settings.Keys | Where-Object { $_ -cnotin @('Python','FederatedRead','Branches','Language','Topic','ReadEditions','Endpoint','KnowledgeScope','TrustedLegacyEndpoint') }).Count -or
         $Settings.Python -isnot [string] -or $Settings.Python -cnotmatch '\A[A-Za-z]:\\' -or
         !(Test-Path -LiteralPath $Settings.Python -PathType Leaf) -or
         $Settings.Branches -isnot [array] -or !$Settings.Branches.Count -or $Settings.Branches.Count -gt 5 -or
@@ -11,6 +11,7 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
     }
     $branches=@($Settings.Branches)
     $endpoint=$Settings.Endpoint
+    $trustedLegacy=$Settings.TrustedLegacyEndpoint
     $knowledgeScope=$Settings.KnowledgeScope
     if ($endpoint -and $knowledgeScope -cnotin @('HOST_ONLY','HOST_LAN_VPN')) { throw 'Invalid KKM scope.' }
     $language=$Settings.Language
@@ -68,7 +69,7 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
             $remaining={ [int](1000*($request.DeadlineTicks-[Diagnostics.Stopwatch]::GetTimestamp())/[Diagnostics.Stopwatch]::Frequency) }
             $ms=(& $remaining)-[Math]::Min(750,[int]($request.TimeoutMs/10))
             if ($ms -lt 1) { throw [TimeoutException]::new() }
-            $json=ConvertTo-Json -Compress -Depth 6 -InputObject @{op='g11';args=$a;timeout_ms=$ms;endpoint=$endpoint;scope=$knowledgeScope}
+            $json=ConvertTo-Json -Compress -Depth 6 -InputObject @{op='g11';args=$a;timeout_ms=$ms;endpoint=$endpoint;scope=$knowledgeScope;trusted_legacy_endpoint=$trustedLegacy}
             $bytes=[Text.Encoding]::UTF8.GetBytes($json)
             $stream=$p.StandardInput.BaseStream
             $stream.Write($bytes,0,$bytes.Length)
@@ -150,6 +151,7 @@ function New-LfoConfiguredKkmTurn($Registry,$Values,$Project,$Existing,[switch]$
         if (!$settings.Python -or $settings.Python -like '*\WindowsApps\*') { throw 'KKM client needs Python on PATH.' }
     }
     $settings.Endpoint=$endpoint
+    $settings.TrustedLegacyEndpoint=Get-LfoConfigurationValue $Registry $Values 'Knowledge.TrustedLegacyEndpoint'
     $settings.KnowledgeScope=$scope
     $settings.Branches=$branches
     if ($Probe) { $settings.Branches=@('kiwix') }
@@ -163,7 +165,12 @@ function Test-LfoKkmConnection($Registry,$Values) {
     try {
         $turn=New-LfoConfiguredKkmTurn $Registry $Values $null $null -Probe
         $r=Invoke-LfoKnowledgeRetrieval $turn @{provider='kkm';corpus='kkm';capability='KKM_HEALTH';arguments=@{limit=1}}
-        if ($r.Status -eq 'OK') { return 'Connected. KKM 0.1.0 and locality contract verified.' }
+        if ($r.Items.Count -eq 1) {
+            $mode=($r.Items[0].text | ConvertFrom-Json).scope_contract
+            if ($mode -eq 'legacy-blocked') { return 'Connected. KKM 0.1.0 legacy. Retrieval blocked without HOST_LAN_VPN and exact endpoint trust.' }
+            if ($mode -eq 'legacy-trusted') { return 'Connected. KKM 0.1.0 legacy. Deployment trusted under HOST_LAN_VPN. Locality unverified.' }
+            if ($mode -eq 'kkm.locality/1') { return 'Connected. KKM 0.1.0 and locality contract verified.' }
+        }
         if ($r.Status -eq 'TIMEOUT') { return 'KKM connection timed out.' }
         return 'KKM unavailable or incompatible. Check endpoint and scope.'
     } catch { return $_.Exception.Message }

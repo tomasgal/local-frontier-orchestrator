@@ -97,6 +97,11 @@ Register-LfoKnowledgeProvider $fixtureReg kkm @{bench=@('kkm')} {} @{
 $slow=Invoke-LfoKnowledgeRetrieval (New-LfoKnowledgeTurn $fixtureReg bench kkm kkm) $plan
 Assert-G23 ($slow.Status -eq 'PARTIAL' -and $slow.Omission -eq 'KKM_NO_FULLTEXT' -and $slow.Stores -contains 'DS') 'Late partial lost'
 if ($Live) {
+    $settings=$reg.kkm.HostSettings.Clone()
+    $settings.TrustedLegacyEndpoint=$settings.Endpoint='http://127.0.0.1:8097'
+    $settings.KnowledgeScope='HOST_LAN_VPN'
+    $reg=@{}
+    Register-LfoKkmProvider $reg bench $settings
     $turn=New-LfoKnowledgeTurn $reg bench kkm kkm
     $cts=[Threading.CancellationTokenSource]::new()
     try {

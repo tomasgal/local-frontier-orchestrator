@@ -8,6 +8,8 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from functools import partial
+from unittest.mock import patch
+from kkm_client import run
 from kkm_client import exchange, project, evidence, TEST
 
 # Historical G26 replay only. This fixture targets the accepted revision explicitly.
@@ -15,6 +17,26 @@ request = partial(exchange, ('http', '127.0.0.1', 8097), 'HOST_LAN_VPN', '3', ti
 
 
 def offline():
+    origin = 'http://127.0.0.1:8097'
+    data = dict(service='KKM', catalog='ok', snapshot_revision='3', backends=[dict(store='archive')])
+    health = dict(status='complete', revision='3', data=data, truncated=False)
+    for scope, trust in [('HOST_ONLY', origin), ('HOST_LAN_VPN', ''), ('HOST_LAN_VPN', origin+'0')]:
+        for args in [dict(sources=['kiwix'], q='private', limit=1), dict(inspect='read'), dict(inspect='gfs')]:
+            with patch('kkm_client.exchange', return_value=health) as wire:
+                blocked = run(dict(endpoint=origin, scope=scope, trusted_legacy_endpoint=trust,
+                                   op='g11', args=args))
+                assert blocked['omission'] == 'KKM_NOT_IN_SCOPE' and not blocked['hits']
+                assert wire.call_count == 1 and wire.call_args.args[3:5] == ('health', {})
+    for bad in [dict(health, locality_scope='HOST_ONLY'), dict(health, data=dict(data, scope_contract='unknown')),
+                dict(health, data=dict(data, backends=[])), dict(health, data=dict(data, snapshot_revision='2'))]:
+        with patch('kkm_client.exchange', return_value=bad) as wire:
+            try:
+                run(dict(endpoint=origin, scope='HOST_LAN_VPN', trusted_legacy_endpoint=origin,
+                         op='g11', args=dict(sources=['kiwix'], q='private', limit=1)))
+            except ValueError:
+                assert wire.call_count == 1
+            else:
+                raise AssertionError('Invalid capability downgrade')
     inner = dict(status='complete', coverage_complete=True, no_match=True,
                  outcomes=[], data={'items': []})
     b = dict(state='returned', response=inner)

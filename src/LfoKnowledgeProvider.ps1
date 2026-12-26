@@ -241,7 +241,7 @@ function Invoke-LfoKnowledgeRetrieval($Turn, $Plan) {
     }
     $result.Items = $hits.ToArray()
     if ($Turn.Provider -ceq 'kkm') {
-        $result | Add-Member NoteProperty Stores @($response.Stores | Where-Object { $_ -cin @('K','DS','G17','HOST','NETWORK','REMOTE_API') })
+        $result | Add-Member NoteProperty Stores @($response.Stores | Where-Object { $_ -cin @('K','DS','G17','HOST','NETWORK','REMOTE_API','LEGACY') })
     }
     $result.Status = if ($response.Status -ceq 'PARTIAL') { 'PARTIAL' } elseif ($hits.Count) { 'OK' } else { 'NO_MATCHES' }
     if ($result.Status -ceq 'PARTIAL') { $result.Omission='PROVIDER_LIMIT' }
