@@ -1,5 +1,7 @@
-"""One UTF-8 JSON request on stdin. Fixed MS1 KKM, no redirects or proxy."""
+"""One UTF-8 request on stdin. Numeric endpoints, no redirects, discovery or proxy."""
 import http.client
+import ipaddress
+from urllib.parse import urlsplit
 import json
 import sys
 import time
@@ -11,17 +13,34 @@ OPS = ('health', 'sources', 'editions', 'locations', 'coverage', 'domains',
 TEST = '3da62a34-48db-b2ee-4043-b952911f35c4'
 
 
-def request(op, args, timeout_ms=30000):
+def target(endpoint, scope):
+    url = urlsplit(endpoint)
+    if (scope not in ('HOST_ONLY', 'HOST_LAN_VPN') or url.scheme not in ('https', 'http')
+            or url.username is not None or url.path not in ('', '/') or url.query or url.fragment
+            or not url.port or any(ord(c) <= 32 for c in endpoint)):
+        raise ValueError()
+    ip = ipaddress.IPv4Address('127.0.0.1' if url.hostname == 'localhost' else url.hostname)
+    if not ip.is_loopback and (scope != 'HOST_LAN_VPN' or not any(ip in ipaddress.ip_network(net)
+            for net in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','100.64.0.0/10'))):
+        raise ValueError()
+    return url.scheme, str(ip), url.port
+
+
+def exchange(address, scope, revision, op, args, timeout_ms):
     if op not in OPS or not isinstance(args, dict) or type(timeout_ms) != int or not 1 <= timeout_ms <= 120000:
         raise ValueError()
     rid = uuid.uuid4().hex
-    body = json.dumps(dict(version='0.1.0', revision='3', request_id=rid,
-                           timeout_ms=timeout_ms, args=args), ensure_ascii=False, allow_nan=False).encode()
+    envelope = dict(version='0.1.0', request_id=rid, timeout_ms=timeout_ms, args=args)
+    if revision:
+        envelope['revision'] = revision
+    body = json.dumps(envelope, ensure_ascii=False, allow_nan=False).encode()
     if len(body) > 65536:
         raise ValueError()
-    conn = http.client.HTTPConnection('127.0.0.1', 8097, timeout=timeout_ms / 1000)
+    scheme, host, port = address
+    cls = http.client.HTTPSConnection if scheme == 'https' else http.client.HTTPConnection
+    conn = cls(host, port, timeout=timeout_ms / 1000)
     try:
-        conn.request('POST', '/v0/' + op, body, {'Content-Type': 'application/json'})
+        conn.request('POST', '/v0/' + op, body, {'Content-Type': 'application/json', 'X-KKM-Scope': scope})
         response = conn.getresponse()
         raw = response.read(4194305)
         if len(raw) > 4194304 or response.headers.get_content_type() != 'application/json':
@@ -30,7 +49,7 @@ def request(op, args, timeout_ms=30000):
         if (r['version'] != '0.1.0' or r['request_id'] != rid or r['final'] is not True
                 or r['status'] not in ('complete', 'partial', 'failed')
                 or (r['status'] != 'failed' and
-                    (response.status != 200 or r['revision'] != '3' or r['operation'] != op))):
+                    (response.status != 200 or (revision and r['revision'] != revision) or r['operation'] != op))):
             raise ValueError()
         return r
     finally:
@@ -143,7 +162,7 @@ def failure(r):
     return dict(status='failed', timeout=any(e.get('code') == 'timeout' for e in r.get('errors', [])))
 
 
-def evidence(locator, timeout_ms=30000, filters=None):
+def evidence(locator, timeout_ms=30000, filters=None, *, request):
     """Caller-selected locator only. Keep both wire envelopes for replay."""
     deadline = time.monotonic() + timeout_ms / 1000
     uid = locator['edition_id']
@@ -168,7 +187,7 @@ def evidence(locator, timeout_ms=30000, filters=None):
                 license=edition.get('license') or 'unknown')
 
 
-def inspect_source(op, args, timeout_ms):
+def inspect_source(op, args, timeout_ms, request):
     """Host-only G11 operations, never advertised as model choices."""
     scope = args['scope']
     if op == 'gfs':
@@ -187,7 +206,7 @@ def inspect_source(op, args, timeout_ms):
                     attribution='Historical GFS forecast, not an observation', scope='kkm/gfs',
                     text=json.dumps(dict(point, **d['values']), sort_keys=True))])
     if op == 'read':
-        report = evidence(args['locator'], timeout_ms, scope)
+        report = evidence(args['locator'], timeout_ms, scope, request=request)
         if report['status'] == 'failed':
             for o in report.get('retrieval', {}).get('outcomes', []):
                 if o['state'] == 'text_unavailable' and any(
@@ -236,21 +255,57 @@ def inspect_source(op, args, timeout_ms):
 
 
 def run(payload):
+    payload = payload.copy()
+    scope = payload.pop('scope')
+    address = target(payload.pop('endpoint'), scope)
+    timeout = payload.get('timeout_ms', 30000)
+    deadline = time.monotonic() + timeout / 1000
+    health = exchange(address, scope, None, 'health', {}, min(timeout, 2000))
+    data = health['data']
+    revision = health['revision']
+    if (health['status'] != 'complete' or data['service'] != 'KKM' or data['catalog'] != 'ok'
+            or not isinstance(revision, str) or not revision.isdigit() or len(revision) > 18
+            or data['snapshot_revision'] != revision or data.get('scope_contract') != 'kkm.locality/1'
+            or health.get('locality_scope') != scope or not isinstance(data.get('branches'), list)
+            or type(data.get('eligible')) is not int or data['eligible'] < 0
+            or not set(data['branches']).intersection(BRANCHES)):
+        raise ValueError()
+
+    def request(op, args, timeout_ms=30000):
+        if op == 'health':
+            return health
+        left = min(timeout_ms, int((deadline-time.monotonic())*1000))
+        if left <= 0:
+            raise TimeoutError()
+        r = exchange(address, scope, revision, op, args, left)
+        if r['status'] != 'failed' and r.get('locality_scope') != scope:
+            raise ValueError()
+        return r
+
     if payload.get('op') == 'evidence':
-        return evidence(**payload['args'], timeout_ms=payload.get('timeout_ms', 30000))
+        return evidence(**payload['args'], timeout_ms=timeout, request=request)
     if payload.get('op') != 'g11':
         return request(**payload)
     args = payload['args']
     if args.get('inspect') in ('health', 'editions', 'sources', 'read', 'gfs'):
-        return inspect_source(args['inspect'], args, payload['timeout_ms'])
+        return inspect_source(args['inspect'], args, timeout, request)
     branch, = args['sources']
     if branch not in BRANCHES or not 1 <= args['limit'] <= 8:
         raise ValueError()
-    result = request('knowledge', args, payload['timeout_ms'])
+    if branch not in data['branches'] or data.get('eligible') == 0:
+        return dict(status='partial', hits=[], omission='KKM_NOT_IN_SCOPE')
+    result = request('knowledge', args, timeout)
     out = project(result, branch, args['limit'])
     if result['status'] != 'failed':
         parts = states(result['data']['results'][branch])
-        out['stores'] = sorted({p['store'] for p in parts if p.get('store') in ('K', 'DS', 'G17')})
+        stores = {p['store'] for p in parts if 'store' in p}
+        if not stores.issubset({'HOST', 'NETWORK', 'K', 'DS', 'G17'}) or (out['hits'] and not stores):
+            raise ValueError()
+        out['stores'] = sorted(stores)
+        if not ipaddress.ip_address(address[1]).is_loopback:
+            out['stores'].append('REMOTE_API')
+        if scope == 'HOST_ONLY' and any(s != 'HOST' for s in out['stores']):
+            raise ValueError()
     return out
 
 

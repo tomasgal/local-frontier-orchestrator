@@ -3,7 +3,7 @@ function Get-LfoConfigurationViewport([int]$Columns,[int]$Lines){
     if($Columns -lt 65 -or $Lines -lt 18){throw 'Terminal too small for full-screen UI.'}
     # Leave the final cell to EL; never trigger terminal auto-wrap.
     $width=$Columns-1
-    $left=[Math]::Min(26,[Math]::Max(19,[int][Math]::Floor($width/5)))
+    $left=[Math]::Min(26,[Math]::Max(22,[int][Math]::Floor($width/5)))
     [pscustomobject]@{Width=$width;Height=$Lines;Left=$left;Right=$width-$left-3;Rows=$Lines-9}
 }
 # Keep persisted route IDs and frozen contracts unchanged; present the policy explicitly.
@@ -62,8 +62,8 @@ function Get-LfoConfigurationIdentity($Registry) {
 function Show-LfoConfigurationTui {
     param($Registry,[hashtable]$Values,[string]$Path,[string]$Section='Epistemic',[switch]$Session,[switch]$Ascii)
     $work=@{};foreach($id in $Values.Keys){$work[$id]=$Values[$id]}
-    $sections=@('Models','Inference','Routing','Epistemic','Memory','Hardware','Interface','Research','Services','Privacy Advisor')
-    $icons=@(0xf1b2,0xf0eb,0xf074,0xf05b,0xf1c0,0xf2db,0xf108,0xf0c3,0xf085,0xf132)
+    $sections=@('Models','Inference','Routing','Epistemic','Memory','Hardware','Interface','Research','Services','Privacy Advisor','Knowledge Retrieval')
+    $icons=@(0xf1b2,0xf0eb,0xf074,0xf05b,0xf1c0,0xf2db,0xf108,0xf0c3,0xf085,0xf132,0xf02d)
     $si=[array]::IndexOf($sections,$Section);if($si -lt 0){$si=0}
     $ri=0;$offset=0;$focus=0;$status='Tab: panels | Enter: edit | arrows: navigate/change'
     $esc=[string][char]27
@@ -84,7 +84,7 @@ function Show-LfoConfigurationTui {
             $work[$entry.Id]=$entry.Choices[($i+$direction+$entry.Choices.Count)%$entry.Choices.Count]
             return 'Changed (not saved).'
         }
-        return 'Press Enter to edit numeric values.'
+        return 'Press Enter to edit this value.'
     }
     function EditValue($entry){
         if(-not $entry.Editable){return 'Managed setting; read-only.'}
@@ -92,6 +92,7 @@ function Show-LfoConfigurationTui {
         $old=Get-LfoConfigurationValue $Registry $work $entry.Id
         $inputValue=Read-Host ('New value (current '+$old+'; blank cancels)')
         if($inputValue -eq ''){return 'Cancelled.'}
+        if($entry.Kind -eq 'endpoint' -and $inputValue -eq '-'){$inputValue=''}
         try{$work[$entry.Id]=ConvertTo-LfoConfigurationValue $entry $inputValue;return 'Changed (not saved).'}catch{return $_.Exception.Message}
     }
     function ShowContextHelp($entry){
@@ -212,7 +213,8 @@ function Show-LfoConfigurationTui {
                 [void]$sb.Append([Environment]::NewLine+$blue+(Fit (' Action: '+$hint.Action) $width)+$esc+'[K')
                 [void]$sb.Append([Environment]::NewLine+$blue+(Fit (' Effect: '+$hint.Impact) $width)+$esc+'[K')
                 [void]$sb.Append([Environment]::NewLine+$blue+(Fit (' '+$status) $width)+$esc+'[K')
-                [void]$sb.Append([Environment]::NewLine+$grey+(Fit ' F1 Help F2 Save F4 Font F5 Profiles F6 Key F9 Check F10 Exit' $width)+$esc+'[K'+$esc+'[0m')
+                $footer=if($sections[$si] -eq 'Knowledge Retrieval'){' F1 Help F2 Save F8 Test Connection F9 Check F10 Exit'}else{' F1 Help F2 Save F4 Font F5 Profiles F6 Key F9 Check F10 Exit'}
+                [void]$sb.Append([Environment]::NewLine+$grey+(Fit $footer $width)+$esc+'[K'+$esc+'[0m')
                 [Console]::Write($sb.ToString())
                 # Resize while idle when the console exposes nonblocking key polling.
                 if($canPoll){
@@ -251,6 +253,7 @@ function Show-LfoConfigurationTui {
                             $lastWidth=0;$lastHeight=0
                         }
                     }
+                    'F8' {if($sections[$si] -eq 'Knowledge Retrieval'){$status=Test-LfoKkmConnection $Registry $work}}
                     'F9' {$status=DoValidate}
                     'Escape' {return $null}
                     'F10' {if($Session){try{Assert-LfoConfiguration $Registry $work;return $work}catch{$status=$_.Exception.Message}}else{return $null}}
@@ -269,6 +272,7 @@ function Show-LfoConfigurationTui {
         $items=@($Registry.Values|Where-Object Section -eq $sections[$si])
         for($i=0;$i -lt $items.Count;$i++){Write-Host ('{0,2} {1} = {2} [{3}]' -f ($i+1),$items[$i].DisplayLabel,(Format-LfoConfigurationDisplayValue $items[$i] (Get-LfoConfigurationValue $Registry $work $items[$i].Id)),$items[$i].Apply) -ForegroundColor $(if($items[$i].Dimmed){'DarkGray'}else{'Gray'})}
         Write-Host 'n/p section | number edit | h<number> help | s save | f profiles | k DeepSeek key | v validate | q exit | x cancel'
+        if($sections[$si] -eq 'Knowledge Retrieval'){Write-Host 't Test Connection'}
         $choice=Read-Host 'Select'
         if($null -eq $choice -or $choice -eq 'x'){return $null}
         if($choice -eq 'q'){if($Session){try{Assert-LfoConfiguration $Registry $work;return $work}catch{$status=$_.Exception.Message;continue}};return $null}
@@ -278,6 +282,7 @@ function Show-LfoConfigurationTui {
             's'{$status=DoSave}
             'f'{$status=ProfileAction}
             'k'{$status=Show-LfoDeepSeekCredentialMenu $Path}
+            't'{if($sections[$si] -eq 'Knowledge Retrieval'){$status=Test-LfoKkmConnection $Registry $work}}
             'v'{$status=DoValidate}
             default{
                 if($choice -match '^h([0-9]+)$'){

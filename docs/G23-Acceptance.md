@@ -2,8 +2,11 @@
 
 **7/9 locally accepted.** No release, deployment or cross-host approval.
 
+The [portable UIx extension](G23-UIx-Portable.md) supersedes fixed-endpoint assumptions in the earlier reports. Historical live results retain their original scope.
+
 | Milestone | Decision | Evidence and limits |
 |---|---|---|
+| UIx extension | PASS locally | Reproducible kit, one-ZIM offline install, three listeners, fresh and upgraded settings, five branch selections, pre-query scope checks. Optional backends tested with fixtures. |
 | M01 | PASS carried forward | Revision 3, 440 editions, 677 bindings, 302 registered ZIMs. Unknown freshness remains explicit. |
 | M02 | PASS carried forward | Explicit G11 opt-in and read-only KKM. Additional pre-dispatch and server scope checks passed. |
 | M03 | PASS carried forward | Five real branches, filters, Unicode, genuine no-match and partial outcomes. Semantic recall remains limited. |

@@ -241,13 +241,13 @@ function Invoke-LfoKnowledgeRetrieval($Turn, $Plan) {
     }
     $result.Items = $hits.ToArray()
     if ($Turn.Provider -ceq 'kkm') {
-        $result | Add-Member NoteProperty Stores @($response.Stores | Where-Object { $_ -cin @('K','DS','G17') })
+        $result | Add-Member NoteProperty Stores @($response.Stores | Where-Object { $_ -cin @('K','DS','G17','HOST','NETWORK','REMOTE_API') })
     }
     $result.Status = if ($response.Status -ceq 'PARTIAL') { 'PARTIAL' } elseif ($hits.Count) { 'OK' } else { 'NO_MATCHES' }
     if ($result.Status -ceq 'PARTIAL') { $result.Omission='PROVIDER_LIMIT' }
     if ($result.Status -ceq 'PARTIAL' -and $Turn.Provider -ceq 'kkm' -and
         $response.Omission -cin @('KKM_NO_FULLTEXT','KKM_CANDIDATE','KKM_PARTIAL','KKM_TRUNCATED',
-            'KKM_IMAGE_NO_TRANSCRIPT','KKM_METADATA_ONLY')) {
+            'KKM_IMAGE_NO_TRANSCRIPT','KKM_METADATA_ONLY','KKM_NOT_IN_SCOPE')) {
         $result.Omission=$response.Omission
     }
     return $result

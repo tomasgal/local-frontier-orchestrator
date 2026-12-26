@@ -824,7 +824,7 @@ function Get-LfoRelevantCurrentL2([string]$Query) {
 }
 
 # One read-only L0/L1/recent-message snapshot per turn. Post-write state is rebuilt.
-function Start-LfoTurnContext([string]$Query) {
+function Start-LfoTurnContext([string]$Query,$KkmTurn=$null) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $evidenceOnly = $script:LfoProject.Policy -ceq 'EVIDENCE_ONLY'
     $scoped = $script:LfoProject.Policy -ceq 'SCOPED'
@@ -939,21 +939,22 @@ function Start-LfoTurnContext([string]$Query) {
         Metacognitive = $null
         ContextPlacement = 'Default'
     }
-    if ($script:LfoProject) {
+    if ($script:LfoProject -or $KkmTurn) {
+        $binding=if ($script:LfoProject) { $script:LfoProject } else { @{Id=$KkmTurn.ProjectId;Policy='SCOPED'} }
         $knowledge = [pscustomobject]@{ Status='DISABLED'; Items=@(); Omission=$null }
-        if ($script:LfoProject.Provider) {
+        if ($KkmTurn -or ($script:LfoProject.Provider -and $script:LfoProject.Provider -cne 'kkm')) {
             if ((Test-ExplicitMemoryIntentPrompt $Query) -or (Test-ExplicitCorrectionPrompt $Query)) {
                 $knowledge.Omission = 'EXPLICIT_MEMORY_OR_CORRECTION'
             } else {
-                $turn = New-LfoKnowledgeTurn $script:LfoKnowledgeRegistry $script:LfoProject.Id $script:LfoProject.Provider $script:LfoProject.Corpus
+                $turn = if ($KkmTurn) { $KkmTurn } else { New-LfoKnowledgeTurn $script:LfoKnowledgeRegistry $script:LfoProject.Id $script:LfoProject.Provider $script:LfoProject.Corpus }
                 if ((Get-LfoKnowledgePlanningOperations $turn).Count -gt 0) {
                     # Declarative-state heuristics are not a retrieval intent classifier.
                     # An explicitly selected typed KG delegates relevance to its bounded planner (NONE allowed).
                     $memoryRecords=@()
-                    if ($useL3 -and $l3.Status -ceq 'ok' -and !$evidenceOnly -and $l3.PSObject.Properties['Selected']) {
+                    if (!$KkmTurn -and $useL3 -and $l3.Status -ceq 'ok' -and !$evidenceOnly -and $l3.PSObject.Properties['Selected']) {
                         $memoryRecords=@($l3.Selected)
                     }
-                    $knowledge = Invoke-LfoProjectKnowledgePlan $turn $Query $script:LfoProject.Policy -MemoryRecords $memoryRecords -MemoryScope $scopeId
+                    $knowledge = Invoke-LfoProjectKnowledgePlan $turn $Query $binding.Policy -MemoryRecords $memoryRecords -MemoryScope $scopeId
                 } elseif (!(Test-DeclarativeStateUpdatePrompt $Query)) {
                     $knowledge = Invoke-LfoKnowledgeRetrieval $turn @{provider=$turn.Provider;corpus=$turn.Corpus;capability='SEARCH_TEXT';arguments=@{query=$Query;limit=8}}
                 } else {
@@ -961,8 +962,8 @@ function Start-LfoTurnContext([string]$Query) {
                 }
             }
         }
-        $selection = if ($knowledge.PSObject.Properties['Selection']) { $knowledge.Selection } else { Select-LfoEvidenceContext -Policy $script:LfoProject.Policy -ProjectId $script:LfoProject.Id -Records $knowledge.Items }
-        $evidence = [pscustomobject]@{ Policy=$script:LfoProject.Policy; Status=$knowledge.Status; Items=$selection.Items; Omission=$knowledge.Omission
+        $selection = if ($knowledge.PSObject.Properties['Selection']) { $knowledge.Selection } else { Select-LfoEvidenceContext -Policy $binding.Policy -ProjectId $binding.Id -Records $knowledge.Items }
+        $evidence = [pscustomobject]@{ Policy=$binding.Policy; Status=$knowledge.Status; Items=$selection.Items; Omission=$knowledge.Omission
             ScopeDrops=$selection.ScopeDrops; RoleDrops=$selection.RoleDrops; BudgetDrops=$selection.BudgetDrops; DuplicateDrops=$selection.DuplicateDrops
             PlannedCapability=$knowledge.PlannedCapability }
         if ($knowledge.PSObject.Properties['Adaptive']) { $evidence | Add-Member -NotePropertyName Adaptive -NotePropertyValue $knowledge.Adaptive }

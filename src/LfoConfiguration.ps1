@@ -2,6 +2,8 @@
 . (Join-Path $PSScriptRoot 'LfoG2ModelConfig.ps1')
 . (Join-Path $PSScriptRoot 'LfoModelControl.ps1')
 . (Join-Path $PSScriptRoot 'LfoBuild.ps1')
+. (Join-Path $PSScriptRoot 'LfoKkmProvider.ps1')
+. (Join-Path $PSScriptRoot 'LfoKnowledgeProvider.ps1')
 . (Join-Path $PSScriptRoot 'LfoPrivacy.ps1')
 function Get-LfoConfigurationPath([string]$InstallRoot){Join-Path $InstallRoot 'config/user-settings.json'}
 function Get-LfoConfigurationRegistry {
@@ -17,6 +19,17 @@ function Get-LfoConfigurationRegistry {
         (Test-Path -LiteralPath (Join-Path $RepositoryRoot 'src/LfoMetacognitiveRouting.ps1') -PathType Leaf)
     $g2Enabled = $InstallState.LFO.G2RuntimeEnabled -eq $true
     $build=Get-LfoBuild $InstallState $RepositoryRoot
+    $section='Knowledge Retrieval'
+    AddEntry 'Knowledge.Enabled' $section $false 'bool' @() 'Live' 'Enable local planning and bounded offline retrieval. Independent of inference routing.'
+    AddEntry 'Knowledge.Endpoint' $section '' 'endpoint' @() 'Live' 'KKM API origin with explicit port. Enter - to clear. F8 tests the pending value.'
+    AddEntry 'Knowledge.Scope' $section 'HOST_ONLY' 'enum' @('HOST_ONLY','HOST_LAN_VPN') 'Live' 'HOST_ONLY requires loopback and local storage. HOST_LAN_VPN also authorizes sending search terms to the configured private service and reading network sources.'
+    foreach ($branch in 'Wikipedia','Kiwix','Semantic','Calibre','Bibliotheca') {
+        AddEntry ('Knowledge.'+$branch) $section ($branch -in @('Wikipedia','Kiwix')) 'bool' @() 'Live' ('Allow '+$branch+' retrieval when supported by KKM. Calibre supplies metadata only.')
+    }
+    foreach ($id in @($r.Keys | Where-Object {$_ -like 'Knowledge.*'})) { $r[$id].DisplayLabel=$id.Substring(10) }
+    $r['Knowledge.Kiwix'].DisplayLabel='Kiwix native fulltext'
+    $r['Knowledge.Endpoint'].DisplayLabel='KKM API endpoint'
+    $r['Knowledge.Scope'].DisplayLabel='Knowledge Scope'
     foreach($field in 'InstalledRelease','Source','Environment','Worktree','ReleaseTag','ReleasePublishedUtc','InstalledAt','DistributionCommit'){
         AddEntry ('Services.'+$field) 'Services' $build.$field 'string' @() 'Managed' $build.Summary $false
     }
@@ -163,8 +176,16 @@ function Get-LfoConfigurationRegistry {
 function ConvertTo-LfoConfigurationValue($Entry,$Value){
     if(-not $Entry.Editable){throw 'Managed setting is read-only.'}
     switch($Entry.Kind){
+        'endpoint' {
+            if ($Value -isnot [string] -or ($Value -and $Value -cnotmatch '\Ahttps?://(?:localhost|[0-9]{1,3}(?:\.[0-9]{1,3}){3}):[1-9][0-9]{0,4}/?\z')) { throw 'Use an HTTP(S) IP origin with an explicit port.' }
+            if ($Value) {
+                $uri=[uri]$Value
+                if ($uri.Host -ne 'localhost' -and ($uri.HostNameType -ne 'IPv4' -or $uri.Host -notmatch '^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)')) { throw 'Use a loopback, LAN or VPN address.' }
+            }
+            return $Value
+        }
         'bool' {if($Value -isnot [bool]){throw 'Boolean required.'};return $Value}
-        'enum' {if((($Entry.Id -like 'Privacy.*' -or $Entry.Id -cin @('Models.ControlTokenIsolation','Models.G2.Arbitration')) -and $Value -isnot [string]) -or $Value -cnotin $Entry.Choices){throw 'Unknown choice.'};return [string]$Value}
+        'enum' {if((($Entry.Id -like 'Privacy.*' -or $Entry.Id -cin @('Knowledge.Scope','Models.ControlTokenIsolation','Models.G2.Arbitration')) -and $Value -isnot [string]) -or $Value -cnotin $Entry.Choices){throw 'Unknown choice.'};return [string]$Value}
         'model' {if($Value -isnot [string]){throw 'Model id required'};Assert-LfoG2ModelId $Value;return [string]$Value}
         'auto-int' {
             if ($Value -is [string] -and $Value -ceq 'AUTO') { return 'AUTO' }

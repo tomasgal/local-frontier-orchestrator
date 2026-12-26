@@ -50,6 +50,9 @@ function Get-LfoTurnEvidenceStatus($Context,[string]$Provider,[object[]]$Phases,
             continue
         }
         $source=if ($Provider -eq 'kkm') { 'local KKM' } else { 'local KG' }
+        if ('REMOTE_API' -in $r.Stores) { $source='KKM via LAN/VPN' }
+        if ('NETWORK' -in $r.Stores) { $source+=' + network storage' }
+        if ('HOST' -in $r.Stores) { $source+=' + service-host disk' }
         if ($r.status -in @('INVALID_PLAN','PLAN_UNAVAILABLE','NO_ELIGIBLE_OPERATION')) {
             $events.Add("planner $($r.status)")
             $limited=$true

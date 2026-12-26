@@ -23,7 +23,7 @@ function Get-LfoKnowledgeHost($Project, [string]$Path) {
                 if ($entry.Corpus -cne 'kkm') { throw 'Invalid KKM corpus.' }
                 . (Join-Path $PSScriptRoot 'LfoKkmProvider.ps1')
                 Register-LfoKkmProvider $registry $Project.Id $entry.Settings
-                $services['kkm'] = [pscustomobject]@{Kind='KKM_REST';Endpoint='http://127.0.0.1:8097'}
+                $services['kkm'] = [pscustomobject]@{Kind='KKM_REST';Endpoint=$entry.Settings.Endpoint}
             }
             'shishuo' {
                 $s = $entry.Settings

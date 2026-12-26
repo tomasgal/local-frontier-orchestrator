@@ -1,0 +1,7 @@
+{
+  "directories": [],
+  "allow_network_storage": false,
+  "api": {"bind": "127.0.0.1", "port": 8097},
+  "web": {"bind": "127.0.0.1", "port": 8096},
+  "kiwix": {"bind": "127.0.0.1", "port": 8092, "executable": ""}
+}

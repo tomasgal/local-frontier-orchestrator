@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>KKM · Offline library</title>
+<style>body{max-width:48rem;margin:5vh auto;padding:1rem;font:18px/1.55 system-ui;color:#163c40;background:#f8faf6}input,button,select{font:inherit;padding:.45rem}article{border-top:1px solid #aac;padding:1rem 0}small{display:block;overflow-wrap:anywhere}button{background:#145753;color:white}</style>
+<h1>Offline library</h1>
+<form><input aria-label="Query" required maxlength="600" placeholder="Search the library">
+<select aria-label="Search"><option value="kiwix">Full text</option><option value="wikipedia">Wikipedia titles</option></select>
+<label><input type="checkbox">Allow LAN/VPN</label> <button>Search</button></form>
+<p role="status"></p><main></main>
+<script>
+const statusLine=document.querySelector('p'), list=document.querySelector('main');
+document.querySelector('form').onsubmit=async e=>{
+ e.preventDefault(); list.replaceChildren(); statusLine.textContent='Searching…';
+ const [q,b,lan]=e.target.elements;
+ try {
+ const res=await fetch('/v0/knowledge',{method:'POST',headers:{'Content-Type':'application/json','X-KKM-Scope':lan.checked?'HOST_LAN_VPN':'HOST_ONLY'},
+ body:JSON.stringify({version:'0.1.0',request_id:String(Date.now()),args:{q:q.value,sources:[b.value]}})});
+ const r=await res.json(); if(!res.ok)throw Error(r.errors[0].code);
+ const branch=r.data.results[b.value],data=branch.response?.data;
+ statusLine.textContent=r.status+' · '+(branch.reason||branch.state);
+ for(const hit of data?.items||data?.candidates||[]){
+ const article=document.createElement('article');
+ for(const [tag,text] of [['strong',hit.title],['p',hit.snippet],['small',hit.locator.edition_id+' / '+hit.locator.entry_path]]){
+ const el=document.createElement(tag);el.textContent=text;article.append(el)}
+ list.append(article)}
+ }catch(err){statusLine.textContent='Unavailable · '+err.message}
+};
+</script></html>

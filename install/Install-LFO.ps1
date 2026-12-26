@@ -988,6 +988,7 @@ Write-Host ('Launch dir:    '+$installedLaunchDir) -ForegroundColor Green
 Write-Host ('Import:        '+$ImportDirectory)
 Write-Host ('Export:        '+$ExportDirectory)
 Write-Host ''
+Write-Host 'Optional offline knowledge is off by default. See https://github.com/tomasgal/local-frontier-orchestrator/blob/main/docs/OFFLINE-KNOWLEDGE-SETUP.md'
 Write-Host 'Launch options:' -ForegroundColor Cyan
 Write-Host ('  .\LFO.ps1           (primary '+$state.LFO.RuntimeContract+' entrypoint; Auto device, High priority by default)')
 Write-Host '  .\lfo-config.ps1    (standalone configuration manager)'

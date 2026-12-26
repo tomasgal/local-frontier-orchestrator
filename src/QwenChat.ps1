@@ -1474,7 +1474,7 @@ function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[ob
         }
         return $response
     }
-    $history = @(Get-LfoKgPlanningHistory $script:Messages $Query $Policy)
+    $history = @(if ($Turn.Provider -cne 'kkm') { Get-LfoKgPlanningHistory $script:Messages $Query $Policy })
     $max=Get-LfoAdaptiveMaxRounds $script:Config.AdaptiveRetrieval
     # Preserve frozen single-response replay schedules. The adaptive callback
     # verifies capacity before any continuation, including cold-start turns.
@@ -2251,7 +2251,19 @@ function Invoke-Qwen([string]$Prompt) {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     Start-LfoTurnTelemetry
     $script:LfoTurnContext = $null
-    Start-LfoTurnContext $Prompt
+    # A per-turn binding must not alter project storage, route policy or FRONTIER payloads.
+    $kkmTurn=$null
+    if ($script:LfoIntegratedRouting -and $script:LfoUserRegistry -and !$script:LfoP143Session -and !$script:LfoP144Session -and
+        !$script:LfoImportActive -and (!$script:LfoProject -or $script:LfoProject.Provider -ceq 'kkm') -and
+        $original.decision.selected_route -ceq 'LOCAL' -and $metaAuthority.kind -notin @('DENIED_PROMPT_PROHIBITION','SCOPED_PROHIBITION') -and
+        (Test-LfoProjectLocalEndpoint $BaseUri) -and !(Test-ExplicitMemoryIntentPrompt $Prompt) -and !(Test-ExplicitCorrectionPrompt $Prompt)) {
+        try {
+            $kkmTurn=New-LfoConfiguredKkmTurn $script:LfoUserRegistry $script:LfoUserSettings $script:LfoProject $script:LfoKnowledgeRegistry.kkm.HostSettings
+            if ($kkmTurn -and !$script:LfoM03Capacity) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
+        } catch { $kkmTurn=$null; Write-Host '[Knowledge unavailable. Check /config > Knowledge Retrieval.]' -ForegroundColor Yellow }
+    }
+    Start-LfoTurnContext $Prompt $kkmTurn
+    $knowledgeProject=if ($kkmTurn) { [pscustomobject]@{Id=$kkmTurn.ProjectId;Provider='kkm';Corpus='kkm';Policy=$script:LfoTurnContext.ProjectEvidence.Policy} } else { $script:LfoProject }
     if ($script:LfoImportActive) {
         try {
             if ($script:LfoImportBudgetFailure) { throw [InvalidOperationException]::new($script:LfoImportBudgetFailure) }
@@ -2416,7 +2428,7 @@ function Invoke-Qwen([string]$Prompt) {
         Write-Host ("`n[policy -> FRONTIER; reason={0}]" -f $policyReason) -ForegroundColor DarkCyan
     } elseif ($route -ceq 'LOCAL' -and !$explicitMemoryIntent -and !$script:LfoP143Session -and !$script:LfoP144Session -and (Test-LfoKgSkipSynthesis $projectEvidence)) {
         # Same deterministic delivery as the final KG wrapper; no model candidate.
-        $finalContent=(New-LfoKgDelivery $projectEvidence $script:LfoProject '').Answer
+        $finalContent=(New-LfoKgDelivery $projectEvidence $knowledgeProject '').Answer
         $finalProducer='WRAPPER'; $finalPhase='kg_retrieval_empty'
         $memoryNoteSource='kg-retrieval-empty'
         Write-Host '[KG synthesis skipped: no admissible evidence.]' -ForegroundColor DarkGray
@@ -2965,7 +2977,7 @@ function Invoke-Qwen([string]$Prompt) {
     # the final stage is persisted/exported. No provisional text can bypass it.
     $kgDelivery=$null
     if ($route -ceq 'LOCAL' -and (Test-LfoKgDeliveryRequired $projectEvidence)) {
-        $kgDelivery=New-LfoKgDelivery $projectEvidence $script:LfoProject $contextAnswer
+        $kgDelivery=New-LfoKgDelivery $projectEvidence $knowledgeProject $contextAnswer
         $contextAnswer=$kgDelivery.Answer
         $finalContent=$contextAnswer
         if ($runtimeAnnotation) { $finalContent += [Environment]::NewLine+[Environment]::NewLine+$runtimeAnnotation }
@@ -3031,10 +3043,10 @@ function Invoke-Qwen([string]$Prompt) {
         Add-LfoL0StageSource $stageSources 'FINAL' 'FINAL_RESPONSE' $finalPhase $finalProducer $finalContent 'delivered' 'assistant'
         $execution.phase = $finalPhase
         $routing = [ordered]@{schema_version=1; decisions=$decisions; execution=$execution}
-        if ($script:LfoProject) {
+        if ($knowledgeProject) {
             $knowledge = $script:LfoTurnContext.ProjectEvidence
-            $routing.project_context = [ordered]@{ schema_version=1; project_id=$script:LfoProject.Id; policy=$script:LfoProject.Policy
-                provider=$script:LfoProject.Provider; corpus=$script:LfoProject.Corpus; status=$knowledge.Status; planned_capability=$knowledge.PlannedCapability; retrieval_omission=$knowledge.Omission; scope_drops=$knowledge.ScopeDrops
+            $routing.project_context = [ordered]@{ schema_version=1; project_id=$knowledgeProject.Id; policy=$knowledgeProject.Policy
+                provider=$knowledgeProject.Provider; corpus=$knowledgeProject.Corpus; status=$knowledge.Status; planned_capability=$knowledge.PlannedCapability; retrieval_omission=$knowledge.Omission; scope_drops=$knowledge.ScopeDrops
                 role_drops=$knowledge.RoleDrops; budget_drops=$knowledge.BudgetDrops; duplicate_drops=$knowledge.DuplicateDrops
                 selected=@($knowledge.Items | ForEach-Object { [ordered]@{id=$_.id;role=$_.role;attribution=$_.attribution
                     scope=$_.scope;polarity=$_.polarity;modality=$_.modality;provenance=$_.provenance} }) }
@@ -3123,7 +3135,7 @@ function Invoke-Qwen([string]$Prompt) {
         }
     }
     if ($env:LFO_RUNTIME_BATCH -ne '1' -and !$script:LfoP144Session -and !$p143Turn) {
-        $view=Get-LfoTurnEvidenceStatus $script:LfoTurnContext $script:LfoProject.Provider @(Get-LfoTurnPhases) $externalEvidenceStatus $execution.outcome
+        $view=Get-LfoTurnEvidenceStatus $script:LfoTurnContext $knowledgeProject.Provider @(Get-LfoTurnPhases) $externalEvidenceStatus $execution.outcome
         Write-Host ('[Turn {0} | {1} | Web {2} | Independent verification {3}]' -f $view.Status,($view.Phases -join ' > '),$view.Web,$view.Verification) -ForegroundColor DarkGray
     }
     if ($p143Turn) {

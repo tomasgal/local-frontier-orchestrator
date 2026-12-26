@@ -7,7 +7,11 @@ import sys
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from kkm_client import request, project, evidence, TEST
+from functools import partial
+from kkm_client import exchange, project, evidence, TEST
+
+# Historical G26 replay only. This fixture targets the accepted revision explicitly.
+request = partial(exchange, ('http', '127.0.0.1', 8097), 'HOST_LAN_VPN', '3', timeout_ms=30000)
 
 
 def offline():
@@ -86,7 +90,7 @@ def replay():
                                           canonical=candidate['canonical'][0]))
     assert accepted['data']['state'] == 'accepted_by_caller'
     loc = accepted['data']['accepted']['locator']
-    a, b = evidence(loc), evidence(loc)
+    a, b = (evidence(loc, request=lambda op, args, ms: request(op, args, timeout_ms=ms)) for _ in range(2))
     d = a['retrieval']['data']
     assert d['locator'] == loc and d['provenance']['origin_uuid'] == loc['edition_id']
     assert d['provenance']['entry_sha256'] == b['retrieval']['data']['provenance']['entry_sha256']

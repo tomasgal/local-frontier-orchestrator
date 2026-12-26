@@ -32,8 +32,8 @@
     "ON requests the model's thinking mode and can increase latency and token consumption. OFF requests ordinary generation. Actual support depends on the selected model. The /think switch changes the current session without saving a persistent default."
   ],
   "Session.Route": [
-    "Selects automatic routing, local-only processing or FRONTIER delegation.",
-    "AUTO uses the hard gates and model routing policy. LOCAL ONLY prohibits FRONTIER delegation in this interactive session; the stored route ID remains LOCAL. FRONTIER requests delegation to the configured external client. External access depends on client readiness and is not proof of verification. /route changes the current session."
+    "Selects AUTO, local inference or FRONTIER delegation.",
+    "LOCAL keeps inference local and prohibits FRONTIER. Knowledge Scope separately controls offline retrieval, including authorized LAN/VPN sources. AUTO retains the hard gates and model routing policy. FRONTIER requests delegation to the configured external client. /route changes the current session."
   ],
   "Session.Stream": [
     "Controls incremental console rendering of generated answers.",

@@ -1,7 +1,7 @@
 # Host registration does no retrieval. Only trusted settings select scope and interpreter.
 function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
     if ($Settings.FederatedRead -isnot [bool] -or !$Settings.FederatedRead -or
-        @($Settings.Keys | Where-Object { $_ -cnotin @('Python','FederatedRead','Branches','Language','Topic','ReadEditions') }).Count -or
+        @($Settings.Keys | Where-Object { $_ -cnotin @('Python','FederatedRead','Branches','Language','Topic','ReadEditions','Endpoint','KnowledgeScope') }).Count -or
         $Settings.Python -isnot [string] -or $Settings.Python -cnotmatch '\A[A-Za-z]:\\' -or
         !(Test-Path -LiteralPath $Settings.Python -PathType Leaf) -or
         $Settings.Branches -isnot [array] -or !$Settings.Branches.Count -or $Settings.Branches.Count -gt 5 -or
@@ -10,6 +10,9 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
         throw 'Invalid KKM host settings.'
     }
     $branches=@($Settings.Branches)
+    $endpoint=$Settings.Endpoint
+    $knowledgeScope=$Settings.KnowledgeScope
+    if ($endpoint -and $knowledgeScope -cnotin @('HOST_ONLY','HOST_LAN_VPN')) { throw 'Invalid KKM scope.' }
     $language=$Settings.Language
     $topic=$Settings.Topic
     $editions=$Settings.ReadEditions
@@ -30,6 +33,7 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
     }.GetNewClosure()
     $execute={
         param($request)
+        if (!$endpoint) { return [pscustomobject]@{Status='UNAVAILABLE';FailureCode='KKM_NOT_CONFIGURED'} }
         if ($request.Capability -cin @('KKM_HEALTH','KKM_SOURCES','KKM_EDITIONS','KKM_READ','KKM_GFS')) {
             $scope=@{}
             if ($language) { $scope.languages=@($language) }
@@ -64,7 +68,7 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
             $remaining={ [int](1000*($request.DeadlineTicks-[Diagnostics.Stopwatch]::GetTimestamp())/[Diagnostics.Stopwatch]::Frequency) }
             $ms=(& $remaining)-[Math]::Min(750,[int]($request.TimeoutMs/10))
             if ($ms -lt 1) { throw [TimeoutException]::new() }
-            $json=ConvertTo-Json -Compress -Depth 6 -InputObject @{op='g11';args=$a;timeout_ms=$ms}
+            $json=ConvertTo-Json -Compress -Depth 6 -InputObject @{op='g11';args=$a;timeout_ms=$ms;endpoint=$endpoint;scope=$knowledgeScope}
             $bytes=[Text.Encoding]::UTF8.GetBytes($json)
             $stream=$p.StandardInput.BaseStream
             $stream.Write($bytes,0,$bytes.Length)
@@ -125,4 +129,42 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings) {
         }.GetNewClosure()}
     }
     Register-LfoKnowledgeProvider $Registry kkm @{$ProjectId=@('kkm')} $execute $operations
+    $Registry.kkm | Add-Member NoteProperty HostSettings $Settings
+}
+
+function New-LfoConfiguredKkmTurn($Registry,$Values,$Project,$Existing,[switch]$Probe) {
+    if (!$Registry -or (!$Probe -and !(Get-LfoConfigurationValue $Registry $Values 'Knowledge.Enabled'))) { return }
+    $endpoint=Get-LfoConfigurationValue $Registry $Values 'Knowledge.Endpoint'
+    $scope=Get-LfoConfigurationValue $Registry $Values 'Knowledge.Scope'
+    if (!$endpoint) { throw 'Set the KKM API endpoint first.' }
+    $endpoint=ConvertTo-LfoConfigurationValue $Registry['Knowledge.Endpoint'] $endpoint
+    if ($scope -eq 'HOST_ONLY' -and !([uri]$endpoint).IsLoopback) { throw 'HOST_ONLY requires a loopback endpoint.' }
+    $branches=@(foreach ($b in 'Wikipedia','Kiwix','Semantic','Calibre','Bibliotheca') {
+        if ((Get-LfoConfigurationValue $Registry $Values ('Knowledge.'+$b)) -and
+            (!$Existing -or $b -in $Existing.Branches)) { $b.ToLowerInvariant() }
+    })
+    if (!$branches.Count -and !$Probe) { return }
+    $settings=if ($Existing) { $Existing.Clone() } else { @{FederatedRead=$true} }
+    if (!$settings.Python) {
+        $settings.Python=(Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+        if (!$settings.Python -or $settings.Python -like '*\WindowsApps\*') { throw 'KKM client needs Python on PATH.' }
+    }
+    $settings.Endpoint=$endpoint
+    $settings.KnowledgeScope=$scope
+    $settings.Branches=$branches
+    if ($Probe) { $settings.Branches=@('kiwix') }
+    $id=if ($Project) { $Project.Id } else { 'knowledge' }
+    $providers=@{}
+    Register-LfoKkmProvider $providers $id $settings
+    New-LfoKnowledgeTurn $providers $id kkm kkm
+}
+
+function Test-LfoKkmConnection($Registry,$Values) {
+    try {
+        $turn=New-LfoConfiguredKkmTurn $Registry $Values $null $null -Probe
+        $r=Invoke-LfoKnowledgeRetrieval $turn @{provider='kkm';corpus='kkm';capability='KKM_HEALTH';arguments=@{limit=1}}
+        if ($r.Status -eq 'OK') { return 'Connected. KKM 0.1.0 and locality contract verified.' }
+        if ($r.Status -eq 'TIMEOUT') { return 'KKM connection timed out.' }
+        return 'KKM unavailable or incompatible. Check endpoint and scope.'
+    } catch { return $_.Exception.Message }
 }
