@@ -10,6 +10,7 @@ source, dest = sys.argv[1:]
 if not re.fullmatch('[0-9a-f]{40}', source):
     raise SystemExit('Expected full source commit')
 paths = ['src', 'config', 'launch', 'policy', 'schema/L4Observations.surql',
+         'schema/p143-routing-register-v1.sql', 'schema/p143b-routing-calibration-v1.sql',
          'LICENSE', 'NOTICE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md',
          'LFO.ps1', 'lfo-config.ps1', 'lfo-config.cmd', 'shi.ps1', 'install/Install-LFO.ps1',
          'tests/Test-LfoL4Recording.ps1', 'tests/Invoke-LfoL4I1Walkthrough.ps1',

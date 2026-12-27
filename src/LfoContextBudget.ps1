@@ -15,7 +15,19 @@ function Measure-LfoContextBudget([object[]]$Messages,$Format,[int]$OutputTokens
     $known=($Capacity -and $Capacity.Tokens -gt 0)
     [pscustomobject]@{ Fits=($known -and ($inputTokens+$reserve -le $Capacity.Tokens)); Known=[bool]$known; InputTokens=$inputTokens; OutputTokens=$reserve; Remaining=$(if($known){$Capacity.Tokens-$inputTokens-$reserve}else{0}); ContextTokens=[int]$Capacity.Tokens; Source=[string]$Capacity.Source; InputBytes=$bytes; Method='UTF8_BYTES_DIV2_PLUS_FRAMING' }
 }
+function Get-LfoRequestedOutput($Generation,[bool]$Thinking,[string]$Device) {
+    $base=[int]$Generation.NumPredictNormal
+    if ($Device -ceq 'UMA' -and $Generation.UmaNumPredictNormal -gt 0) { $base=[int]$Generation.UmaNumPredictNormal }
+    $factor=if ($Thinking) { @{'1x'=1;'1.5x'=1.5;'2x'=2;'4x'=4;'8x'=8}[$Generation.ThinkingMultiplier] } else { 1 }
+    if (!$factor -or $base -le 0) { throw 'Invalid generation budget' }
+    [int][Math]::Floor($base*$factor)
+}
 function Get-LfoContextOutputReserve($Generation,[bool]$Thinking,[string]$Device,$Capacity) {
+    if ($Generation.ThinkingMultiplier) {
+        $n=Get-LfoRequestedOutput $Generation $Thinking $Device
+        if ($Generation.Ctx1MaxTokens -gt 0) { $n=[Math]::Min($n,[int]$Generation.Ctx1MaxTokens) }
+        return $n
+    }
     if ([int]$Generation.Ctx1MaxTokens -gt 0) { return [int]$Generation.Ctx1MaxTokens }
     $target=if($Thinking){[int]$Generation.NumPredictThink}else{[int]$Generation.NumPredictNormal}
     if($Device -ceq 'UMA'){
@@ -28,6 +40,7 @@ function Get-LfoContextOutputReserve($Generation,[bool]$Thinking,[string]$Device
 # The configured non-UMA generation budget is a floor (not extra tokens).
 # UMA maxima are targets, not mandatory reservations.
 function Get-LfoContextOutputMinimum($Generation,[bool]$Thinking,[int]$Target) {
+    if ($Generation.ThinkingMultiplier) { return [Math]::Min($Target,128) }
     $configured=if($Thinking){[int]$Generation.NumPredictThink}else{[int]$Generation.NumPredictNormal}
     return [int][Math]::Min([Math]::Max(1,$Target),[Math]::Max(1,$configured))
 }

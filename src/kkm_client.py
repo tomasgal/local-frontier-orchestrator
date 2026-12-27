@@ -464,17 +464,13 @@ def wiki_plan(args, request, native, legacy):
         return wiki_read(dict(args, q=clauses[0]), request, native, legacy)
     if len(clauses) != 2 or args['limit'] < 2:
         raise ValueError()
-    # Independent title lookups only. Confirmation and reads always depend on their own result.
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        jobs = [pool.submit(wiki_read, dict(args, q=q, limit=(args['limit']+i)//2), request, native, legacy)
-                for i,q in enumerate(clauses)]
-        results = []
-        for job in jobs:
-            try:
-                results.append(job.result())
-            except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException) as exc:
-                results.append(dict(status='failed', timeout=isinstance(exc, TimeoutError)))
+    # The request closure enforces one shared deadline across both reads.
+    results = []
+    for i, q in enumerate(clauses):
+        try:
+            results.append(wiki_read(dict(args, q=q, limit=(args['limit']+i)//2), request, native, legacy))
+        except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException) as exc:
+            results.append(dict(status='failed', timeout=isinstance(exc, TimeoutError)))
     if all(r['status']=='failed' for r in results):
         return dict(status='failed', timeout=any(r.get('timeout') for r in results))
     partial = any(r['status']!='complete' or not r['hits'] for r in results)

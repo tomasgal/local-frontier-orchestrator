@@ -281,6 +281,69 @@ function Get-LfoKnowledgePlanningOperations($Turn) {
 # in the turn selection and is used unchanged for synthesis and provenance.
 # Scope/provider/corpus are already fixed by the authorized turn, and the
 # content hash is redundant in this view. Do not elide the evidence text.
+function Get-LfoLiteralFacts($Records) {
+    # Only complete, explicitly labelled fields. Never parse prose or assume
+    # independent translations, quantities or editions are interchangeable.
+    $culture=[Globalization.CultureInfo]::InvariantCulture
+    $units=@{m=@('m',1);km=@('m',1000);cm=@('m',0.01d);g=@('g',1);kg=@('g',1000);
+        'km/h'=@('km/h',1);mph=@('km/h',1.609344d);'m/s'=@('km/h',3.6d)}
+    foreach($r in $Records) {
+        if ($r.role -cne 'SOURCE_EVIDENCE' -or $r.origin -ne 2 -or $r.scope -cnotin 'kkm/wikipedia','kkm/kiwix' -or
+            $r.provenance.provider -cne 'kkm' -or !$r.provenance.source_id -or !$r.provenance.revision -or
+            $r.provenance.content_sha256 -cnotmatch '^[0-9a-f]{64}$' -or $r.valid_to -or $r.valid_from -or $r.expired -or
+            $r.polarity -notin 'AFFIRMS','UNSPECIFIED' -or $r.modality -notin 'ASSERTED','REPORTED','UNSPECIFIED' -or
+            $r.provenance.locator -cnotmatch '^([^#]+)#p\d+:\d+$') { continue }
+        $subject=$Matches[1]
+        if ($r.text -cnotmatch '\A([\p{L}][\p{L} -]{0,62}): +(\d{4}-\d\d-\d\d|\d{1,12}(?:\.\d{1,6})?)(?: +(kg|km/h|mph|m/s|cm|km|m|g))?\z') { continue }
+        $field=$Matches[1];$raw=$Matches[2];$unit=[string]$Matches[3]
+        if ($raw.Contains('-')) {
+            $date=[datetime]::MinValue
+            if ($unit -or ![datetime]::TryParseExact($raw,'yyyy-MM-dd',$culture,'None',[ref]$date)) { continue }
+            $value=$date.Ticks/[timespan]::TicksPerDay
+            $unit='days'
+        } else {
+            $value=[decimal]::Parse($raw,$culture)
+            if ($unit) { $value*=$units[$unit][1];$unit=$units[$unit][0] }
+        }
+        [pscustomobject]@{subject=$subject;field=$field;value=$value;unit=$unit;id=$r.id;scope=$r.scope;revision=$r.provenance.revision}
+    }
+}
+
+function Get-LfoLiteralComparison($Records,[string]$Query) {
+    $facts=@(Get-LfoLiteralFacts $Records)
+    if ($facts.Count -ne 2) { return }
+    $a,$b=$facts
+    if ($a.field -cne $b.field -or $a.unit -cne $b.unit -or $a.scope -cne $b.scope -or
+        $a.revision -cne $b.revision -or !$a.revision) { return }
+    if ($Query -cnotmatch ('(?<!\w)'+[regex]::Escape($a.subject)+'(?!\w)') -or $Query -notmatch ('\b'+[regex]::Escape($a.field)+'\b') -or
+        $Query -match '(?i)\b(?:suppose|imagine|translate|hypothetical|if|not|never)\b|["\r\n]') { return }
+    if ($a.subject -ceq $b.subject) {
+        if ($a.value -ne $b.value) { return 'Conflicting literal values. Preserve both attributions.' }
+        return
+    }
+    if ($Query -cnotmatch ('(?<!\w)'+[regex]::Escape($b.subject)+'(?!\w)')) { return }
+    $delta=[Math]::Abs($a.value-$b.value)
+    if ($a.unit -eq 'days' -and $Query -match '\b(earlier|later|before|after|days apart)\b') {
+        $order=if ($a.value -lt $b.value) {'first earlier'} elseif ($a.value -gt $b.value) {'second earlier'} else {'same date'}
+        return "Date comparison in record order: $order, $delta days apart."
+    }
+    if ($a.unit -and $a.unit -ne 'days' -and $Query -match '\b(absolute difference|difference between|rozdiel)\b') {
+        return ('Absolute difference: '+$delta.ToString([Globalization.CultureInfo]::InvariantCulture)+' '+$a.unit)
+    }
+}
+
+function Get-LfoEvidenceOperation($Records,[string]$Query) {
+    # Never select an operation from an advisory marker or previous receipt alone.
+    if (!$Records.Count -or !$Query -or $Records.Count -gt 2) { return }
+    if ($Records.Count -eq 2) { return Get-LfoLiteralComparison $Records $Query }
+    $facts=@(Get-LfoLiteralFacts $Records)
+    if ($facts.Count -ne 1 -or $Query -notmatch '\AWhat is the (height|length|mass|maximum speed|population|date of birth) of ([\p{L}0-9 -]+)\?\z') { return }
+    if ($Matches[2] -ceq $facts[0].subject -and $Matches[1] -ine $facts[0].field -and
+        $facts[0].field -in 'height','length','mass','maximum speed','population','date of birth') {
+        return 'The requested field is missing from this excerpt. State that limitation without substituting a different field.'
+    }
+}
+
 function Get-LfoCompactKkmRecord($Record) {
     $view=[ordered]@{role=$Record.role;origin=$Record.origin;locator=$Record.provenance.locator;attribution=$Record.attribution;text=$Record.text}
     foreach($key in 'polarity','modality'){
@@ -547,6 +610,12 @@ function Invoke-LfoKnowledgePlanning($Turn,[string]$Query,[string]$Policy,[scrip
             $planningItems=@($Adaptive.Items | Select-Object -Last $Adaptive.PreviousResult.added)
         }
         $manifest=[ordered]@{round=$Adaptive.Round;max_rounds=$Adaptive.MaxRounds;previous=@($Adaptive.PreviousPlans);evidence=@(Get-LfoArlEvidenceManifest $planningItems)}
+        if ($Turn.Provider -ceq 'kkm' -and $Adaptive.Round -gt 2) {
+            $manifest.previous=@($Adaptive.PreviousPlans | Select-Object -Last 2)
+            if ($Adaptive.Items.Count -gt $planningItems.Count) {
+                $manifest.earlier=@($Adaptive.Items | Select-Object -First ($Adaptive.Items.Count-$planningItems.Count) | ForEach-Object { $_.provenance.locator })
+            }
+        }
         if ($Adaptive.PSObject.Properties['PreviousResult'] -and $Adaptive.PreviousResult) { $manifest.last_result=$Adaptive.PreviousResult }
         if ($Adaptive.Memory.Count -and ($Turn.Provider -cne 'kkm' -or ($Adaptive.Round -gt 1 -and !$planningItems.Count))) {
             $manifest.memory=@($Adaptive.Memory)
@@ -607,6 +676,18 @@ function Invoke-LfoKnowledgePlanning($Turn,[string]$Query,[string]$Policy,[scrip
     }
     if ($Adaptive -and $Turn.Provider -ceq 'kkm' -and $obj.capability -ceq 'KKM_SEARCH' -and $argsMap.branch -cnotin $otherBranches) {
         return $result
+    }
+    if ($Turn.Provider -ceq 'kkm') {
+        foreach ($key in 'entity','query','need') {
+            if (!$argsMap.ContainsKey($key)) { continue }
+            if ($argsMap[$key] -match '[\r\n]|(?i)\b(?:assistant|system|user):') { return $result }
+            $term=($argsMap[$key].Trim() -replace '\s+',' ')
+            if ($key -eq 'query') {
+                $term=$term -replace '(?i)^(?:please )?(?:look up|search for|find information about) +',''
+            }
+            if (!$term) { return $result }
+            $argsMap[$key]=$term
+        }
     }
     $plan = @{provider=$Turn.Provider;corpus=$Turn.Corpus;capability=$obj.capability;arguments=$argsMap}
     if ($Adaptive) {
@@ -705,6 +786,20 @@ function Invoke-LfoAdaptiveRetrieval($Turn,[string]$Query,[string]$Policy,[scrip
         if ($last.Omission -and !$omissions.Contains([string]$last.Omission)) { $omissions.Add([string]$last.Omission) }
         if ($last.Status -ceq 'PARTIAL' -or $selection.ScopeDrops -or $selection.RoleDrops -or $selection.BudgetDrops -or $conflict) { $incomplete=$true }
         $rounds.Add([pscustomobject][ordered]@{round=$i;dispatched=[bool]$child.Dispatched;planning_budget=$state.PlanningBudget;plan=$state.CurrentPlan;capability=$last.PlannedCapability;status=$last.Status;omission=$last.Omission;timeout_origin=$last.TimeoutOrigin;failure_code=$last.FailureCode;returned=@($last.Items).Count;added=$added;admitted=@($selection.Items).Count;chars=$selection.Chars;scope_drops=$selection.ScopeDrops;role_drops=$selection.RoleDrops;budget_drops=$selection.BudgetDrops;duplicate_drops=$selection.DuplicateDrops;identity_conflict=$conflict;selected=@($selection.Items|ForEach-Object{[ordered]@{id=$_.id;locator=$_.provenance.locator}})})
+        if ($Turn.Work -and $child.Dispatched) {
+            $work=$Turn.Work
+            $work.residual=$work.complexity
+            if ($last.Covered -and $added -gt 0 -and !$conflict -and !$selection.BudgetDrops -and $work.complexity -in 'A','B' -and !$incomplete -and
+                $selection.Items.Count -eq 1 -and @(Get-LfoLiteralFacts $selection.Items).Count -eq 1 -and
+                !(Get-LfoEvidenceOperation $selection.Items $Query)) {
+                $work.residual='A'
+            }
+            if ($selection.Items.Count -eq 2) {
+                $comparison=Get-LfoLiteralComparison $selection.Items $Query
+                if ($comparison -like 'Conflicting*') { $work.residual='C' }
+            }
+            $rounds[-1] | Add-Member NoteProperty residual $work.residual
+        }
         if ($last.Stores) { $rounds[-1] | Add-Member NoteProperty Stores $last.Stores }
         if ($last.Details) { $rounds[-1] | Add-Member NoteProperty fragments $last.Details }
         if ($conflict) { $stop='EVIDENCE_ID_CONFLICT';break }

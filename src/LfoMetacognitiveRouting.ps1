@@ -32,9 +32,19 @@
             complexity='U'; external_need='C'; complexity_prior=0; external_need_prior=0
         }
         $active = @($registry.active) + @([pscustomobject]@{rule=$admission; regex=(New-LfoP143Regex ('\b(?:' + $admission.pattern + ')\b')); calibration=@()})
+        # Cost-only markers share the existing matcher but never change dispatch.
+        $workRules=foreach($spec in @(
+            @{group='exact-attribute';flag='A';pattern='maximum speed|top speed|maximalna rychlost|date of birth|datum narodenia|population|pocet obyvatelov'},
+            @{group='joint-reasoning';flag='C';pattern='compare|contrast|analy[sz]e|synthesi[sz]e|reconcile|porovnaj|analyzuj|viacer\w*'}
+        )){
+            $rule=[pscustomobject]@{rule_id=('G23-'+$spec.group);revision=1;phase='PRE';polarity='POSITIVE'
+                evidence_group=$spec.group;semantic_reason=$spec.group;complexity=$spec.flag;external_need='U'
+                complexity_prior=0.8;external_need_prior=0}
+            [pscustomobject]@{rule=$rule;regex=(New-LfoP143Regex ('\b(?:'+$spec.pattern+')\b'));calibration=@()}
+        }
         $clock.Stop()
         [pscustomobject]@{
-            active=$active; snapshot=$snapshot; calibration_sha256=$frozen.calibration_sha256
+            active=$active; workRules=$workRules; snapshot=$snapshot; calibration_sha256=$frozen.calibration_sha256
             initialize_ms=$clock.Elapsed.TotalMilliseconds; database_bytes=(Get-Item -LiteralPath $DatabasePath).Length
             managed_heap_delta_bytes=([GC]::GetTotalMemory($false)-$heap)
             working_set_delta_bytes=([Diagnostics.Process]::GetCurrentProcess().WorkingSet64-$workingSet)
@@ -52,7 +62,14 @@ function New-LfoMetacognitiveTurn($Registry, $Settings, [string]$Prompt, $Origin
                 ($Authority.kind -cne 'SCOPED_PROHIBITION' -or $ScopedEvidence.dispatch_authorized))
             scan_truncated=$Scope.truncated}
     }
+    $work=@($pre.hits)
+    if ($Registry.workRules -and !$pre.scan_truncated -and $Settings.PreMode -ne 'OFF') {
+        $work+=@(Get-LfoP143BHits @{active=$Registry.workRules} $Prompt PRE user $Scope)
+    }
+    $dimension=Get-LfoP143Dimension $work complexity $null
+    $difficulty=if ($pre.scan_truncated) {'U'} elseif ('C' -cin $dimension.signal_flags) {'C'} else {$dimension.flag}
     [ordered]@{
+        work=[ordered]@{complexity=$difficulty;external_need=$pre.external_need;residual=$difficulty}
         pre_mode=$Settings.PreMode; post_mode=$Settings.PostMode; calibration_sha256=$Registry.calibration_sha256
         pre=$pre; post=$null; post_context=$null; model_route=$null; pre_applied=$null; post_applied=$null
         local_recovery_calls=0; local_recovery_success=$null

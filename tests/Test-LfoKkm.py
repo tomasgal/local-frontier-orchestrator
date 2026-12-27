@@ -135,7 +135,6 @@ def inventory(snapshot, library):
 def passages_and_links():
     from kkm_evidence import exact, passages, matches_need
     from kkm_client import wiki_plan, kiwix_article
-    from threading import Barrier
     article = b"""<p>Some unrelated article text with a <a href="Sun">star</a>.</p>
         <h2>Orbital period</h2><p>The orbital period is 687 days, not one year.</p>
         <p>The orbital period is 687 days, not one year.</p>
@@ -193,19 +192,20 @@ def passages_and_links():
     alias = wiki_plan(args, rejected, False, True)
     assert alias['status'] == 'partial' and not alias['hits'] and alias['omission'] == 'KKM_CANDIDATE'
     assert wiki_plan(args, rejected, False, False)['status'] == 'failed'
-    barrier = Barrier(2, timeout=5)
+    order = []
     def pair(op, fields):
         assert op == 'evidence' and fields['limit'] == 1
-        barrier.wait()
+        order.append(fields['q'])
         if fields['q'] == 'Sun':
             raise TimeoutError()
         return dict(status='complete', revision='3', data=dict(schema='kkm.evidence/1', locator=loc,
                     outcomes=[dict(store='HOST', state='ok')], title='Mars', fragments=parts,
                     provenance=dict(origin_uuid='edition', revision='3', entry_sha256=hashlib.sha256(article).hexdigest())))
     both = wiki_plan(dict(args, q='Mars ;; Sun'), pair, True, False)
+    assert order == ['Mars', 'Sun']
     assert len(both['hits']) == 1 and both['status'] == 'partial' and not both['covered']
     assert both['hits'][0]['text'] == parts[0]['text']
-    print('PASS extraction, links, exact confirmation, concurrent timeout and surviving fragment')
+    print('PASS extraction, links, exact confirmation, serial timeout and surviving fragment')
 
 
 def replay():

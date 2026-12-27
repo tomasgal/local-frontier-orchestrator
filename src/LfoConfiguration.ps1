@@ -80,9 +80,11 @@ function Get-LfoConfigurationRegistry {
     AddEntry 'Context.Length' 'Inference' 'AUTO' 'auto-int' @('AUTO',256,1024,2048,4096,8192,16384,32768,65536,131072) 'Restart' 'Requested local main-model context window. AUTO keeps the installed profile; explicit requests require model metadata and actual capacity checks.'
     $r['Context.Length'] | Add-Member -NotePropertyName Minimum -NotePropertyValue 256
     $r['Context.Length'] | Add-Member -NotePropertyName Maximum -NotePropertyValue 131072
-    AddEntry 'Generation.MaxTokens' 'Inference' 'AUTO' 'auto-int' @('AUTO',16,128,256,512,1024,2048,4096,8192,16384,32768) 'Restart' 'Maximum output tokens per main-model answer or recovery/synthesis request. AUTO keeps the existing normal/think/device profile. Context budgeting can reduce the effective maximum.'
+    AddEntry 'Generation.MaxTokens' 'Inference' 'AUTO' 'auto-int' @('AUTO',16,128,256,512,1024,2048,4096,8192,16384,32768) 'Restart' 'Maximum output tokens per main-model answer or recovery/synthesis request. AUTO uses the device and operation base budget. Context budgeting can reduce the effective maximum.'
     $r['Generation.MaxTokens'] | Add-Member -NotePropertyName Minimum -NotePropertyValue 16
     $r['Generation.MaxTokens'] | Add-Member -NotePropertyName Maximum -NotePropertyValue 32768
+    AddEntry 'Research.TurnBudget' 'Research' 'STANDARD' 'enum' @('STANDARD','300s') 'Restart' 'Opt in to a 300-second cumulative research turn for human and FRONTIER claims. Does not authorize lookup, extra calls, context or a higher output ceiling.'
+    AddEntry 'Generation.ThinkingMultiplier' 'Inference' '1x' 'enum' @('1x','1.5x','2x','4x','8x') 'Restart' 'Thinking only. Multiply the normal output ceiling for this operation and device. Context and explicit maximum still apply.'
     AddEntry 'Session.Think' 'Inference' $false 'bool' @() 'Live' 'Ollama thinking mode.'
     AddEntry 'Session.Route' 'Routing' 'AUTO' 'enum' @('AUTO','LOCAL','FRONTIER') 'Live' 'Route policy.'
     AddEntry 'Frontier.Provider' 'Routing' 'CODEX' 'enum' @('CODEX','DEEPSEEK') 'Live' 'Select the external provider; routing and authorized memory handoff remain unchanged. DEEPSEEK requires an account-bound API key (F6 / k in configuration). Native web depends on accepted model capability. No automatic fallback.'

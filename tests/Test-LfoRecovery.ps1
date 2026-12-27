@@ -99,7 +99,7 @@ try{
     $elapsed=(Measure-Command {1..100|ForEach-Object{$null=Invoke-LfoRecovery $json local_generation $normal}}).TotalMilliseconds
     "PASS recovery. Mean synthetic normal-path delta $([math]::Round(($elapsed-$base)/100,3)) ms"
     if(!$Focused){
-        foreach($suite in 'ContextBudget','ModelControl','Configuration','G12Pilot','L0StageSources'){
+        foreach($suite in 'ContextBudget','ModelControl','Configuration','G12Replay','L0StageSources'){
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot/Test-Lfo$suite.ps1" > "$work/$suite.txt"
             if($LASTEXITCODE){throw "Failed $suite in $work"}
             "PASS $suite"

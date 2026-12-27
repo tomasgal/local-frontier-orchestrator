@@ -122,6 +122,10 @@ if ([string]::IsNullOrWhiteSpace($BaseUri)) {
 if ($script:LfoUserRegistry -and !$P143Session -and !$P144Session -and $env:LFO_RUNTIME_BATCH -ne '1' -and !$env:LFO_EPISTEMIC_PROFILE) {
     $cx=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Context.Length'
     $mx=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.MaxTokens'
+    $script:LfoResearchBudget=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Research.TurnBudget'
+    $multiplier=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.ThinkingMultiplier'
+    $script:Config.LocalGeneration.ThinkingMultiplier=$multiplier
+    $script:Config.SynthesisGeneration.ThinkingMultiplier=$multiplier
     if ($cx -is [int] -or $mx -is [int]) {
         . (Join-Path $PSScriptRoot 'LfoContextBudget.ps1')
         $script:LfoCtx1=[pscustomobject]@{Context=0;Output=0;Supported=0}
@@ -362,6 +366,7 @@ function Refresh-SystemPrompt {
 Reset-Messages
 
 function Get-LfoProviderFailureReason([string]$ProviderPhase, [Exception]$Exception) {
+    if ($Exception.Message -eq "HOLD LENGTH_LIMIT") { return "$ProviderPhase-output-limit" }
     for ($cause = $Exception; $null -ne $cause; $cause = $cause.InnerException) {
         if ($cause -is [TimeoutException] -or
             ($cause -is [Net.WebException] -and $cause.Status -eq [Net.WebExceptionStatus]::Timeout) -or
@@ -889,7 +894,8 @@ function Assert-LfoImportRequestBudget($Request,$Capacity,[int]$MinimumOutputTok
 function Get-QwenLocalOutputFormat {
     $allowedRoutes = if($script:LfoTurnRouteMode -eq 'LOCAL'){@('LOCAL')}else{@('LOCAL','FRONTIER')}
     $allowedRoutes = @($allowedRoutes)
-    if ((Test-LfoDev5CompactReadEligible) -or (Test-LfoCompactEvidenceRead)) {
+    if (Test-LfoCompactEvidenceRead) { return Get-QwenAnswerRecoveryOutputFormat }
+    if (Test-LfoDev5CompactReadEligible) {
         # Dev4 already makes this exact LOCAL read mode non-persistent.
         # Drop redundant model-generated side-channels, keeping Qwen routing.
         return @{
@@ -985,7 +991,8 @@ function Get-QwenRecoveredAnswer([string]$Content) {
 
 function ConvertFrom-QwenStructuredContent(
     [string]$Content,
-    [switch]$ExpectRoute
+    [switch]$ExpectRoute,
+    [switch]$BoundLocal
 ) {
     if ([string]::IsNullOrWhiteSpace($Content)) {
         return [pscustomobject]@{
@@ -1008,6 +1015,11 @@ function ConvertFrom-QwenStructuredContent(
     try {
         $obj = $Content | ConvertFrom-Json -ErrorAction Stop
         $names = @($obj.PSObject.Properties.Name)
+        if ($BoundLocal) {
+            if (!$ExpectRoute -or $names.Count -ne 1 -or $names[0] -cne 'answer') { throw 'Expected answer only.' }
+            $obj | Add-Member NoteProperty route LOCAL
+            $names+= 'route'
+        }
         $allowed = @('answer', 'memory_note', 'memory_ops')
         if ($ExpectRoute) { $allowed += 'route' }
         if ($ExpectRoute -and $script:LfoP143Session.p143b.variant -ceq 'RATIONALE') {
@@ -1303,6 +1315,23 @@ function Get-LfoPhaseSeconds([int]$Ceiling) {
 function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][int]$TimeoutSec=600) {
     # Before nested PRE, telemetry, replay or any transport.
     Assert-LfoModelRequest $Body
+    $requested=$effective=$null
+    if ($Phase -cin @('local_generation','answer_recovery','frontier_synthesis') -and $script:Config.LocalGeneration.ThinkingMultiplier) {
+        $generation=if ($Phase -ceq 'frontier_synthesis') { $script:Config.SynthesisGeneration } else { $script:Config.LocalGeneration }
+        $main=ConvertFrom-Json $Body
+        $requested=Get-LfoRequestedOutput $generation $main.think $env:LFO_RUNTIME_DEVICE
+        $effective=[Math]::Min([int]$main.options.num_predict,[int](Get-LfoContextOutputReserve $generation $main.think $env:LFO_RUNTIME_DEVICE $null))
+        $capacity=$script:LfoM03Capacity
+        if (!$capacity) { $capacity=Get-LfoRuntimeContextCapacity }
+        if (!$capacity.Tokens) { throw 'context budget rejected; unknown capacity' }
+        $projection=Measure-LfoContextBudget $main.messages $main.format 0 $capacity
+        $available=$projection.Remaining
+        if ($available -lt 1) { throw 'context budget rejected; no generation capacity' }
+        $effective=[Math]::Min($effective,[int]$available)
+        $main.options.num_predict=$effective
+        $Body=ConvertTo-Json $main -Depth 20 -Compress
+        Write-Host "[Budget $Phase requested=$requested effective=$effective context=$($capacity.Tokens)]" -ForegroundColor DarkGray
+    }
     $callHistory=$null
     $ctx1Check=$null
     if ($script:LfoCtx1 -and $Phase -cin @('knowledge_planning','local_generation','answer_recovery','frontier_synthesis','g2_revision_1','g2_revision_2')) {
@@ -1473,6 +1502,22 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
         if (!$success -and $callHistory.Count -and $callHistory[-1].failure -ceq 'LENGTH_LIMIT') { $usage=$callHistory[-1] }
         Add-LfoTurnPhase -Phase $Phase -WallSeconds $phaseSw.Elapsed.TotalSeconds `
             -Response $usage -Success $success -InputChars $Body.Length
+        if ($requested -and $script:LfoTurnPhases.Count) {
+            $components=[ordered]@{policy=0;history=0;evidence=0;request=0;schema_framing=$projection.InputBytes;duplicate_bytes=0}
+            $unique=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            foreach ($m in $main.messages) {
+                $part=if ($m.role -ceq 'system') {'policy'} elseif ([object]::ReferenceEquals($m,$main.messages[-1])) {'request'}
+                    elseif ($m.content.StartsWith('Project evidence (quoted JSON):')) {'evidence'} else {'history'}
+                $length=[Text.Encoding]::UTF8.GetByteCount([string]$m.content)
+                $components[$part]+=$length
+                $components.schema_framing-=$length
+                if (!$unique.Add(([string]$m.role+[char]0+$m.content))) { $components.duplicate_bytes+=$length }
+            }
+            $script:LfoTurnPhases[-1] | Add-Member NoteProperty projection_bytes $components
+            $script:LfoTurnPhases[-1] | Add-Member NoteProperty requested_tokens $requested
+            $script:LfoTurnPhases[-1] | Add-Member NoteProperty effective_tokens $effective
+            $script:LfoTurnPhases[-1] | Add-Member NoteProperty thinking ([bool]$main.think)
+        }
     }
 }
 
@@ -1530,6 +1575,11 @@ function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[ob
 
 # Preserve CPU/GPU defaults; UMA context headroom is a heuristic.
 function Get-LfoGenerationBudget($Generation,[bool]$Thinking,[string]$Device,[int]$Context,[object[]]$Messages,$Format){
+    if ($Generation.ThinkingMultiplier) {
+        $target=Get-LfoContextOutputReserve $Generation $Thinking $Device $null
+        if ($Context -le 0) { return $target }
+        return (Resolve-LfoContextOutput $Messages $Format $target (Get-LfoContextOutputMinimum $Generation $Thinking $target) (New-LfoContextCapacity $Context 0)).OutputTokens
+    }
     if ([int]$Generation.Ctx1MaxTokens -gt 0) { return [int]$Generation.Ctx1MaxTokens }
     $legacy=if($Thinking){[int]$Generation.NumPredictThink}else{[int]$Generation.NumPredictNormal}
     if($Device -ne 'UMA' -or $Context -le 0){return $legacy}
@@ -1630,7 +1680,9 @@ function New-QwenLocalRequest(
     if (Test-LfoCompactEvidenceRead) {
         $evidence | Add-Member NoteProperty CompactRead $true -Force
     }
-    $bodyObj.options.num_predict = Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
+    if (!$script:LfoM03Capacity -or !$script:LfoM03Capacity.Tokens -or $script:LfoP143Session -or $script:LfoP144Session) {
+        $bodyObj.options.num_predict = Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
+    }
     if ($script:LfoM03Capacity -and $script:LfoM03Capacity.Tokens -gt 0 -and !$script:LfoP143Session -and !$script:LfoP144Session) {
         $target=Get-LfoContextOutputReserve $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:LfoM03Capacity
         $minimum=Get-LfoContextOutputMinimum $script:Config.LocalGeneration $script:ThinkEnabled $target
@@ -1671,6 +1723,7 @@ function Invoke-QwenLocalApi {
     # request. Both FULL and COMPACT share identical instrumentation.
     $prepareSw = [Diagnostics.Stopwatch]::StartNew()
     $bodyObj = New-QwenLocalRequest
+    $originalMessages=$bodyObj.messages
     if($script:LfoG2ComputeRecord){
         $script:LfoG2ComputeRecord.baseline_num_predict=$bodyObj.options.num_predict
         $script:LfoG2ComputeRecord.request_message_count=@($bodyObj.messages).Count
@@ -1690,7 +1743,8 @@ function Invoke-QwenLocalApi {
         $p121Handoff=Add-LfoG2P121Handoff $bodyObj.messages $script:LfoG2P120Pre $script:LfoG2Controller.Mode
         if($p121Handoff){$bodyObj.messages=$p121Handoff.messages;$bodyObj.options.num_predict=Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format}
     }
-    if ($script:LfoM03Capacity -and $script:LfoM03Capacity.Tokens -gt 0 -and !$script:LfoP143Session -and !$script:LfoP144Session) {
+    if ($script:LfoM03Capacity -and $script:LfoM03Capacity.Tokens -gt 0 -and !$script:LfoP143Session -and !$script:LfoP144Session -and
+        (![object]::ReferenceEquals($originalMessages,$bodyObj.messages) -or $script:LfoG2ComputeRecord)) {
         $target=Get-LfoContextOutputReserve $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:LfoM03Capacity
         $minimum=Get-LfoContextOutputMinimum $script:Config.LocalGeneration $script:ThinkEnabled $target
         $budget=Resolve-LfoContextOutput $bodyObj.messages $bodyObj.format $target $minimum $script:LfoM03Capacity
@@ -1772,7 +1826,9 @@ function Invoke-QwenAnswerRecovery([string]$Prompt) {
             temperature = [double]$script:Config.LocalGeneration.Temperature
         }
     }
-    $bodyObj.options.num_predict = Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
+    if (!$script:LfoM03Capacity -or !$script:LfoM03Capacity.Tokens -or $script:LfoP143Session -or $script:LfoP144Session) {
+        $bodyObj.options.num_predict = Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
+    }
     if ($script:LfoM03Capacity -and $script:LfoM03Capacity.Tokens -gt 0 -and !$script:LfoP143Session -and !$script:LfoP144Session) {
         $target=Get-LfoContextOutputReserve $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:LfoM03Capacity
         $minimum=Get-LfoContextOutputMinimum $script:Config.LocalGeneration $script:ThinkEnabled $target
@@ -2237,12 +2293,13 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoImportBudgetFailure=$null
     $script:LfoM03Capacity=$null
     $script:LfoM03CapacityRefreshed=$false
-    if ($script:LfoCtx1 -or $script:LfoImportActive -or ($script:LfoProject -and $script:LfoProject.Provider)) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
+    if ($script:LfoCtx1 -or $script:Config.LocalGeneration.ThinkingMultiplier -or $script:LfoImportActive -or ($script:LfoProject -and $script:LfoProject.Provider)) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
     if($env:LFO_RUNTIME_BATCH -ne '1'){Write-Host '[Request received; preparing context and routing]' -ForegroundColor DarkGray}
     $script:LfoDeliveryClock = [Diagnostics.Stopwatch]::StartNew()
     # Dynamic turn scope, shared by local planning, retrieval, remote handoff and synthesis.
     $lfoTurnDeadline=if ($script:LfoIntegratedRouting -and !$script:LfoP143Session -and !$script:LfoP144Session -and $env:LFO_RUNTIME_BATCH -ne '1') {
         $turnSeconds=Get-LfoTurnSeconds $Prompt ([bool]$script:ThinkEnabled)
+        if ($script:LfoResearchBudget -ceq '300s') { $turnSeconds=300 }
         $lfoSynthesisReserve=[int]($turnSeconds/3)
         [Diagnostics.Stopwatch]::GetTimestamp()+[long]$turnSeconds*[Diagnostics.Stopwatch]::Frequency
     }
@@ -2350,6 +2407,7 @@ function Invoke-Qwen([string]$Prompt) {
             $kkmTurn=New-LfoConfiguredKkmTurn $script:LfoUserRegistry $script:LfoUserSettings $script:LfoProject $script:LfoKnowledgeRegistry.kkm.HostSettings
             if ($kkmTurn) {
                 $kkmTurn | Add-Member NoteProperty ShowProgress $true
+                if ($metaTurn.work) { $kkmTurn | Add-Member NoteProperty Work $metaTurn.work }
                 if (!$script:LfoM03Capacity) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
             }
         } catch { $kkmTurn=$null; Write-Host '[Knowledge unavailable. Check /config > Knowledge Retrieval.]' -ForegroundColor Yellow }
@@ -2580,7 +2638,7 @@ function Invoke-Qwen([string]$Prompt) {
         if ($null -ne $localError) {
             if ($env:LFO_RUNTIME_BATCH -eq '1') { $batchError = $localError }
             $route = 'LOCAL'
-            $finalContent = if ($script:LfoImportBudgetFailure) { $script:LfoImportBudgetFailure } elseif ($localError.Exception.Message -match '^(context budget rejected;|CTI_BLOCKED |CTI_INVALID_)') { $localError.Exception.Message } else { 'The local Ollama request failed. Please try again.' }
+            $finalContent = if ($script:LfoImportBudgetFailure) { $script:LfoImportBudgetFailure } elseif ($localError.Exception.Message -eq 'HOLD LENGTH_LIMIT') { 'Output token limit reached. Synthesis incomplete.' } elseif ($localError.Exception.Message -match '^(context budget rejected;|CTI_BLOCKED |CTI_INVALID_)') { $localError.Exception.Message } else { 'The local Ollama request failed. Please try again.' }
             $finalPhase = 'local_generation_failed'
             $execution.outcome = 'FAILED'
             $execution.cause_category = 'TECHNICAL'
@@ -2594,7 +2652,7 @@ function Invoke-Qwen([string]$Prompt) {
         $localRaw = $candidate
         Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'initial' 'LOCAL' $candidate
         $initialRef = if ($script:L0StageSourcesEnabled) { $stageSources[$stageSources.Count - 1].stage_id }
-        $structured = ConvertFrom-QwenStructuredContent $candidate -ExpectRoute
+        $structured = ConvertFrom-QwenStructuredContent $candidate -ExpectRoute -BoundLocal:([bool]$script:LfoTurnContext.ProjectEvidence.CompactRead)
         if ($p143Turn -and $structured.Success) { $p143Turn.model_route = $structured.Route }
         if ($p143Turn.p143b -and $structured.Success -and $r.done_reason -cne 'length' -and $structured.Route -ceq 'FRONTIER') {
             $p143Turn.p143b.post = Get-LfoP143BPost $script:LfoP143Session.p143b.registry $p143Turn $structured.Answer $initialRef $null $true
@@ -3135,6 +3193,13 @@ function Invoke-Qwen([string]$Prompt) {
         Add-LfoL0StageSource $stageSources 'FINAL' 'FINAL_RESPONSE' $finalPhase $finalProducer $finalContent 'delivered' 'assistant'
         $execution.phase = $finalPhase
         $routing = [ordered]@{schema_version=1; decisions=$decisions; execution=$execution}
+        if ($script:Config.LocalGeneration.ThinkingMultiplier) {
+            if ($script:LfoResearchBudget -ceq '300s') {
+                $routing.research=[ordered]@{targets=@('HUMAN','FRONTIER');reference_layers=@('L0','L1','L2','L3','KKM');seconds=$turnSeconds;assessment='NOT_EVALUATED'}
+            }
+            $routing.generation=[ordered]@{thinking=[bool]$script:ThinkEnabled;streaming=[bool]$script:LfoStreamEnabled
+                multiplier=$script:Config.LocalGeneration.ThinkingMultiplier;work=$metaTurn.work}
+        }
         if ($knowledgeProject) {
             $knowledge = $script:LfoTurnContext.ProjectEvidence
             $routing.project_context = [ordered]@{ schema_version=1; project_id=$knowledgeProject.Id; policy=$knowledgeProject.Policy
