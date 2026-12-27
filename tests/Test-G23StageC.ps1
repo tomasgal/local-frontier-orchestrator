@@ -30,7 +30,7 @@ $plan={
     } else { @{capability='NONE';arguments=@{}} }
     [pscustomobject]@{message=@{content=($p|ConvertTo-Json -Compress)};done_reason='stop'}
 }
-foreach($q in 'Where is Place?', 'Prefer Wikipedia first for Place.', 'Use Wikipedia only for Place.'){
+foreach($q in 'Where is Place?', 'Prefer Wikipedia first for Place.', 'Search Wikipedia first then Kiwix for Place.', 'Use Wikipedia only for Place.'){
     $script:reads=0
     $r=Invoke-LfoAdaptiveRetrieval (New-LfoKnowledgeTurn $reg test kkm kkm) $q SCOPED $plan
     if($q -like '*only*'){if($script:reads){throw 'Source restriction lost'}}

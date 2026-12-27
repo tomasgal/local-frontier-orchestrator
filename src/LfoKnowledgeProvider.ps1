@@ -434,6 +434,10 @@ function Invoke-LfoKnowledgePlanning($Turn,[string]$Query,[string]$Policy,[scrip
             if (!$preferWiki -or ($Adaptive.Round -eq 1 -and $descriptions.KKM_EVIDENCE)) {
                 $otherBranches=@($otherBranches | Where-Object { $_ -ceq $named[0] })
             }
+        } elseif ($Adaptive.Round -eq 1 -and $named.Count -gt 1 -and $named[0] -eq 'wikipedia' -and
+            $descriptions.KKM_EVIDENCE -and $Query -match '(?i)\b(first|najprv|prednostne)\b') {
+            # A requested Wikipedia-first search can expand only on a later round.
+            $otherBranches=@()
         } elseif ($Adaptive.Round -eq 1 -and !$named.Count -and $descriptions.KKM_EVIDENCE -and $Query.Length -le 120 -and
             $Query -match '(?i)^\s*(?:where (?:is|was)|kde (?:sa|je|le\u017e\u00ed)|who (?:is|was)|kto (?:je|bol))\b|\b(?:(?:max(?:imum)?|top) speed|coordinates|geographic location)\b') {
             # Prefer the encyclopedia for direct location, identity and specification questions.
