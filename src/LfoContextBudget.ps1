@@ -50,7 +50,13 @@ function Resolve-LfoContextOutput([object[]]$Messages,$Format,[int]$Target,[int]
     $inputBudget=Measure-LfoContextBudget $Messages $Format 0 $Capacity
     $reserve=$target
     if($inputBudget.Known){$reserve=[int][Math]::Max($minimum,[Math]::Min($target,$inputBudget.Remaining))}
-    $budget=Measure-LfoContextBudget $Messages $Format $reserve $Capacity
+    # The visible input is unchanged. Reuse its measured serialization.
+    $budget=$inputBudget
+    $budget.OutputTokens=$reserve
+    if ($budget.Known) {
+        $budget.Remaining-=$reserve
+        $budget.Fits=$budget.Remaining -ge 0
+    }
     $budget | Add-Member -NotePropertyName TargetOutputTokens -NotePropertyValue $target
     $budget | Add-Member -NotePropertyName MinimumOutputTokens -NotePropertyValue $minimum
     return $budget
@@ -104,6 +110,10 @@ function Resolve-LfoEvidenceAllocation($Evidence,[object[]]$BaseMessages,$Format
         }
         while(!$budget.Fits -and @($Evidence.Items).Count -gt 1){
             $items=@($Evidence.Items)
+            # Independent KKM passages can disagree even without typed fields.
+            # Do not let budget trimming silently choose a side.
+            if ($Evidence.Query -and $items[-1].origin -eq 2 -and
+                @($items | Where-Object { $_.origin -eq 2 -and $_.role -ceq 'SOURCE_EVIDENCE' }).Count -gt 1) { break }
             $next=@($items[0..($items.Count-2)])
             $sources=@($items | Where-Object {$_.role -ceq 'SOURCE_EVIDENCE'})
             if($sources.Count -and !@($next | Where-Object {$_.role -ceq 'SOURCE_EVIDENCE'}).Count){$next=$sources}

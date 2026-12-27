@@ -16,7 +16,15 @@ try{
     if($cfg.LocalGeneration.Temperature -ne 0.3){throw 'Chat overlay'}
     $v['Session.Route']='FRONTIER';Save-LfoConfiguration $r $v $p
     if((Read-LfoConfiguration $r $p)['Session.Route'] -ne 'FRONTIER'){throw 'Replacement'}
-    foreach($bad in @(@{'Epistemic.Mode'='INVALID'},@{'Epistemic.InterventionPolicy'='ADAPTIVE'},@{'Models.UMA'='other'},@{'Session.Think'='false'},@{'Chat.LocalGeneration.Temperature'=9})){
+    foreach ($factor in '1x','1.5x','2x','4x','8x') {
+        $v['Generation.ThinkingMultiplier']=$factor
+        $v['Research.TurnBudget']='300s'
+        Save-LfoConfiguration $r $v $p
+        $loaded=Read-LfoConfiguration $r $p
+        if ($loaded['Generation.ThinkingMultiplier'] -cne $factor -or $loaded['Research.TurnBudget'] -cne '300s' -or
+            $loaded['Session.Route'] -cne 'FRONTIER'){throw 'RC3 replacement'}
+    }
+    foreach($bad in @(@{'Generation.ThinkingMultiplier'='3x'},@{'Research.TurnBudget'='600s'},@{'Epistemic.Mode'='INVALID'},@{'Epistemic.InterventionPolicy'='ADAPTIVE'},@{'Models.UMA'='other'},@{'Session.Think'='false'},@{'Chat.LocalGeneration.Temperature'=9})){
         $rejected=$false;try{Assert-LfoConfiguration $r $bad}catch{$rejected=$true}
         if(-not $rejected){throw 'Invalid setting accepted'}
     }

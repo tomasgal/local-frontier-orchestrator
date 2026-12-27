@@ -36,4 +36,13 @@ foreach ($n in 1,1.5,2,4,8){
     $budget=Resolve-LfoContextOutput @(@{role='user';content='test'}) $null (Get-LfoRequestedOutput $g $true UMA) 128 $cap
     if (!$budget.Fits -or $budget.OutputTokens+$budget.InputTokens -gt 4096){throw 'Capacity'}
 }
+# A marker alone cannot trigger an operation. Pressure must keep both sides.
+$ev=[pscustomobject]@{Items=@($a,$b);Query=$q;Status='OK';BudgetDrops=0;CompactRead=$true;Work=@{residual='A';operation='FACT'}}
+$base=@(@{role='system';content='Policy'},@{role='user';content=$q})
+$assembled=Add-LfoProjectEvidenceMessages $base $ev $null
+if (!$assembled[0].content.Contains('Conflicting') -or !$assembled[1].content.Contains('100 m')){throw 'Wrong receipt'}
+$fit=Resolve-LfoEvidenceAllocation $ev $base $null 128 128 (New-LfoContextCapacity 950 950) {param($m,$e) Add-LfoProjectEvidenceMessages $m $e $null}
+if (!$fit.Budget.EvidenceSynthesisBlocked -or $ev.BudgetRejectedItems.Count -ne 2){throw 'Pressure lost source'}
+$ev.Items=@($a);$ev.Work.operation='CONFLICT'
+if ((Add-LfoProjectEvidenceMessages $base $ev $null)[0].content.Contains('Conflicting')){throw 'Marker override'}
 'PASS M09 typed operations, negatives, migration defaults and generation bounds'

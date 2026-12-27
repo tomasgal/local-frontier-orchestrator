@@ -318,6 +318,7 @@ function Get-LfoLiteralComparison($Records,[string]$Query) {
     if ($Query -cnotmatch ('(?<!\w)'+[regex]::Escape($a.subject)+'(?!\w)') -or $Query -notmatch ('\b'+[regex]::Escape($a.field)+'\b') -or
         $Query -match '(?i)\b(?:suppose|imagine|translate|hypothetical|if|not|never)\b|["\r\n]') { return }
     if ($a.subject -ceq $b.subject) {
+        if ($Query -notmatch ('\A(?:What is the |Compare the |Reconcile the )'+[regex]::Escape($a.field)+' of '+[regex]::Escape($a.subject)+'[?.]?\z')) { return }
         if ($a.value -ne $b.value) { return 'Conflicting literal values. Preserve both attributions.' }
         return
     }
@@ -790,9 +791,11 @@ function Invoke-LfoAdaptiveRetrieval($Turn,[string]$Query,[string]$Policy,[scrip
             $work=$Turn.Work
             $work.residual=$work.complexity
             if ($last.Covered -and $added -gt 0 -and !$conflict -and !$selection.BudgetDrops -and $work.complexity -in 'A','B' -and !$incomplete -and
-                $selection.Items.Count -eq 1 -and @(Get-LfoLiteralFacts $selection.Items).Count -eq 1 -and
-                !(Get-LfoEvidenceOperation $selection.Items $Query)) {
-                $work.residual='A'
+                $selection.Items.Count -eq 1) {
+                $known=@(Get-LfoLiteralFacts $selection.Items)
+                if ($known.Count -eq 1 -and $Query -match ('\AWhat is the '+[regex]::Escape($known[0].field)+' of '+[regex]::Escape($known[0].subject)+'\?\z')) {
+                    $work.residual='A'
+                }
             }
             if ($selection.Items.Count -eq 2) {
                 $comparison=Get-LfoLiteralComparison $selection.Items $Query

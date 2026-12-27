@@ -971,8 +971,8 @@ function Start-LfoTurnContext([string]$Query,$KkmTurn=$null) {
             ScopeDrops=$selection.ScopeDrops; RoleDrops=$selection.RoleDrops; BudgetDrops=$selection.BudgetDrops; DuplicateDrops=$selection.DuplicateDrops
             PlannedCapability=$knowledge.PlannedCapability }
         if ($knowledge.PSObject.Properties['Adaptive']) { $evidence | Add-Member -NotePropertyName Adaptive -NotePropertyValue $knowledge.Adaptive }
-        if ($KkmTurn.Work) {
-            $evidence | Add-Member NoteProperty Work $KkmTurn.Work
+        if ($KkmTurn) {
+            if ($KkmTurn.Work) { $evidence | Add-Member NoteProperty Work $KkmTurn.Work }
             $evidence | Add-Member NoteProperty Query $Query
         }
         if ($knowledge.Stores) { $evidence | Add-Member NoteProperty Stores $knowledge.Stores }
