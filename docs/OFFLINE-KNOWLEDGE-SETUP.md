@@ -1,8 +1,8 @@
 # Offline knowledge for LFO
 
-Open /config and choose Knowledge Retrieval. Use **F8 Test Connection** (t in line mode) to unlock the branch switches. Until then all five are dimmed. A failed test or a change to the API endpoint, scope or trusted origin clears the previous result. Saved ON/OFF preferences survive. Test again after service changes or when reopening /config. The master switch remains independent.
+Open /config and choose Knowledge Retrieval. When enabled with an endpoint, entering the section checks capabilities once. Enabling it with an endpoint also runs the check. Startup and ordinary screen refreshes do not probe. **F8 Test Connection** (t in line mode) retries manually. Editing endpoint, scope or trust invalidates old results. Untested and unavailable switches remain dimmed and retain their preferences.
 
-The manual check uses structured capabilities when supplied. For explicitly trusted legacy G26 without a branch list, it also sends a fixed public search for Aristotle across the five branches, limited to one result and one edition per branch where applicable. No user prompt, conversation or memory is sent. The probe tests availability, including branches whose saved preference is OFF. Its results are discarded. The five-second limit can leave rows unavailable on a slow service. Retest when the service recovers. A successful probe does not guarantee full text for a later query.
+The five-second check uses structured capabilities when supplied. For explicitly trusted legacy G26 without a branch list, it sends a fixed public search for Aristotle across the five branches, limited to one result and one edition per branch where applicable. No user prompt, conversation or memory is sent. The probe includes branches whose saved preference is OFF. Its search results are discarded. Slow branches can remain unavailable. A successful probe does not guarantee full text for a later query.
 
 Already running KKM 0.1.0? Use your existing API directly. Test Connection checks the protocol separately from retrieval authorization. The standalone kit below is optional.
 

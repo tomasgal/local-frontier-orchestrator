@@ -89,6 +89,16 @@ function Show-LfoConfigurationTui {
     param($Registry,[hashtable]$Values,[string]$Path,[string]$Section='Epistemic',[switch]$Session,[switch]$Ascii)
     $work=@{};foreach($id in $Values.Keys){$work[$id]=$Values[$id]}
     $capabilities=@{}
+    $probeState=@{Active=$false}
+    function Update-KnowledgeSection {
+        $active=$sections[$si] -eq 'Knowledge Retrieval' -and
+            (Get-LfoConfigurationValue $Registry $work 'Knowledge.Enabled') -and
+            (Get-LfoConfigurationValue $Registry $work 'Knowledge.Endpoint')
+        $entering=$active -and !$probeState.Active
+        $probeState.Active=$active
+        if ($entering) { return Test-LfoKkmConnection $Registry $work $capabilities }
+        return $status
+    }
     $sections=@('Models','Inference','Routing','Epistemic','Memory','Hardware','Interface','Research','Services','Privacy Advisor','Knowledge Retrieval')
     $icons=@(0xf1b2,0xf0eb,0xf074,0xf05b,0xf1c0,0xf2db,0xf108,0xf0c3,0xf085,0xf132,0xf02d)
     $si=[array]::IndexOf($sections,$Section);if($si -lt 0){$si=0}
@@ -199,6 +209,7 @@ function Show-LfoConfigurationTui {
             while($true){
                 $view=Get-LfoConfigurationViewport ([Console]::WindowWidth) ([Console]::WindowHeight)
                 $width=$view.Width;$height=$view.Height
+                $status=Update-KnowledgeSection
                 $items=@(Get-LfoConfigurationRows $Registry $work $sections[$si] $capabilities)
                 if($ri -ge $items.Count){$ri=[Math]::Max(0,$items.Count-1)}
                 if($items.Count -and $items[$ri].Apply -in @('Unavailable','Untested')){$ri=0}
@@ -295,6 +306,7 @@ function Show-LfoConfigurationTui {
         }
     }
     while($true){
+        $status=Update-KnowledgeSection
         $runtimeLabel = Get-LfoConfigurationIdentity $Registry
         Write-Host ('LFO-CONFIG | '+$runtimeLabel+' | '+$sections[$si]+' | '+$status)
         $items=@(Get-LfoConfigurationRows $Registry $work $sections[$si] $capabilities)

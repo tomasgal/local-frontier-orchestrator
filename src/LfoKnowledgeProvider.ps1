@@ -429,8 +429,12 @@ function Invoke-LfoKnowledgePlanning($Turn,[string]$Query,[string]$Policy,[scrip
             ForEach-Object { if ($_.Value -like 'wiki*') {'wikipedia'} else {$_.Value.ToLowerInvariant()} } | Select-Object -Unique)
         if ($named.Count -eq 1 -and ($named[0] -ne 'semantic' -or $Query -match '(?i)\b(kkm|search|index|vyh\w*|h\u013ead\w*)\b')) {
             if ($named[0] -ne 'wikipedia') { $descriptions.Remove('KKM_EVIDENCE') }
-            $otherBranches=@($otherBranches | Where-Object { $_ -ceq $named[0] })
-        } elseif (!$named.Count -and $descriptions.KKM_EVIDENCE -and $Query.Length -le 120 -and
+            $preferWiki=$named[0] -eq 'wikipedia' -and $Query -match '(?i)\b(prefer\w*|first|najprv|prednostne)\b' -and
+                $Query -notmatch '(?i)\b(only|exclusively|iba|len|v\u00fdlu\u010dne)\b'
+            if (!$preferWiki -or ($Adaptive.Round -eq 1 -and $descriptions.KKM_EVIDENCE)) {
+                $otherBranches=@($otherBranches | Where-Object { $_ -ceq $named[0] })
+            }
+        } elseif ($Adaptive.Round -eq 1 -and !$named.Count -and $descriptions.KKM_EVIDENCE -and $Query.Length -le 120 -and
             $Query -match '(?i)^\s*(?:where (?:is|was)|kde (?:sa|je|le\u017e\u00ed)|who (?:is|was)|kto (?:je|bol))\b|\b(?:(?:max(?:imum)?|top) speed|coordinates|geographic location)\b') {
             # Prefer the encyclopedia for direct location, identity and specification questions.
             $otherBranches=@()
@@ -697,9 +701,6 @@ function Invoke-LfoAdaptiveRetrieval($Turn,[string]$Query,[string]$Policy,[scrip
         if ($selection.BudgetDrops) { $stop='EVIDENCE_BUDGET';break }
         if ($added -le 0) { $stop='NO_PROGRESS';$incomplete=$true;break }
         if ($Turn.Provider -ceq 'kkm' -and $last.Covered -and $added -eq $last.Items.Count) { $stop='NEED_MATCHED';break }
-        if ($Turn.Provider -ceq 'kkm' -and $i -ge 2 -and $before -and $added -lt $last.Items.Count) {
-            $stop='DIMINISHING_RETURNS';break
-        }
     }
     if (!$selection.Items.Count -and $stop -ceq 'NO_MATCHES') {
         if ($omissions.Contains('KKM_CANDIDATE')) { $stop='KKM_CANDIDATE' }

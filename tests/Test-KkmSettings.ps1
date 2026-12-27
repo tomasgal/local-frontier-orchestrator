@@ -37,6 +37,18 @@ try {
                 !$edited.ContainsKey('Knowledge.Semantic')) 'Plain mode locked and enabled switches'
         }
         Test-PlainKnowledge
+        function Test-SectionProbe {
+            $v['Knowledge.Enabled']=$true
+            $script:checks=0
+            function Test-LfoKkmConnection { $script:checks++; 'Checked' }
+            $keys=[Collections.Generic.Queue[string]]::new()
+            foreach($key in 'v','p','n','t','q'){$keys.Enqueue($key)}
+            function Read-Host { $keys.Dequeue() }
+            $null=Show-LfoConfigurationTui $r $v $file 'Knowledge Retrieval' -Session 6>$null
+            Assert-Setting ($script:checks -eq 3) 'Expected entry, re-entry and manual retry only'
+            $v.Remove('Knowledge.Enabled')
+        }
+        Test-SectionProbe
     }
     $v['Knowledge.Semantic']=$true
     Save-LfoConfiguration $r $v $file

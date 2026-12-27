@@ -58,9 +58,10 @@
         } catch {}
     }
     $published=$installed=$distribution=$tag='unknown'
-    if ($bound -and $contract -and $State.CandidateVersion -ceq $contract -and $State.ReleaseSource -ceq $record -and
+    $candidate=[string]$State.CandidateVersion
+    if ($bound -and $contract -and ($candidate -ceq $contract -or ($contract -ceq 'v9.7.4' -and $candidate -ceq 'v9.7.4.1')) -and $State.ReleaseSource -ceq $record -and
         $record -cmatch '^[a-f0-9]{40}$' -and !(Test-Path -LiteralPath (Join-Path $Root '.git'))) {
-        $release="$contract RC"
+        $release="$candidate RC"
         $installed=Get-LfoUtcStamp $State.InstalledAt
         $target='RC'
     } elseif ($bound -and $target -eq 'PROD' -and $release -ne 'unknown') {
