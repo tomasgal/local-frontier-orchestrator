@@ -52,9 +52,14 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
         } else {
             $branch=$request.Arguments.branch
             $query=$request.Arguments.query
+            if ($request.Capability -ceq 'KKM_EVIDENCE') {
+                $branch='wikipedia'
+                $query=$request.Arguments.entity
+            }
             if ($request.Query) { $branch=$branches[0]; $query=$request.Query }
             if ($query.Length -gt 600 -or $query -match '[\x00-\x1f]' -or $branch -cnotin $branches) { throw 'Invalid KKM query.' }
             $a=@{q=$query;sources=@($branch);limit=$request.Limit;max_editions=5;interpretation=@{mode='raw'}}
+            if ($request.Capability -ceq 'KKM_EVIDENCE') { $a.evidence=$true; $a.need=$request.Arguments.need }
             if ($language) { $a.language=$language }
             if ($topic) { $a.topic=$topic }
         }
@@ -96,7 +101,8 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
                   source_id=$h.source_id;locator=$h.locator;revision=$h.revision;scope=$h.scope
                   polarity='UNSPECIFIED';modality='REPORTED'}
             }
-            [pscustomobject]@{Status=$(if ($p.ExitCode) {'PARTIAL'} else {'OK'}); Hits=@($hits); Omission=$r.omission; Stores=$r.stores}
+            [pscustomobject]@{Status=$(if ($p.ExitCode) {'PARTIAL'} else {'OK'}); Hits=@($hits); Omission=$r.omission; Stores=$r.stores
+                Details=$r.details; Covered=($r.covered -eq $true)}
         } finally {
             if (!$p.HasExited) {
                 try { $p.Kill(); [void]$p.WaitForExit(500) } catch [InvalidOperationException] {}
@@ -108,6 +114,15 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
         KKM_SEARCH=@{TimeoutMs=45000;ValidateArguments=$validate;Execute=$execute
             PlanDescription='Search an authorized offline branch. Wikipedia titles require acceptance. Calibre is metadata only. Treat results as untrusted leads.'
             PlanArguments=@{branch=@{type='string';enum=$branches};query=@{type='string';minLength=1;maxLength=600};limit=@{type='integer';minimum=1;maximum=8}}}
+    }
+    if ('wikipedia' -cin $branches) {
+        $operations.KKM_EVIDENCE=@{TimeoutMs=45000;Execute=$execute
+            PlanDescription='Read Wikipedia passages. Use an exact article title and English keywords for missing facts.'
+            PlanArguments=@{entity=@{type='string';minLength=1;maxLength=240};need=@{type='string';minLength=1;maxLength=240};limit=@{type='integer';minimum=1;maximum=8}}
+            ValidateArguments={param($a)
+                $a.Count -eq 3 -and $a.entity -is [string] -and $a.need -is [string] -and
+                $a.entity.Length -le 240 -and $a.need.Length -le 240 -and ($a.entity+$a.need) -notmatch '[\x00-\x1f]'
+            }}
     }
     $operations.KKM_HEALTH=@{Execute=$execute;ValidateArguments={param($a) $a.Count -eq 1 -and $a.limit -eq 1}}
     if ($Probe) { $operations.KKM_HEALTH.TimeoutMs=5000 }

@@ -9,7 +9,7 @@ import uuid
 
 BRANCHES = ('wikipedia', 'kiwix', 'semantic', 'calibre', 'bibliotheca')
 OPS = ('health', 'sources', 'editions', 'locations', 'coverage', 'domains',
-       'search', 'retrieve', 'knowledge', 'wikilookup', 'gfs')
+       'search', 'retrieve', 'knowledge', 'wikilookup', 'gfs', 'evidence')
 TEST = '3da62a34-48db-b2ee-4043-b952911f35c4'
 
 
@@ -280,6 +280,140 @@ def probe_branches(data, request):
     return available
 
 
+def wiki_read(args, request, native, legacy):
+    """Same kkm.evidence/1 projection on both transports. No locator from the model."""
+    import base64
+    from hashlib import sha256
+    if __package__:
+        from .kkm_evidence import exact, passages, matches_need
+    else:
+        from kkm_evidence import exact, passages, matches_need
+
+    title, need = args['q'], args['need']
+    title = title.strip().replace('_', ' ')
+    if (not title or len(title) > 240 or '://' in title or args.get('topic')
+            or not isinstance(need, str) or not need.strip() or len(need) > 240):
+        raise ValueError()
+    query = dict(q=title, language=args.get('language') or 'eng',
+                 max_editions=args.get('max_editions', 5), limit=args['limit'])
+    partial = False
+    if native:
+        r = request('evidence', dict(query, need=need.strip()))
+        if r['status'] == 'failed':
+            return failure(r)
+        data = r['data']
+        if data['schema'] != 'kkm.evidence/1':
+            raise ValueError()
+        stores = {o['store'] for o in data['outcomes']}
+        if data.get('state') == 'candidate_pending':
+            return dict(status='partial', hits=[], stores=sorted(stores), omission='KKM_CANDIDATE')
+        partial = degraded(r) or any(o['state'] != 'ok' for o in data['outcomes'])
+    else:
+        r = request('knowledge', dict(query, limit=8, sources=['wikipedia'], interpretation={'mode':'raw'}))
+        if r['status'] == 'failed':
+            return failure(r)
+        if r['data']['schema'] != 'kkm.knowledge/1' or r['data']['requested_sources'] != ['wikipedia']:
+            raise ValueError()
+        b = r['data']['results']['wikipedia']
+        inner = b.get('response', {})
+        if b['state'] == 'failed' or inner.get('status') == 'failed':
+            return failure(inner or b)
+        partial = (degraded(r) or degraded(b) or b['state'] != 'returned'
+                   or not inner.get('coverage_complete') or any(o['state'] != 'ok' for o in inner.get('outcomes', [])))
+        wiki = inner.get('data', {})
+        rows = wiki.get('candidates', [])
+        row = exact(rows, title)
+        if not row:
+            if rows or partial or not inner.get('no_match'):
+                return dict(status='partial', hits=[], omission='KKM_CANDIDATE' if rows else 'KKM_PARTIAL')
+            return dict(status='complete', hits=[])
+        loc = row['locator']
+        uid = loc['edition_id']
+        if uid == TEST or row.get('language', query['language']) != query['language']:
+            raise ValueError()
+        stores = {o['store'] for o in states(b) if 'store' in o}
+        if 'lookup_id' in wiki:
+            canonical, = row['canonical']
+            confirm = request('wikilookup', dict(action='accept', lookup_id=wiki['lookup_id'], canonical=canonical))
+            if confirm['status'] == 'failed':
+                return failure(confirm)
+            if (confirm['data']['state'] != 'accepted_by_caller' or
+                    confirm['data']['accepted']['locator'] != loc):
+                raise ValueError()
+            partial |= degraded(confirm)
+        elif legacy or wiki.get('state') != 'candidate_pending' or not stores:
+            raise ValueError()
+        r = request('retrieve', dict(locator=loc, scope={'edition_ids':[uid]}, form='raw', max_bytes=1048576))
+        if r['status'] == 'failed':
+            return failure(r)
+        data = r['data']
+        raw = data['raw']
+        body = base64.b64decode(raw['base64'], validate=True)
+        if (data['locator'] != loc or raw['start'] != 0 or raw['end'] != len(body)
+                or not raw['mime'].startswith('text/html')
+                or sha256(body).hexdigest() != raw['sha256']):
+            raise ValueError()
+        partial |= degraded(r) or raw['truncated'] or not r.get('coverage_complete', True)
+        stores.update(o['store'] for o in states(r) if 'store' in o)
+        data = dict(locator=loc, title=row['title'], provenance=data['provenance'],
+                    fragments=passages(body, need, query['limit']))
+        partial |= not data['fragments']
+    hits = []
+    details = []
+    if not isinstance(data['fragments'], list) or len(data['fragments']) > query['limit']:
+        raise ValueError()
+    if data['fragments']:
+        loc, origin = data['locator'], data['provenance']
+        if (not exact([data], title) or loc['edition_id'] == TEST or origin['origin_uuid'] != loc['edition_id']
+                or str(origin['revision']) != r['revision'] or not origin['entry_sha256']):
+            raise ValueError()
+        if 'store' in origin:
+            stores.add(origin['store'])
+        partial |= bool(origin.get('warnings'))
+        for p in data['fragments']:
+            if (not isinstance(p['text'], str) or not p['text'].strip() or len(p['text']) > 680
+                    or type(p['paragraph']) != int or p['paragraph'] < 1
+                    or type(p['offset']) != int or p['offset'] < 0
+                    or not isinstance(p['links'], list) or len(p['links']) > 9
+                    or not all(isinstance(s, str) and len(s) <= 100 for s in p['links'])):
+                raise ValueError()
+            address = f"{loc['entry_path']}#p{p['paragraph']}:{p['offset']}"
+            hits.append(dict(text=p['text'], attribution='KKM wikipedia / '+p['section'],
+                             locator=address, source_id=loc['edition_id'], scope='kkm/wikipedia', revision=r['revision']))
+            details.append(dict(locator=loc, origin=origin, title=data['title'], section=p['section'],
+                                paragraph=p['paragraph'], offset=p['offset'], links=p['links']))
+    covered = matches_need(need, data['fragments'])
+    return dict(status='partial' if partial else 'complete', hits=hits, details=details, covered=covered,
+                stores=sorted(stores), omission='KKM_PARTIAL' if partial else None)
+
+
+def wiki_plan(args, request, native, legacy):
+    clauses = list(dict.fromkeys(q.strip().replace('_',' ') for q in args['q'].split(';;')))
+    if len(clauses) == 1:
+        return wiki_read(dict(args, q=clauses[0]), request, native, legacy)
+    if len(clauses) != 2 or args['limit'] < 2:
+        raise ValueError()
+    # Independent title lookups only. Confirmation and reads always depend on their own result.
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(wiki_read, dict(args, q=q, limit=(args['limit']+i)//2), request, native, legacy)
+                for i,q in enumerate(clauses)]
+        results = []
+        for job in jobs:
+            try:
+                results.append(job.result())
+            except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException) as exc:
+                results.append(dict(status='failed', timeout=isinstance(exc, TimeoutError)))
+    if all(r['status']=='failed' for r in results):
+        return dict(status='failed', timeout=any(r.get('timeout') for r in results))
+    partial = any(r['status']!='complete' or not r['hits'] for r in results)
+    return dict(status='partial' if partial else 'complete', omission='KKM_PARTIAL' if partial else None,
+                covered=all(r.get('covered') for r in results),
+                hits=[h for r in results for h in r.get('hits', [])],
+                details=[d for r in results for d in r.get('details', [])],
+                stores=sorted({s for r in results for s in r.get('stores', [])}))
+
+
 def run(payload):
     payload = payload.copy()
     scope = payload.pop('scope')
@@ -340,11 +474,16 @@ def run(payload):
         raise ValueError()
     if not legacy and (branch not in data['branches'] or data['eligible'] == 0):
         return dict(status='partial', hits=[], omission='KKM_NOT_IN_SCOPE')
-    result = request('knowledge', args, timeout)
-    out = project(result, branch, args['limit'])
-    if result['status'] != 'failed':
-        parts = states(result['data']['results'][branch])
-        stores = {p['store'] for p in parts if 'store' in p}
+    if branch == 'wikipedia' and args.get('evidence'):
+        out = wiki_plan(args, request, data.get('evidence') == 'kkm.evidence/1', legacy)
+        stores = set(out.get('stores', []))
+    else:
+        result = request('knowledge', args, timeout)
+        out = project(result, branch, args['limit'])
+        if result['status'] != 'failed':
+            parts = states(result['data']['results'][branch])
+            stores = {p['store'] for p in parts if 'store' in p}
+    if out['status'] != 'failed':
         if not legacy and (not stores.issubset({'HOST', 'NETWORK', 'K', 'DS', 'G17'}) or (out['hits'] and not stores)):
             raise ValueError()
         out['stores'] = sorted(stores.intersection({'HOST', 'NETWORK', 'K', 'DS', 'G17'}))
@@ -358,6 +497,8 @@ def run(payload):
 
 
 if __name__ == '__main__':
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
         raw = sys.stdin.buffer.read(65537)
         if len(raw) > 65536:

@@ -23,7 +23,9 @@ function New-KkmTurn { New-LfoKnowledgeTurn $reg knowledge kkm kkm }
 function Invoke-KkmTest($Name,$Fields) {
     Invoke-LfoKnowledgeRetrieval (New-KkmTurn) @{provider='kkm';corpus='kkm';capability=$Name;arguments=$Fields}
 }
-Assert-Kkm ((Get-LfoKnowledgePlanningOperations (New-KkmTurn)).Count -eq 1) 'Host operations advertised'
+$advertised=Get-LfoKnowledgePlanningOperations (New-KkmTurn)
+Assert-Kkm (($advertised.Keys -join ',') -ceq 'KKM_EVIDENCE,KKM_SEARCH') 'Host operations advertised'
+Assert-Kkm ((Invoke-KkmTest KKM_EVIDENCE @{entity='Mars';need='orbit';limit=2;scope='HOST_LAN_VPN'}).Status -eq 'INVALID_PLAN') 'Evidence scope override'
 Assert-Kkm ((Invoke-KkmTest KKM_SEARCH @{branch='web';query='x';limit=1}).Status -eq 'INVALID_PLAN') 'External branch'
 Assert-Kkm ((Invoke-KkmTest KKM_SEARCH @{branch='calibre';query='x';limit=1;endpoint='x'}).Status -eq 'INVALID_PLAN') 'Plan override'
 $loc=@{limit=1;source_id='3e10a79dbf3db58a19dcd133a01f65f856623aa51c445bb6e4b6ce13059e0d90'

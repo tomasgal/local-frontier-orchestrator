@@ -35,7 +35,8 @@ def offline():
     data = dict(service='KKM', catalog='ok', snapshot_revision='3', backends=[dict(store='archive')])
     health = dict(status='complete', revision='3', data=data, truncated=False)
     for scope, trust in [('HOST_ONLY', origin), ('HOST_LAN_VPN', ''), ('HOST_LAN_VPN', origin+'0')]:
-        for args in [dict(sources=['kiwix'], q='private', limit=1), dict(inspect='read'), dict(inspect='gfs')]:
+        for args in [dict(sources=['kiwix'], q='private', limit=1), dict(inspect='read'), dict(inspect='gfs'),
+                     dict(sources=['wikipedia'], q='private', need='geography', evidence=True, limit=1)]:
             with patch('kkm_client.exchange', return_value=health) as wire:
                 blocked = run(dict(endpoint=origin, scope=scope, trusted_legacy_endpoint=trust,
                                    op='g11', args=args))
@@ -118,6 +119,55 @@ def inventory(snapshot, library):
     assert all(c['availability'] == 'live' for c in locations)
 
 
+def passages_and_links():
+    from kkm_evidence import exact, passages, matches_need
+    from kkm_client import wiki_plan
+    from threading import Barrier
+    article = b"""<p>Some unrelated article text with a <a href="Sun">star</a>.</p>
+        <h2>Orbital period</h2><p>The orbital period is 687 days, not one year.</p>
+        <p>The orbital period is 687 days, not one year.</p>
+        <a href="https://example.invalid/leak">web</a><a href="../escape">path</a>
+        <script>orbital period secret</script>"""
+    parts = passages(article, 'orbital period', 3)
+    assert len(parts) == 1 and parts[0]['section'] == 'Orbital period'
+    assert parts[0]['text'] == 'The orbital period is 687 days, not one year.'
+    assert parts[0]['links'] == ['Sun'] and matches_need('orbital period', parts)
+    assert not matches_need('orbital period and diameter', parts)
+    assert exact([dict(title='Mercury (planet)')], 'Mercury') is None
+    assert exact([dict(title='Mars'), dict(title='Mars')], 'Mars') is None
+    args = dict(q='Mars', need='orbital period', limit=2)
+    loc = dict(edition_id='edition', entry_path='Mars', source_id='source', representation_id='zim:edition')
+    row = dict(locator=loc, title='Mars', canonical=['https://en.wikipedia.org/wiki/Mars'])
+    def wire(op, fields):
+        if op == 'knowledge':
+            assert fields['q'] == 'Mars' and fields['language'] == 'eng'
+            inner = dict(status='complete', coverage_complete=True, data=dict(candidates=[row], lookup_id='ref'))
+            return dict(status='complete', data=dict(schema='kkm.knowledge/1', requested_sources=['wikipedia'],
+                        results=dict(wikipedia=dict(state='returned', response=inner))))
+        assert op == 'wikilookup'
+        return dict(status='complete', data=dict(state='accepted_by_caller',
+                    accepted=dict(locator=dict(loc, entry_path='Other'))))
+    try:
+        wiki_plan(args, wire, False, True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Mismatched confirmation admitted')
+    barrier = Barrier(2, timeout=5)
+    def pair(op, fields):
+        assert op == 'evidence' and fields['limit'] == 1
+        barrier.wait()
+        if fields['q'] == 'Sun':
+            raise TimeoutError()
+        return dict(status='complete', revision='3', data=dict(schema='kkm.evidence/1', locator=loc,
+                    outcomes=[dict(store='HOST', state='ok')], title='Mars', fragments=parts,
+                    provenance=dict(origin_uuid='edition', revision='3', entry_sha256=hashlib.sha256(article).hexdigest())))
+    both = wiki_plan(dict(args, q='Mars ;; Sun'), pair, True, False)
+    assert len(both['hits']) == 1 and both['status'] == 'partial' and not both['covered']
+    assert both['hits'][0]['text'] == parts[0]['text']
+    print('PASS extraction, links, exact confirmation, concurrent timeout and surviving fragment')
+
+
 def replay():
     r = request('knowledge', dict(q='Aristotle', language='eng', sources=['wikipedia']))
     wiki = r['data']['results']['wikipedia']['response']['data']
@@ -141,6 +191,7 @@ def replay():
 
 if __name__ == '__main__':
     offline()
+    passages_and_links()
     print('offline projection PASS')
     if len(sys.argv) > 1:
         inventory(*sys.argv[1:])

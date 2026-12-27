@@ -555,7 +555,7 @@ function Invoke-DeepSeekReadOnly([string]$Prompt,$Selection) {
     Invoke-LfoDeepSeekCompletion $Prompt $Selection.Model $Selection.Effort $CodexTimeoutSec $Selection.MaxTokens $credentialPath ([bool]$Selection.WebEnabled)
 }
 
-function Invoke-CodexReadOnly([string]$Prompt) {
+function Invoke-CodexReadOnly([string]$Prompt,[hashtable]$Usage) {
     if((Get-LfoControlTokenStatus 'FRONTIER').Requested -ceq 'ON'){Assert-LfoContentBoundary $Prompt 'frontier'}
     if ($script:LfoProject) { throw 'Project context cannot enter a frontier request.' }
     if ($script:LfoP144Session) { throw 'P144 real provider entry blocked.' }
@@ -638,6 +638,10 @@ function Invoke-CodexReadOnly([string]$Prompt) {
                 $evt = $line | ConvertFrom-Json
             } catch {
                 continue
+            }
+            if ($null -ne $Usage -and $evt.type -ceq 'turn.completed' -and $evt.usage) {
+                $Usage.prompt_eval_count=$evt.usage.input_tokens
+                $Usage.eval_count=$evt.usage.output_tokens
             }
             if ($evt.type -eq 'item.completed' -and $evt.item.type -eq 'agent_message' -and $evt.item.text) {
                 $finalText = [string]$evt.item.text
@@ -1164,7 +1168,15 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
     $thinkingPrinted=0;$thinkingOpen=$false;$firstThinking=$null
     $progressState=@{Open=$false;Width=0}
     try{
-    while($null -ne ($line=$Reader.ReadLine())){
+    while($true){
+        if ($lfoTurnDeadline) {
+            $left=[int](1000*($lfoTurnDeadline-[Diagnostics.Stopwatch]::GetTimestamp())/[Diagnostics.Stopwatch]::Frequency)
+            if ($left -le 0) { throw [TimeoutException]::new('Turn deadline') }
+            $read=$Reader.ReadLineAsync()
+            if (!$read.Wait($left)) { throw [TimeoutException]::new('Turn deadline') }
+            $line=$read.Result
+        } else { $line=$Reader.ReadLine() }
+        if ($null -eq $line) { break }
         if([string]::IsNullOrWhiteSpace($line)){continue}
         if ($null -ne $script:LfoP144StreamCapture) { $script:LfoP144StreamCapture.Add($line) }
         $chunk=$line|ConvertFrom-Json -ErrorAction Stop
@@ -1241,7 +1253,7 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
     $bytes=ConvertTo-LfoModelBytes ($obj|ConvertTo-Json -Depth 20 -Compress)
     $request=[Net.WebRequest]::Create("$BaseUri/api/chat")
     $request.Method='POST';$request.ContentType='application/json; charset=utf-8'
-    $request.Timeout=600000;$request.ReadWriteTimeout=600000
+    $request.Timeout=$request.ReadWriteTimeout=1000*(Get-LfoPhaseSeconds 600)
     $request.AllowAutoRedirect=$false;$request.ContentLength=$bytes.Length
     $http=$null;$reader=$null
     try{
@@ -1266,6 +1278,13 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
 }
 
 # Measure the existing request, never add a second model call.
+function Get-LfoPhaseSeconds([int]$Ceiling) {
+    if (!$lfoTurnDeadline) { return $Ceiling }
+    $seconds=[Math]::Floor(($lfoTurnDeadline-[Diagnostics.Stopwatch]::GetTimestamp())/[double][Diagnostics.Stopwatch]::Frequency)
+    if ($seconds -lt 1) { throw [TimeoutException]::new('Turn deadline') }
+    [Math]::Min([int]$seconds,$Ceiling)
+}
+
 function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][int]$TimeoutSec=600) {
     # Before nested PRE, telemetry, replay or any transport.
     Assert-LfoModelRequest $Body
@@ -1398,8 +1417,9 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
             if ($replay.error) { throw [IO.IOException]::new([string]$replay.error) }
             $response = $replay
         } else {
-            $response=Invoke-LfoRecovery -Json $Body -Phase $Phase -Seconds $TimeoutSec -Send {
-                param($payload)
+            $response=Invoke-LfoRecovery -Json $Body -Phase $Phase -Seconds (Get-LfoPhaseSeconds $TimeoutSec) -Send {
+                param($payload,$remainingMs)
+                if ($lfoTurnDeadline) { $TimeoutSec=Get-LfoPhaseSeconds ([Math]::Min($TimeoutSec,[int][Math]::Ceiling($remainingMs/1000))) }
                 if($stream){return Invoke-LfoStreamChatApi $Phase $payload $phaseSw}
                 Invoke-RestMethod -Uri "$BaseUri/api/chat" -Method Post -ContentType 'application/json; charset=utf-8' -Body (ConvertTo-LfoModelBytes $payload) -TimeoutSec $TimeoutSec -ErrorAction Stop
             }
@@ -1476,6 +1496,13 @@ function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[ob
     }
     $history = @(if ($Turn.Provider -cne 'kkm') { Get-LfoKgPlanningHistory $script:Messages $Query $Policy })
     $max=Get-LfoAdaptiveMaxRounds $script:Config.AdaptiveRetrieval
+    if ($Turn.Provider -ceq 'kkm') {
+        $max=[Math]::Min(10,[int]$max)
+        if ($lfoTurnDeadline) {
+            # Keep part of the shared allowance for synthesis from already admitted evidence.
+            $Turn | Add-Member NoteProperty DeadlineTicks ($lfoTurnDeadline-60L*[Diagnostics.Stopwatch]::Frequency)
+        }
+    }
     # Preserve frozen single-response replay schedules. The adaptive callback
     # verifies capacity before any continuation, including cold-start turns.
     if (($script:LfoP144Session -and $script:LfoP144Session.responses) -or $script:LfoP143Session) { $max=1 }
@@ -1939,7 +1966,8 @@ CURRENT USER REQUEST:
 $Prompt
 "@
 
-        if (-not [string]::IsNullOrWhiteSpace($recentContext)) {
+        if (-not [string]::IsNullOrWhiteSpace($recentContext) -and
+            (!$lfoTurnDeadline -or !([string]$recentConversation).Contains($recentContext))) {
             $codexPrompt += @"
 
 FOLLOW-UP ANCHOR (previous user turn):
@@ -1990,6 +2018,7 @@ $recentContext
                 $providerMeta=[pscustomobject]@{provider='CODEX';status='attempted';requested_model=$null;reasoning_effort=$null;web_tools_enabled=$true}
             }
             Write-Host ("[FRONTIER {0}; {1} characters]" -f $selection.Provider,$codexPrompt.Length) -ForegroundColor DarkCyan
+            if ($lfoTurnDeadline) { $CodexTimeoutSec=Get-LfoPhaseSeconds $CodexTimeoutSec }
             if ($selection.Provider -ceq 'DEEPSEEK') {
                 if ($selection.WebEnabled) { Write-Host '[DeepSeek: native web tools requested; source access not yet established.]' -ForegroundColor DarkCyan }
                 elseif (!$selection.WebSupported) { Write-Host '[DeepSeek: selected model has no accepted web capability; awaiting API response.]' -ForegroundColor Yellow }
@@ -2003,7 +2032,8 @@ $recentContext
                 $frontierResult=$completion.Text
             } else {
                 $externalEvidenceStatus='REQUESTED'
-                $frontierResult = Invoke-CodexReadOnly $codexPrompt
+                $providerUsage=@{}
+                $frontierResult = Invoke-CodexReadOnly $codexPrompt $providerUsage
             }
         }
         $frontierSuccess = $true
@@ -2158,6 +2188,10 @@ function Invoke-Qwen([string]$Prompt) {
     if ($script:LfoCtx1 -or $script:LfoImportActive -or ($script:LfoProject -and $script:LfoProject.Provider)) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
     if($env:LFO_RUNTIME_BATCH -ne '1'){Write-Host '[Request received; preparing context and routing]' -ForegroundColor DarkGray}
     $script:LfoDeliveryClock = [Diagnostics.Stopwatch]::StartNew()
+    # Dynamic turn scope, shared by local planning, retrieval, remote handoff and synthesis.
+    $lfoTurnDeadline=if ($script:LfoIntegratedRouting -and !$script:LfoP143Session -and !$script:LfoP144Session -and $env:LFO_RUNTIME_BATCH -ne '1') {
+        [Diagnostics.Stopwatch]::GetTimestamp()+600L*[Diagnostics.Stopwatch]::Frequency
+    }
     $script:LfoFirstVisibleAnswerMs = $null
     $script:LfoStreamPreviewEligible = $false
     $script:LfoTurnSourceClarification = $null

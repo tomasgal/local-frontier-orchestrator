@@ -9,7 +9,7 @@ if len(sys.argv) not in (2, 3):
     raise SystemExit('build.py [local-wheel] output.zip')
 output = Path(sys.argv[-1])
 files = {p.name: p.read_bytes().replace(b'\r\n', b'\n') for p in [
-    root/'service.py', root/'native.py', root/'index.html', root/'requirements.txt',
+    root/'service.py', root/'native.py', root.parent/'src'/'kkm_evidence.py', root/'index.html', root/'requirements.txt',
     root/'config.example.json', root.parent/'LICENSE', root.parent/'NOTICE',
     root.parent/'LICENSING.md', root.parent/'THIRD_PARTY_NOTICES.md',
     *(root.parent/'docs'/name for name in ('KKM-INSTALL.md', 'KKM-EXTENSIONS.md',

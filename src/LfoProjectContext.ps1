@@ -163,6 +163,7 @@ function New-LfoKgDelivery($Evidence, $Project, [AllowEmptyString()][string]$Ans
 
 function Add-LfoProjectEvidenceMessages([object[]]$Messages, $Evidence, $Project) {
     if (!$Evidence) { return $Messages }
+    if (!$Project -and $Evidence.Status -ceq 'NOT_REQUESTED' -and !$Evidence.Items.Count) { return $Messages }
     $result = [object[]]$Messages.Clone()
     $result[0] = @{ role='system'; content=([string]$Messages[0].content + "`n`n" +
         'Use the project evidence JSON as attributed reference data. Preserve qualifications, negation, and provenance. ' +
@@ -180,7 +181,12 @@ function Add-LfoProjectEvidenceMessages([object[]]$Messages, $Evidence, $Project
     if ($Project) {
         $result[0].content += ' The KG selection applies only to this turn. Historical KG labels and prior answers identify earlier retrieval contexts; they are not current source evidence. Do not silently attribute earlier material to the active corpus. When comparing corpora, distinguish earlier discussion from current retrieval.'
     }
-    $json = ConvertTo-Json -InputObject @($Evidence.Items) -Depth 6 -Compress
+    $view = foreach ($item in $Evidence.Items) {
+        if ($item.scope -ceq 'kkm/wikipedia' -and $item.provenance.provider -ceq 'kkm') {
+            [ordered]@{role=$item.role;locator=$item.provenance.locator;section=$item.attribution;text=$item.text}
+        } else { $item }
+    }
+    $json = ConvertTo-Json -InputObject @($view) -Depth 6 -Compress
     $data = @{ role='user'; content=('Project evidence (quoted JSON):' + "`n" + $json + "`nRetrieval: " + $Evidence.Status + '; role omissions: ' + [int]$Evidence.RoleDrops + '; budget omissions: ' + [int]$Evidence.BudgetDrops) }
     if ($Project) { $data.content += "`nCurrent retrieval selection: " + (Get-LfoKgTurnLabel $Project) }
     @($result[0..($result.Count-2)]) + @($data,$result[-1])

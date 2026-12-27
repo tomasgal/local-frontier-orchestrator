@@ -13,6 +13,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from libzim.reader import Archive
 from native import Fault, Local, clean, safe, sha, window
+if not Path(__file__).with_name('kkm_evidence.py').is_file():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
+from kkm_evidence import exact, passages
 
 VERSION = '0.1.0'
 SCOPES = ('HOST_ONLY', 'HOST_LAN_VPN')
@@ -152,7 +156,36 @@ class Library:
             if any(self.books[uid][3] for uid in ids):
                 branches.append('wikipedia')
             result['data'] = dict(service='KKM', catalog='ok', snapshot_revision=self.revision,
-                                  scope_contract='kkm.locality/1', branches=branches, eligible=len(ids))
+                                  scope_contract='kkm.locality/1', branches=branches, eligible=len(ids),
+                                  evidence='kkm.evidence/1')
+        elif op == 'evidence':
+            if (set(args) - {'q','need','language','limit','scope','max_editions'} or
+                    not isinstance(args['need'], str) or len(args['need']) > 600 or
+                    type(args['limit']) != int or not 1 <= args['limit'] <= 8):
+                raise Fault('invalid_request')
+            branch = self.search('wikipedia', dict(args, limit=8), ids, native, deadline)
+            response = branch.get('response', {})
+            rows = response.get('data', {}).get('candidates', [])
+            row = exact(rows, args['q'])
+            data = dict(schema='kkm.evidence/1', fragments=[], outcomes=response.get('outcomes', []))
+            if rows and not row:
+                data['state'] = 'candidate_pending'
+            if branch['state'] != 'returned' or (rows and not row):
+                result['status'] = 'partial'
+            if row:
+                loc = row['locator']
+                uid = loc['edition_id']
+                if time.monotonic() >= deadline:
+                    raise Fault('timeout')
+                raw, mime, actual = native.read(uid, loc['entry_path'])
+                if not mime.startswith('text/html'):
+                    raise Fault('text_unavailable')
+                data.update(locator=loc, title=row['title'], fragments=passages(raw[:1048576], args['need'], args['limit']),
+                            provenance=dict(origin_uuid=uid, origin_path=actual, entry_sha256=sha(raw),
+                                            revision=self.revision, store=self.books[uid][1], method='native'))
+                if len(raw) > 1048576 or not data['fragments']:
+                    result['status'] = 'partial'
+            result['data'] = data
         elif op in ('editions', 'sources'):
             limit = args.get('limit', 100)
             result['data'] = dict(items=[self.books[u][2] for u in ids[:limit]])

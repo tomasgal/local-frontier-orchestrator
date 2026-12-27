@@ -403,8 +403,10 @@ try {
     function Invoke-QwenAnswerRecovery { Invoke-LfoChatApi -Phase 'answer_recovery' -Body (New-FixtureBody 'recovery') }
     function Invoke-QwenSynthesis { Invoke-LfoChatApi -Phase 'frontier_synthesis' -Body (New-FixtureBody 'synthesis') }
     function Invoke-QwenMemoryNote { $script:Calls += 'memory'; throw 'Unexpected memory-model call' }
-    $loop = $ast.EndBlock.Statements[-1]
-    Assert ($loop -is [Management.Automation.Language.WhileStatementAst]) 'Interactive loop not found'
+    $loops = @($ast.FindAll({param($node) $node -is [Management.Automation.Language.WhileStatementAst] -and
+        $node.Extent.Text.Contains('Read-Host "LFO>"')},$false))
+    Assert ($loops.Count -eq 1) 'Expected exactly one interactive loop'
+    $loop = $loops[0]
     $console = (& {
         Test-Ollama
         try { . ([scriptblock]::Create($loop.Extent.Text)) } catch {

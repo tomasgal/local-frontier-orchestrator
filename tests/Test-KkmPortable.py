@@ -110,6 +110,25 @@ with serve(Handler, lib) as endpoint, serve(Incompatible, None) as bad, socket.s
         rejects(lambda: ask(remote))
     assert client.target(remote, 'HOST_LAN_VPN')[2] == 8097
     payload = dict(endpoint=endpoint, scope='HOST_ONLY')
+    query = dict(q='Mars', sources=['wikipedia'], need='planet', evidence=True, limit=2)
+    with patch.object(client, 'exchange', wraps=client.exchange) as wire:
+        direct = client.run(dict(payload, op='g11', args=query))
+        assert [c.args[3] for c in wire.call_args_list] == ['health', 'evidence']
+    assert direct['hits'] and direct['stores'] == ['HOST']
+    assert 'planet' in direct['hits'][0]['text'].lower()
+    assert direct['details'][0]['origin']['entry_sha256']
+    # A previous portable server has scope proof but no Evidence API.
+    original = client.exchange
+    def previous(*args):
+        response = original(*args)
+        if args[3] == 'health':
+            response['data'].pop('evidence')
+        return response
+    with patch.object(client, 'exchange', side_effect=previous) as wire:
+        fallback = client.run(dict(payload, op='g11', args=query))
+        assert [c.args[3] for c in wire.call_args_list] == ['health', 'knowledge', 'retrieve']
+    assert fallback == direct
+    print('PASS native and compatibility evidence parity, scoped Mars passages')
     result = client.run(dict(payload, op='knowledge', args=dict(q='Mars', sources=['kiwix'])))
     item = result['data']['results']['kiwix']['response']['data']['items'][0]
     ev = client.run(dict(payload, op='evidence', args=dict(locator=item['locator'])))
