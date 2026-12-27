@@ -166,6 +166,10 @@ def passages_and_links():
     fallback = kiwix_article(index, dict(args,q='Mars planet'), read, 'orbital period')
     assert fallback['covered'] and fallback['hits'][0]['text'] == 'Mars has an orbital period of about 687 days.'
     assert fallback['details'][0]['locator'] == loc
+    body += b'<p>Mars merchandise is on sale at the souvenir store.</p>'
+    partial = kiwix_article(index, args, read, 'diameter')
+    assert partial['status'] == 'partial' and len(partial['hits']) == 1
+    assert '687' in partial['hits'][0]['text']
     def wire(op, fields):
         if op == 'knowledge':
             assert fields['q'] == 'Mars' and fields['language'] == 'eng'

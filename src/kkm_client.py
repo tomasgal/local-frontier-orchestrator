@@ -330,8 +330,10 @@ def kiwix_article(result, args, request, need):
         parts = [p for p in parts if wanted and 2*len(wanted & terms(p['text'])) >= len(wanted)][:min(args['limit'], 2)]
         if not parts:
             continue
-        if matches_need(need or args['q'], parts[:1]):
-            parts = parts[:1]
+        if len(parts) > 1:
+            missing = terms(need or args['q']) - terms(parts[0]['text'])
+            if matches_need(need or args['q'], parts[:1]) or not missing.intersection(terms(parts[1]['text'])):
+                parts = parts[:1]
         if degraded(read) or read['data']['raw']['truncated'] or origin.get('warnings') or not read.get('coverage_complete', True):
             out.update(status='partial', omission=out.get('omission') or 'KKM_PARTIAL')
         out['stores'] = [s['store'] for s in states(read) if 'store' in s]
