@@ -1,10 +1,27 @@
-# Run in a new Windows PowerShell process beside the verified RC archive.
-param([Parameter(Mandatory)][ValidateSet('UMA','GPU','MS1-4B')][string]$Profile,
-      [Parameter(Mandatory)][string]$TrustedMs1Endpoint)
+# Isolated Windows PowerShell 5.1 acceptance. Only synthetic turns.
+param([Parameter(Mandatory)][ValidateSet('UMA','GPU')][string]$Profile,
+ [Parameter(Mandatory)][string]$TrustedMs1Endpoint,
+ [Parameter(Mandatory)][string]$Model,
+ [ValidateRange(1,10)][int]$Repeats=2,[ValidateRange(4096,65536)][int]$Context=4096,
+ [ValidateSet('1x','1.5x','2x','4x','8x')][string]$Multiplier='1x',
+ [ValidateRange(0,32768)][int]$MaxTokens=0,[switch]$Baseline,[switch]$LocalControl,[switch]$Research)
 $ErrorActionPreference='Stop'
-$source='60fc0b15c936622064eec283dba7c5236ace733e'
+$source='ee2a51016010becdcf7f8641d7aee68b5b75a508'
+$digest='2ba1e5070916638d409b665ae1c31506e6d1274a599dc6b8a291d7e22c7af916'
 $zip=Join-Path $PSScriptRoot 'LFO-9.7.4.1.zip'
-if ((Get-FileHash -LiteralPath $zip).Hash -ine 'ef61867137caf3dd2bc0d908f9efba2619c5f0c11cbfa05edc26c91401c6b0e6') { throw 'Wrong archive' }
+if ($Baseline) {
+    $source='60fc0b15c936622064eec283dba7c5236ace733e'
+    $digest='ef61867137caf3dd2bc0d908f9efba2619c5f0c11cbfa05edc26c91401c6b0e6'
+    $zip=Join-Path $PSScriptRoot 'RC2/LFO-9.7.4.1.zip'
+}
+if (!(Test-Path -LiteralPath $zip) -or (Get-FileHash -LiteralPath $zip).Hash -ine $digest) { Write-Output 'HOLD archive integrity'; exit 2 }
+if ($Baseline -and ($Research -or $Multiplier -ne '1x')) { 'HOLD RC2 does not support RC3 options';exit 2 }
+$api='http://127.0.0.1:11434/api'
+try {
+    if ($Model.StartsWith('-') -or $Model -cnotin (Invoke-RestMethod "$api/tags" -TimeoutSec 5).models.name) { Write-Output 'HOLD select an installed model'; exit 2 }
+    $caps=(Invoke-RestMethod "$api/show" -Method Post -Body (@{model=$Model}|ConvertTo-Json) -ContentType application/json -TimeoutSec 10).capabilities
+    if ('thinking' -notin $caps -or 'completion' -notin $caps) { Write-Output 'HOLD model capabilities'; exit 2 }
+} catch [Net.WebException] { Write-Output 'HOLD local Ollama unavailable'; exit 2 }
 $dir=Join-Path $env:LOCALAPPDATA ('LFO-dev\G23-R09-'+[guid]::NewGuid().ToString('N'))
 $app=Join-Path $dir 'app'
 [void](New-Item -ItemType Directory -Path $dir)
@@ -12,19 +29,21 @@ Expand-Archive -LiteralPath $zip -DestinationPath $app
 . "$app/src/LfoConfiguration.ps1"
 $base="$app/config/QwenChat.config.psd1"
 $r=Get-LfoConfigurationRegistry (Import-PowerShellDataFile -LiteralPath $base) $null $app
-$ep=ConvertTo-LfoConfigurationValue $r['Knowledge.Endpoint'] $TrustedMs1Endpoint
-if ($Profile -eq 'GPU' -and ([uri]$ep).IsLoopback) { throw 'Core requires the trusted MS1 LAN endpoint' }
-$model=if($Profile -eq 'GPU'){'lfo-qwen3.5-4b-gpu8k:latest'}else{'lfo-qwen3.5-35b-uma16k:latest'}
+try { $ep=ConvertTo-LfoConfigurationValue $r['Knowledge.Endpoint'] $TrustedMs1Endpoint }
+catch { Write-Output 'HOLD endpoint rejected by configuration'; exit 2 }
+if (!$ep -or ($MaxTokens -and ($MaxTokens -lt 16 -or $MaxTokens -ge $Context))) { Write-Output 'HOLD invalid endpoint or output ceiling'; exit 2 }
+if ($Profile -eq 'GPU' -and ([uri]$ep).IsLoopback) { Write-Output 'HOLD Core requires trusted MS1 LAN'; exit 2 }
 $device=$Profile
-if($Profile -eq 'MS1-4B'){ $model='qwen3.5:4b'; $device='UMA' }
-$ctx=4096
+$ctx=$Context
 $env:LFO_RUNTIME_BATCH=$null
 $env:LFO_RUNTIME_DEVICE=$device
 $env:LFO_L4_ENABLED='0'
 $results=@()
 Write-Output "Isolated DEV results $dir"
-foreach($pair in '00','01','10','11'){
-    $root=Join-Path $dir $pair
+$pairs=if($LocalControl){'00'}else{'00','01','10','11'}
+$question=if($LocalControl){'Reply with the single word ORBIT'}else{'What is the maximum speed of Concorde?'}
+foreach($run in 1..$Repeats){foreach($pair in $pairs){
+    $root=Join-Path $dir "$run-$pair"
     [void](New-Item -ItemType Directory -Path "$root/config")
     $env:LFO_INSTALL_ROOT=$root
     $config="$root/config/test.psd1"
@@ -40,39 +59,67 @@ foreach($pair in '00','01','10','11'){
     $settings=@{'Context.Length'=$ctx;'Session.Route'='LOCAL';'Session.Stream'=$(if($stream){'ON'}else{'OFF'});'Session.Think'=$think
         'Knowledge.Enabled'=$true;'Knowledge.Endpoint'=$ep;'Knowledge.Scope'='HOST_LAN_VPN';'Knowledge.TrustedLegacyEndpoint'=$ep
         'Knowledge.Wikipedia'=$true;'Knowledge.Kiwix'=$true;'Knowledge.Semantic'=$true;'Knowledge.Calibre'=$true;'Knowledge.Bibliotheca'=$true}
+    if ($Research) { $settings['Research.TurnBudget']='300s' }
+    if ($MaxTokens) { $settings['Generation.MaxTokens']=$MaxTokens }
+    if (!$Baseline) { $settings['Generation.ThinkingMultiplier']=$Multiplier }
+    $cold=!@((Invoke-RestMethod "$api/ps" -TimeoutSec 5).models | Where-Object name -eq $Model).Count
     @{schemaVersion=1;settings=$settings}|ConvertTo-Json|Set-Content "$root/config/user-settings.json" -Encoding UTF8
     $clock=[Diagnostics.Stopwatch]::StartNew()
-    $log=@('/version','What is the maximum speed of Concorde?','/exit') | powershell.exe -NoProfile -File "$app/src/QwenChat.ps1" -ConfigPath $config -Model $model -ContextLengthHint $ctx | Out-String -Width 4096
+    $log=@('/version',$question,'/exit') | powershell.exe -NoProfile -File "$app/src/QwenChat.ps1" -ConfigPath $config -Model $model -ContextLengthHint $ctx | Out-String -Width 4096
     $clock.Stop()
     $code=$LASTEXITCODE
     $log|Set-Content "$root/turn.txt" -Encoding UTF8
-    $parts=$log -split '\*\*Model synthesis \(interpretation; not source evidence\)\*\*'
-    $timing=[regex]::Match($log,'\[(\d+(?:\.\d+)?)s; prompt (\d+) tok; generated (\d+) tok;')
-    $loaded=@((Invoke-RestMethod 'http://127.0.0.1:11434/api/ps' -TimeoutSec 5).models | Where-Object name -eq $model)
-    $vram=$loaded.Count -eq 1 -and $loaded[0].size_vram -gt 0
-    $speed='\b(?:2,?179\s*km/h|1,?354\s*mph|1,?177\s*(?:kn|knots))\b'
-    $budget=if($think){180}else{60}
-    $actual=if ($loaded.Count -eq 1) { [int]$loaded[0].context_length } else { 0 }
+    $loaded=@((Invoke-RestMethod "$api/ps" -TimeoutSec 5).models | Where-Object name -eq $model)
     $trace=Get-ChildItem "$root/data" -Recurse -Filter 'trace-*.jsonl' | Get-Content -Encoding UTF8 | ConvertFrom-Json | Select-Object -Last 1
-    $phases=@($trace.dev4_phases | Where-Object { $null -ne $_.prompt_eval_count } |
-        Select-Object phase,success,prompt_eval_count,eval_count,prompt_eval_seconds,wall_seconds)
-    $grounded=@($trace.routing.project_context.selected | Where-Object { $_.origin -eq 2 -and $_.role -ceq 'SOURCE_EVIDENCE' -and $_.provenance.locator -match '#p\d+:\d+' }).Count -gt 0
-    $pass=$grounded -and ($phases.phase -join ",") -ceq "knowledge_planning,local_generation" -and $phases.Count -eq 2 -and $actual -eq $ctx -and $code -eq 0 -and $vram -and $timing.Success -and [double]$timing.Groups[1].Value -le $budget -and $parts.Count -eq 2 -and
-        $log.Contains('v9.7.4.1 RC') -and $log.Contains("Streaming: $stream") -and $log.Contains("Thinking is now: $think") -and
-        $log -match 'route=LOCAL' -and $log -match 'Web none' -and $log -match 'Independent verification not established' -and
-        $log -match 'knowledge_planning=' -and $log -match 'local_generation=' -and $parts[0] -match 'SOURCE_EVIDENCE \| kkm/kkm \| .+#p\d+:\d+' -and
-        $parts[0] -match '\[KKM \d+ \| (wikipedia|kiwix) \| reason=' -and $parts[0] -match $speed -and $parts[1] -match $speed -and
-        ($Profile -ne 'GPU' -or $log -match 'KKM via LAN/VPN')
-    $generation=$phases | Where-Object phase -ceq 'local_generation' | Select-Object -Last 1
-    $result=[ordered]@{source=$source;profile=$Profile;phases=$phases;context=$actual;model=$model;thinking=$think;streaming=$stream;vram=$vram
-        cli_seconds=[Math]::Round($clock.Elapsed.TotalSeconds,2);grounded_source=$grounded
-        seconds=$trace.answer_seconds;generation_input=$generation.prompt_eval_count;generation_output=$generation.eval_count
-        length_limit=[bool]($trace.runtime_errors.exception -match 'HOLD LENGTH_LIMIT')
-        plans=[regex]::Matches($log,'knowledge_planning=').Count;reads=[regex]::Matches($log,'\[KKM \d+ \| \w+ \| reason=').Count
-        budget_s=$budget;status=[regex]::Match($log,'\[Turn (\w+)').Groups[1].Value;pass=$pass}
+    $phases=@($trace.dev4_phases | Where-Object kind -eq model)
+    $gen=$phases | Where-Object phase -eq local_generation | Select-Object -Last 1
+    $project=$trace.routing.project_context
+    $record=@($project.selected | Where-Object {
+        $_.origin -eq 2 -and $_.role -ceq 'SOURCE_EVIDENCE' -and $_.scope -ceq 'kkm/wikipedia' -and
+        $_.provenance.provider -ceq 'kkm' -and $_.provenance.source_id -and $_.provenance.revision -and
+        $_.provenance.locator -ceq 'Concorde#p144:0' -and
+        $_.provenance.content_sha256 -ceq 'ae35a521cdf2ceb5155b3fea45d0bbdb3885702aa1a2feb4ba0a082ed7b7b1af'
+    })
+    $answer=''
+    if ($trace.local_raw) {
+        try { $answer=[string]($trace.local_raw|ConvertFrom-Json).answer } catch { $answer='' }
+    }
+    $speed='\b(?:2,?179\s*km/h|1,?354\s*mph|1,?177\s*(?:kn|knots))\b'
+    $other=($answer -replace $speed,'') -match '\d\s*(?:km/h|mph|kn|mach)|\bmach\s*\d|\b(?:not|never|incorrect|unavailable|unknown)\s+(?:the\s+)?\d'
+    $budget=if($Research){300}elseif($think){180}else{60}
+    $mode=$trace.routing.generation
+    $checks=[ordered]@{
+        process=$code -eq 0
+        model=$trace.model -ceq $model -and $loaded.Count -eq 1 -and $loaded[0].context_length -eq $ctx -and $loaded[0].size_vram -gt 0
+        route=$trace.route -ceq 'LOCAL' -and $trace.external_evidence_status -ceq 'NONE'
+        modes=if ($Baseline) {$log.Contains("Streaming: $stream") -and $log.Contains("Thinking is now: $think")} else {$mode.thinking -eq $think -and $mode.streaming -eq $stream -and $gen.streamed -eq $stream -and $gen.thinking -eq $think -and $mode.multiplier -ceq $Multiplier}
+        complete=$trace.routing.execution.outcome -ceq 'SUCCEEDED' -and $gen.success -and $trace.answer_seconds -gt 0 -and $trace.answer_seconds -le $budget
+        calls=($phases.phase -join ',') -ceq 'knowledge_planning,local_generation' -and $phases[0].success -and $project.adaptive.retrieval_rounds -eq 1
+        source=$record.Count -eq 1 -and ([string]$trace.final_answer).Contains('Maximum speed: 1,354 mph (2,179 km/h, 1,177 kn)') -and $trace.final_answer.Contains('Concorde#p144:0')
+        synthesis=$answer -match $speed -and !$other -and ([string]$trace.final_answer).Contains($answer.Trim())
+        lan=$Profile -ne 'GPU' -or 'REMOTE_API' -in $project.adaptive.rounds.stores
+        disclosure=$log.Contains('Web none') -and $log.Contains('Independent verification not established')
+        bounds=$gen.prompt_eval_count -gt 0 -and $gen.eval_count -gt 0 -and ($Baseline -or ($gen.eval_count -le $gen.effective_tokens -and $gen.effective_tokens -le $gen.requested_tokens -and ($gen.effective_tokens+$gen.prompt_eval_count) -le $ctx))
+    }
+    if ($Research) {
+        $checks.research=$trace.routing.research.seconds -eq 300 -and ($trace.routing.research.targets -join ',') -ceq 'HUMAN,FRONTIER' -and
+            $trace.routing.research.assessment -ceq 'NOT_EVALUATED'
+    }
+    if ($LocalControl) {
+        $checks.calls=($phases.phase -join ',') -ceq 'local_generation' -and !$project.adaptive.retrieval_rounds
+        $checks.source=!$project.selected
+        $checks.synthesis=$answer.Trim() -ceq 'ORBIT' -and $trace.final_answer.Trim() -ceq 'ORBIT'
+        $checks.lan=!$project.adaptive.retrieval_rounds
+    }
+    $failed=@($checks.Keys|Where-Object {!$checks[$_]})
+    $result=[ordered]@{source=$source;profile=$Profile;local_control=[bool]$LocalControl;research=[bool]$Research;run=$run;pair=$pair;cold=$cold;model=$model;context=$loaded.context_length
+        resident_bytes=$loaded.size;vram_bytes=$loaded.size_vram;phases=$phases;reads=$project.adaptive.retrieval_rounds
+        assembly_seconds=$trace.dev4_context.assembly_seconds;seconds=$trace.answer_seconds;cli_seconds=$clock.Elapsed.TotalSeconds
+        data_bytes=(Get-ChildItem "$root/data" -Recurse -File|Measure-Object Length -Sum).Sum
+        status=$project.status;reason=$trace.routing.execution.reason;failed=$failed;pass=!$failed.Count}
     $results+=$result
-    $results|ConvertTo-Json -Depth 5|Set-Content "$dir/results.json" -Encoding UTF8
-    $result|ConvertTo-Json -Depth 5 -Compress
-}
-if(@($results|Where-Object {!$_.pass}).Count){throw 'Review failed isolated turns locally'}
-'PASS four generative turns'
+    ConvertTo-Json -InputObject $results -Depth 8|Set-Content "$dir/results.json" -Encoding UTF8
+    "run=$run pair=$pair pass=$($result.pass) checks=$($failed -join ',')"
+}}
+if (@($results|Where-Object {!$_.pass}).Count){Write-Output 'FAIL inspect named checks and synthetic answers locally'; exit 1}
+'PASS automated checks. Review the synthetic answers and attribution before acceptance.'
