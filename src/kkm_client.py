@@ -407,6 +407,9 @@ def wiki_read(args, request, native, legacy):
             canonical, = row['canonical']
             confirm = request('wikilookup', dict(action='accept', lookup_id=wiki['lookup_id'], canonical=canonical))
             if confirm['status'] == 'failed':
+                # Legacy aliases can be indexed but unconfirmable. Never read this locator.
+                if legacy and [e.get('code') for e in confirm.get('errors', [])] == ['invalid_request']:
+                    return dict(status='partial', hits=[], omission='KKM_CANDIDATE', stores=sorted(stores))
                 return failure(confirm)
             if (confirm['data']['state'] != 'accepted_by_caller' or
                     confirm['data']['accepted']['locator'] != loc):

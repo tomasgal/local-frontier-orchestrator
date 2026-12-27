@@ -185,6 +185,14 @@ def passages_and_links():
         pass
     else:
         raise AssertionError('Mismatched confirmation admitted')
+    def rejected(op, fields):
+        if op == 'knowledge':
+            return wire(op, fields)
+        assert op == 'wikilookup'
+        return dict(status='failed', errors=[dict(code='invalid_request')])
+    alias = wiki_plan(args, rejected, False, True)
+    assert alias['status'] == 'partial' and not alias['hits'] and alias['omission'] == 'KKM_CANDIDATE'
+    assert wiki_plan(args, rejected, False, False)['status'] == 'failed'
     barrier = Barrier(2, timeout=5)
     def pair(op, fields):
         assert op == 'evidence' and fields['limit'] == 1
