@@ -15,7 +15,7 @@ The [portable UIx extension](G23-UIx-Portable.md) supersedes fixed-endpoint assu
 | M06 | PASS bounded | 45/15 s KKM deadlines, parent cap, >5 s partial, live cancellation and recovery. Cold-client first access, warm samples, SMB, disk, RAM, estimated token budgets and concurrent real Ollama measured. No OS cold reset. |
 | UIx | PASS bounded | Turn and phase states, web notice regression, local/remote attempts and offline identity. Synthetic release lifecycle and authorized web fixtures. No live external call. |
 | M07 | PASS | [MS1 and independent Core](G23-M07.md). Five branches, dynamic switches, scoped LAN, bridge WAN denial and cleanup. Whole-host isolation and Core generative synthesis remain unverified. |
-| M08 | OPEN | Versioned packaging, metadata write, actual upgrade/rollback and authorized release. |
+| M08 | RELEASE READY, acceptance pending | [Candidate evidence](G23-M08.md). Approval, immutable publication, deployment and final smoke remain open. |
 
 ## Consolidated checks
 

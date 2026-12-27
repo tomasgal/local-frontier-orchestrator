@@ -1,6 +1,6 @@
 # G23 UIx extension, 2026-12-26
 
-DEV-G23 parent 0f910a81. Local acceptance remains 7/9. This extension supersedes earlier assumptions about a fixed endpoint, revision and project-only activation. Earlier G26 and M01 through M06 measurements describe their original environments.
+Historical checkpoint at 7/9, DEV-G23 parent 0f910a81. See the [current acceptance matrix](G23-Acceptance.md). The historical wheel-inclusive ZIP below was a private installation test. The v9.7.4 release candidate uses a source-only portable kit and a separately acquired, pinned wheel.
 
 ## Implementation and evidence
 

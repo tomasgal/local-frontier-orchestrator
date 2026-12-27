@@ -1,5 +1,7 @@
 # Local Frontier Orchestrator (LFO)
 
+**v9.7.4 release candidate** · [Changes and limitations](docs/RELEASE-v9.7.4.md) · [Installation and rollback](docs/INSTALL-v9.7.4.md) · [Optional offline knowledge](docs/OFFLINE-KNOWLEDGE-SETUP.md). The quick start below remains pinned to the published release pending approval.
+
 **Local-first AI orchestration and an open-source research platform for epistemic mediation, human–AI interaction, and evidence-grounded reasoning.**
 
 [Latest immutable release: v9.7.3.3](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3.3) · [Apache-2.0](LICENSE) · [Research programme](docs/research/README.md) · [Documentation](docs/README.md) · [Citation](CITATION.cff)

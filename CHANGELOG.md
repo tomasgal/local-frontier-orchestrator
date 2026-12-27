@@ -1,5 +1,9 @@
 # Release history
 
+## v9.7.4 candidate
+
+Optional KKM retrieval, independent knowledge scope, per-branch availability, bounded retrieval and evidence-aware status. The release includes a pinned runtime ZIP and offline build identity. See [release notes](docs/RELEASE-v9.7.4.md).
+
 [Home](README.md) · [GitHub releases](https://github.com/tomasgal/local-frontier-orchestrator/releases)
 
 ## Documentation — 19 December 2026
