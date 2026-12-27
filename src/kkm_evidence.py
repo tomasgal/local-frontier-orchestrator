@@ -70,6 +70,7 @@ class Article(HTMLParser):
 def terms(text):
     words = re.findall(r'\w+', key(text))
     aliases = {'duties':'duty', 'responsibilities':'duty', 'responsibility':'duty',
+               'birthplace':'born','birth':'born','overview':'summary','introduction':'summary',
                'causes':'reason', 'cause':'reason', 'reasons':'reason'}
     return {aliases.get(w, re.sub(r'(?<=\w{4})(?:ing|ed|s)$', '', w)) for w in words
             if len(w) > 2 and w not in ('the','and','for','from','what','who','how','was','did','when','where',
@@ -101,12 +102,17 @@ def passages(raw, need, limit):
             if len(quote) >= 30:
                 matched = terms(quote) & wanted
                 score = 3*len(matched) + 4*len(terms(section) & wanted) + len(context)
+                if 'born' in wanted and 'born' in matched:
+                    score += 9
                 # Prefer a matching explanation or enumeration over a lead that only names the topic.
                 if matched and ': ' in quote and section not in ('Lead', 'Infobox'):
                     score += 2
                 if section == 'Infobox' and len(matched) >= 2:
                     score += 4
-                if section == 'Lead' and wanted & {'location','biography','overview','identity','geography'}:
+                if section == 'Lead' and wanted & {'location','biography','overview','identity','geography',
+                                                    'birth','born','death','introduction','summary'}:
+                    score += 7
+                if section == 'Infobox' and wanted.intersection(terms(quote.partition(':')[0])):
                     score += 4
                 targets = sorted(dict.fromkeys(links), key=lambda s: -len(terms(s) & wanted))
                 if section != 'Infobox' or matched:
@@ -140,6 +146,10 @@ def matches_need(need, fragments):
         return False
     text = ' '.join(p['text'] for p in fragments)
     found = terms(text)
+    if re.search(r'\bborn (?:at|in) [A-Z]', text, re.I):
+        found.add('place')
+    if any(p['section'] == 'Lead' for p in fragments):
+        found.add('summary')
     if re.search(r'\b\d{3,4}\b', text):
         found.update(('year', 'date'))
     if any(p['section'] == 'Lead' and re.search(r'\b(?:in|located|situated)\b', p['text']) for p in fragments):

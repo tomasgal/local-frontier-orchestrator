@@ -73,7 +73,7 @@ function Get-LfoConfigurationRows($Registry,$Values,$Section,$Capabilities) {
             # Only the view is locked. Saved settings remain valid and unchanged.
             $entry=$entry.PSObject.Copy()
             $entry.Editable=$false
-            $entry.Apply='Unavailable'
+            $entry.Apply=if ($Capabilities.Count) {'Unavailable'} else {'Untested'}
             $entry | Add-Member NoteProperty Dimmed $true -Force
         }
         $entry
@@ -81,7 +81,7 @@ function Get-LfoConfigurationRows($Registry,$Values,$Section,$Capabilities) {
 }
 function Move-LfoConfigurationRow($Items,[int]$Index,[int]$Direction){
     for($i=$Index+$Direction;$i -ge 0 -and $i -lt $Items.Count;$i+=$Direction){
-        if($Items[$i].Apply -ne 'Unavailable'){return $i}
+        if($Items[$i].Apply -notin @('Unavailable','Untested')){return $i}
     }
     return $Index
 }
@@ -201,7 +201,7 @@ function Show-LfoConfigurationTui {
                 $width=$view.Width;$height=$view.Height
                 $items=@(Get-LfoConfigurationRows $Registry $work $sections[$si] $capabilities)
                 if($ri -ge $items.Count){$ri=[Math]::Max(0,$items.Count-1)}
-                if($items.Count -and $items[$ri].Apply -eq 'Unavailable'){$ri=0}
+                if($items.Count -and $items[$ri].Apply -in @('Unavailable','Untested')){$ri=0}
                 $rows=$view.Rows
                 if($ri -lt $offset){$offset=$ri};if($ri -ge $offset+$rows){$offset=$ri-$rows+1}
                 $left=$view.Left;$right=$view.Right
@@ -226,7 +226,7 @@ function Show-LfoConfigurationTui {
                     if($index -lt $items.Count){
                         $item=$items[$index];$v=Format-LfoConfigurationDisplayValue $item (Get-LfoConfigurationValue $Registry $work $item.Id)
                         $key=$item.DisplayLabel
-                        $suffix=if($item.Apply -eq 'Unavailable'){' [unavailable]'}elseif($item.Editable){' ['+$item.Apply+']'}else{' [RO]'}
+                        $suffix=if($item.Editable -or $item.Dimmed){' ['+$item.Apply+']'}else{' [RO]'}
                         $rowText=Fit ($key+' = '+$v+$suffix) $right
                         $rc=if($item.Dimmed){if($focus -eq 1 -and $index -eq $ri){$esc+'[90;46m'}else{$esc+'[90;44m'}}elseif($focus -eq 1 -and $index -eq $ri){$cyan}else{$blue}
                         [void]$sb.Append($rc+$rowText+$blue)
@@ -320,7 +320,7 @@ function Show-LfoConfigurationTui {
                         Write-Host $h.Meaning;Write-Host $h.LongHelp;Write-Host $h.Action;Write-Host $h.Impact
                         $null=Read-Host 'Enter to return'
                     }
-                }else{$idx=0;if([int]::TryParse($choice,[ref]$idx) -and $idx -ge 1 -and $idx -le $items.Count -and $items[$idx-1].Apply -ne 'Unavailable'){$status=EditValue $items[$idx-1]}}
+                }else{$idx=0;if([int]::TryParse($choice,[ref]$idx) -and $idx -ge 1 -and $idx -le $items.Count -and $items[$idx-1].Editable){$status=EditValue $items[$idx-1]}}
             }
         }
     }

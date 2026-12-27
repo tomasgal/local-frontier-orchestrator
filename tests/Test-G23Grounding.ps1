@@ -9,6 +9,7 @@ $messages=@(@{role='system';content='Answer from the current evidence.'},
 $evidence=@{Items=@($record);Policy='SCOPED';Status='OK'}
 $inputMessages=@(Add-LfoProjectEvidenceMessages $messages $evidence $null)
 if($inputMessages[0].content -notmatch 'Never infer a source' -or
+   $inputMessages[0].content -notmatch 'unspecified model or variant' -or
    $inputMessages[1].content -notmatch 'Wikidata' -or $inputMessages[1].content -notmatch 'edition-01'){throw 'Grounding boundary lost'}
 if($Live){
     $body=@{model=$Model;messages=$inputMessages;think=$false;stream=$false;options=@{temperature=0;num_predict=128}}

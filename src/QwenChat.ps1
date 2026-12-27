@@ -599,6 +599,10 @@ function Invoke-CodexReadOnly([string]$Prompt,[hashtable]$Usage) {
     # Write exact UTF-8 bytes; do not let Windows PowerShell choose an OEM/ANSI encoding.
     if((Get-LfoControlTokenStatus 'FRONTIER').Requested -ceq 'ON'){Assert-LfoContentBoundary $delegatedPrompt 'delegated'}
     $stdinBytes = $utf8NoBom.GetBytes($delegatedPrompt)
+    if ($null -ne $Usage) {
+        $Usage.stdin_chars=$delegatedPrompt.Length
+        $Usage.stdin_bytes=$stdinBytes.Length
+    }
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo = $psi
 
@@ -642,6 +646,8 @@ function Invoke-CodexReadOnly([string]$Prompt,[hashtable]$Usage) {
             if ($null -ne $Usage -and $evt.type -ceq 'turn.completed' -and $evt.usage) {
                 $Usage.prompt_eval_count=$evt.usage.input_tokens
                 $Usage.eval_count=$evt.usage.output_tokens
+                $Usage.cached_input_tokens=$evt.usage.cached_input_tokens
+                $Usage.reasoning_output_tokens=$evt.usage.reasoning_output_tokens
             }
             if ($evt.type -eq 'item.completed' -and $evt.item.type -eq 'agent_message' -and $evt.item.text) {
                 $finalText = [string]$evt.item.text
@@ -1277,7 +1283,16 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
     }
 }
 
-# Measure the existing request, never add a second model call.
+function Get-LfoTurnSeconds([string]$Prompt,[bool]$Thinking) {
+    if ($Thinking -or $Prompt.Length -gt 220 -or $Prompt -match '(?i)\b(compare|contrast|analy[sz]e|research|synthesi[sz]e|porovnaj|analyzuj|presk\u00famaj|semantic|bibliotheca|viacer\w*)\b|\?.+\?') { return 180 }
+    return 60
+}
+
+function Test-LfoSelfContainedTurn([string]$Text) {
+    # Only unambiguous standalone interactions. Short entity queries still need a plan.
+    $Text.Trim() -match '(?i)^(?:(?:hi|hello|hey|ahoj|\u010dau|dobr\u00fd de\u0148|thanks|thank you|\u010fakujem|v\u010faka|ok|bye|goodbye)[.! ]*|(?:reply with (?:the )?(?:single )?word|say exactly|odpovedz (?:iba |len )?slovom) [\p{L}\p{N}_-]+[.!]?|\d+(?:\s*[-+*/]\s*\d+)+\s*[=?]?)$'
+}
+
 function Get-LfoPhaseSeconds([int]$Ceiling) {
     if (!$lfoTurnDeadline) { return $Ceiling }
     $seconds=[Math]::Floor(($lfoTurnDeadline-[Diagnostics.Stopwatch]::GetTimestamp())/[double][Diagnostics.Stopwatch]::Frequency)
@@ -1500,7 +1515,7 @@ function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[ob
         $max=[Math]::Min(10,[int]$max)
         if ($lfoTurnDeadline) {
             # Keep part of the shared allowance for synthesis from already admitted evidence.
-            $Turn | Add-Member NoteProperty DeadlineTicks ($lfoTurnDeadline-60L*[Diagnostics.Stopwatch]::Frequency)
+            $Turn | Add-Member NoteProperty DeadlineTicks ($lfoTurnDeadline-$lfoSynthesisReserve*[Diagnostics.Stopwatch]::Frequency)
         }
     }
     # Preserve frozen single-response replay schedules. The adaptive callback
@@ -2018,7 +2033,11 @@ $recentContext
                 $providerMeta=[pscustomobject]@{provider='CODEX';status='attempted';requested_model=$null;reasoning_effort=$null;web_tools_enabled=$true}
             }
             Write-Host ("[FRONTIER {0}; {1} characters]" -f $selection.Provider,$codexPrompt.Length) -ForegroundColor DarkCyan
-            if ($lfoTurnDeadline) { $CodexTimeoutSec=Get-LfoPhaseSeconds $CodexTimeoutSec }
+            if ($lfoTurnDeadline) {
+                $available=(Get-LfoPhaseSeconds 180)-$lfoSynthesisReserve
+                if ($available -lt 1) { throw [TimeoutException]::new('No handoff budget before synthesis') }
+                $CodexTimeoutSec=[Math]::Min([int]$CodexTimeoutSec,[int]$available)
+            }
             if ($selection.Provider -ceq 'DEEPSEEK') {
                 if ($selection.WebEnabled) { Write-Host '[DeepSeek: native web tools requested; source access not yet established.]' -ForegroundColor DarkCyan }
                 elseif (!$selection.WebSupported) { Write-Host '[DeepSeek: selected model has no accepted web capability; awaiting API response.]' -ForegroundColor Yellow }
@@ -2034,6 +2053,9 @@ $recentContext
                 $externalEvidenceStatus='REQUESTED'
                 $providerUsage=@{}
                 $frontierResult = Invoke-CodexReadOnly $codexPrompt $providerUsage
+                foreach ($field in 'stdin_chars','stdin_bytes','cached_input_tokens','reasoning_output_tokens') {
+                    if ($providerUsage.ContainsKey($field)) { $providerMeta | Add-Member NoteProperty $field $providerUsage[$field] }
+                }
             }
         }
         $frontierSuccess = $true
@@ -2190,7 +2212,9 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoDeliveryClock = [Diagnostics.Stopwatch]::StartNew()
     # Dynamic turn scope, shared by local planning, retrieval, remote handoff and synthesis.
     $lfoTurnDeadline=if ($script:LfoIntegratedRouting -and !$script:LfoP143Session -and !$script:LfoP144Session -and $env:LFO_RUNTIME_BATCH -ne '1') {
-        [Diagnostics.Stopwatch]::GetTimestamp()+600L*[Diagnostics.Stopwatch]::Frequency
+        $turnSeconds=Get-LfoTurnSeconds $Prompt ([bool]$script:ThinkEnabled)
+        $lfoSynthesisReserve=[int]($turnSeconds/3)
+        [Diagnostics.Stopwatch]::GetTimestamp()+[long]$turnSeconds*[Diagnostics.Stopwatch]::Frequency
     }
     $script:LfoFirstVisibleAnswerMs = $null
     $script:LfoStreamPreviewEligible = $false
@@ -2289,11 +2313,15 @@ function Invoke-Qwen([string]$Prompt) {
     $kkmTurn=$null
     if ($script:LfoIntegratedRouting -and $script:LfoUserRegistry -and !$script:LfoP143Session -and !$script:LfoP144Session -and
         !$script:LfoImportActive -and (!$script:LfoProject -or $script:LfoProject.Provider -ceq 'kkm') -and
+        ($script:LfoProject -or !(Test-LfoSelfContainedTurn $Prompt)) -and
         $original.decision.selected_route -ceq 'LOCAL' -and $metaAuthority.kind -notin @('DENIED_PROMPT_PROHIBITION','SCOPED_PROHIBITION') -and
         (Test-LfoProjectLocalEndpoint $BaseUri) -and !(Test-ExplicitMemoryIntentPrompt $Prompt) -and !(Test-ExplicitCorrectionPrompt $Prompt)) {
         try {
             $kkmTurn=New-LfoConfiguredKkmTurn $script:LfoUserRegistry $script:LfoUserSettings $script:LfoProject $script:LfoKnowledgeRegistry.kkm.HostSettings
-            if ($kkmTurn -and !$script:LfoM03Capacity) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
+            if ($kkmTurn) {
+                $kkmTurn | Add-Member NoteProperty ShowProgress $true
+                if (!$script:LfoM03Capacity) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
+            }
         } catch { $kkmTurn=$null; Write-Host '[Knowledge unavailable. Check /config > Knowledge Retrieval.]' -ForegroundColor Yellow }
     }
     Start-LfoTurnContext $Prompt $kkmTurn
@@ -2322,7 +2350,7 @@ function Invoke-Qwen([string]$Prompt) {
     }
     $projectEvidence = $script:LfoTurnContext.ProjectEvidence
     if ($projectEvidence -and ($projectEvidence.Status -cin @('PARTIAL','TIMEOUT','UNAVAILABLE','INVALID_RESULT','INVALID_PLAN','PLAN_UNAVAILABLE','NO_ELIGIBLE_OPERATION','NO_PREDICATES') -or $projectEvidence.BudgetDrops -or $projectEvidence.RoleDrops)) {
-        Write-Host ('[Project retrieval: {0}; context omissions: {1}]' -f $projectEvidence.Status,$projectEvidence.BudgetDrops) -ForegroundColor Yellow
+        Write-Host ('[Retrieval {0}: {1}; admitted={2}; exclusions={3}; reason={4}]' -f $knowledgeProject.Provider,$projectEvidence.Status,$projectEvidence.Items.Count,$projectEvidence.BudgetDrops,$projectEvidence.Omission) -ForegroundColor Yellow
     }
     $mode = $script:LfoTurnRouteMode
     $pre = if ($script:LfoIntegratedRouting) { $original } else { Resolve-LfoPreRouting $Prompt $mode $script:LfoRouteMode }
@@ -3011,7 +3039,7 @@ function Invoke-Qwen([string]$Prompt) {
     # the final stage is persisted/exported. No provisional text can bypass it.
     $kgDelivery=$null
     if ($route -ceq 'LOCAL' -and (Test-LfoKgDeliveryRequired $projectEvidence)) {
-        $kgDelivery=New-LfoKgDelivery $projectEvidence $knowledgeProject $contextAnswer
+        $kgDelivery=New-LfoKgDelivery $projectEvidence $knowledgeProject $contextAnswer -SynthesisFailed:($execution.outcome -ceq 'FAILED')
         $contextAnswer=$kgDelivery.Answer
         $finalContent=$contextAnswer
         if ($runtimeAnnotation) { $finalContent += [Environment]::NewLine+[Environment]::NewLine+$runtimeAnnotation }

@@ -22,7 +22,7 @@ $reg.kkm.Operations.KKM_EVIDENCE.Execute={
 $plan={
     param($messages,$format,$state)
     $script:plans++
-    if($format.properties.capability.enum -contains 'KKM_SEARCH'){throw 'Title search exposed'}
+    if($format.anyOf.properties.capability.enum -contains 'KKM_SEARCH'){throw 'Title search exposed'}
     if($messages[0].content -cne $script:prefix -and $script:prefix){throw 'Changed prefix'}
     $script:prefix=$messages[0].content
     if(($messages|ConvertTo-Json -Depth 10) -match 'private-edition|outside-context'){throw 'Metadata in planner'}
@@ -43,6 +43,10 @@ if($view[1].content -match 'private-edition|outside-context|content_sha256' -or 
 $script:covered=$false
 $r=Invoke-StageATest
 if($r.Status -ne 'PARTIAL' -or $r.Adaptive.stop_reason -ne 'REPEATED_PLAN' -or $script:reads -ne 1 -or !$r.Items.Count){throw 'Duplicate read or dropped evidence'}
+$delivery=New-LfoKgDelivery $r @{Provider='kkm'} '' -SynthesisFailed
+if ($delivery.Answer -notmatch 'Synthesis failed' -or $delivery.Answer -notmatch 'elliptical' -or $delivery.Answer -match 'Model synthesis \(') { throw 'Misleading failed synthesis' }
+$delivery=New-LfoKgDelivery $r @{Provider='kkm'} 'Around 123 km/h.'
+if ($delivery.Answer -notmatch 'does not appear verbatim') { throw 'Unattributed measurement' }
 $script:miss=$script:covered=$true
 $r=Invoke-StageATest
 if($script:reads -ne 2 -or $r.Items.Count -ne 1 -or $r.Status -ne 'PARTIAL'){throw 'Candidate reformulation failed'}

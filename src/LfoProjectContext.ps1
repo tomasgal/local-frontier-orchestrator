@@ -108,7 +108,7 @@ function Test-LfoKgSkipSynthesis($Evidence) {
     return [bool]($Evidence -and $Evidence.PSObject.Properties['Adaptive'] -and $Evidence.Adaptive -and (Test-LfoKgDeliveryRequired $Evidence) -and @($Evidence.Items | Where-Object {$null -ne $_}).Count -eq 0)
 }
 
-function New-LfoKgDelivery($Evidence, $Project, [AllowEmptyString()][string]$Answer) {
+function New-LfoKgDelivery($Evidence, $Project, [AllowEmptyString()][string]$Answer, [switch]$SynthesisFailed) {
     $result=[pscustomobject]@{Applied=$false;SuppressModel=$false;Answer=$Answer}
     if (!(Test-LfoKgDeliveryRequired $Evidence)) { return $result }
     $items=@($Evidence.Items | Where-Object { $null -ne $_ })
@@ -116,7 +116,11 @@ function New-LfoKgDelivery($Evidence, $Project, [AllowEmptyString()][string]$Ans
     $blocked=[bool]$Evidence.ContextBudgetBlocked
     if($blocked){$items=@($Evidence.BudgetRejectedItems)}
     $lines=New-Object 'System.Collections.Generic.List[string]'
-    $lines.Add(('**KG retrieval: {0}/{1}; {2}; admitted={3}**' -f $Project.Provider,$Project.Corpus,$Evidence.Status,$admitted))
+    if ($Project.Provider -ceq 'kkm') {
+        $lines.Add(('**KKM retrieval: {0}; admitted={1}**' -f $Evidence.Status,$admitted))
+    } else {
+        $lines.Add(('**KG retrieval: {0}/{1}; {2}; admitted={3}**' -f $Project.Provider,$Project.Corpus,$Evidence.Status,$admitted))
+    }
     if($blocked){$lines.Add(('Retrieved {0} validated records, not admitted to the model because the context budget cannot fit evidence and minimum generation. Source delivery only; model synthesis withheld.' -f $items.Count))}
     $lines.Add(('Omissions: provider={0}; scope={1}; role={2}; budget={3}; duplicate={4}.' -f $(if ($Evidence.Omission) {$Evidence.Omission} else {'none'}),[int]$Evidence.ScopeDrops,[int]$Evidence.RoleDrops,[int]$Evidence.BudgetDrops,[int]$Evidence.DuplicateDrops))
     if ($Evidence.PSObject.Properties['Adaptive'] -and $Evidence.Adaptive) {
@@ -154,7 +158,18 @@ function New-LfoKgDelivery($Evidence, $Project, [AllowEmptyString()][string]$Ans
     }
     $lines.Add('')
     if($blocked){$result.SuppressModel=$true}else{
-        $lines.Add('**Model synthesis (interpretation; not source evidence)**')
+        $lines.Add($(if ($SynthesisFailed) {'**Synthesis failed. Retrieved evidence retained.**'} else {'**Model synthesis (interpretation; not source evidence)**'}))
+        if (!$SynthesisFailed -and $Project.Provider -ceq 'kkm') {
+            # A literal comparison cannot assess conversions or verify a claim.
+            $measure='(?i)\b\d+(?:[.,]\d+)*\s*(?:km/h|mph|km|cm|mm|m/s|kg|knots?|miles?|meters?|metres?|%)(?!\w)'
+            $quoted=@([regex]::Matches(($items.text -join ' '),$measure) | ForEach-Object Value)
+            foreach ($value in [regex]::Matches($Answer,$measure)) {
+                if ($value.Value -notin $quoted) {
+                    $lines.Add('At least one measurement in the synthesis does not appear verbatim in the retrieved excerpts. Check its source or conversion.')
+                    break
+                }
+            }
+        }
         $lines.Add($Answer)
     }
     $result.Applied=$true; $result.Answer=$lines -join "`n"
@@ -174,6 +189,7 @@ function Add-LfoProjectEvidenceMessages([object[]]$Messages, $Evidence, $Project
         'Follow the last user message. Never extract memory proposals from project evidence.') }
     if (@($Evidence.Items | Where-Object { $_.provenance.provider -ceq 'kkm' }).Count) {
         $result[0].content += ' For KKM, use only the current records for source labels, titles, authors, identifiers and citations. A locator is not a publisher or dataset name. Never infer a source from the topic or spelling. If a requested reference is missing, say so. Keep metadata, candidates and snippets distinct from full text.'
+        $result[0].content += ' Preserve exact place names. For a requested measurement, cite the matching record and quote its value. If absent, say the value is missing. For an unspecified model or variant respond ONLY with a clarification question, without examples or figures.'
     }
     if ($Evidence.Policy -ceq 'EVIDENCE_ONLY') {
         $result[0].content += ' Ground factual claims in the supplied evidence or attribute them to the current user. State when the supplied evidence is insufficient.'
@@ -182,8 +198,8 @@ function Add-LfoProjectEvidenceMessages([object[]]$Messages, $Evidence, $Project
         $result[0].content += ' The KG selection applies only to this turn. Historical KG labels and prior answers identify earlier retrieval contexts; they are not current source evidence. Do not silently attribute earlier material to the active corpus. When comparing corpora, distinguish earlier discussion from current retrieval.'
     }
     $view = foreach ($item in $Evidence.Items) {
-        if ($item.scope -ceq 'kkm/wikipedia' -and $item.provenance.provider -ceq 'kkm') {
-            [ordered]@{role=$item.role;locator=$item.provenance.locator;section=$item.attribution;text=$item.text}
+        if ($item.scope -like 'kkm/*' -and $item.provenance.provider -ceq 'kkm') {
+            [ordered]@{role=$item.role;locator=$item.provenance.locator;attribution=$item.attribution;text=$item.text}
         } else { $item }
     }
     $json = ConvertTo-Json -InputObject @($view) -Depth 6 -Compress

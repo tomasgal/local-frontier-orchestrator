@@ -56,7 +56,27 @@ function Invoke-LfoSourceGit([string]$Executable,[string[]]$Arguments) {
 function Warn([string]$Text) { Write-Host "WARNING: $Text" -ForegroundColor Yellow }
 function Assert-Lfo($Value,[string]$Message) { if (-not [bool]$Value) { throw $Message } }
 function Get-Sha256([string]$Path) { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
-function Quote-PsSingle([string]$Text) { return $Text.Replace("'","''") }
+function Set-LfoInstallConfigText([string]$Text,[hashtable]$Bindings) {
+    $errors=$null
+    $ast=[Management.Automation.Language.Parser]::ParseInput($Text,[ref]$null,[ref]$errors)
+    if ($errors -or $ast.EndBlock.Statements.Count -ne 1) { throw 'Invalid configuration template.' }
+    # Replace value extents in reverse order so offsets and all unrelated text survive.
+    $edits=foreach ($path in $Bindings.Keys) {
+        $node=$ast.EndBlock.Statements[0].PipelineElements[0].Expression
+        foreach ($key in $path.Split('.')) {
+            $pair=@($node.KeyValuePairs | Where-Object { $_.Item1.Value -eq $key })
+            if ($pair.Count -ne 1) { throw "Missing or ambiguous configuration key $path" }
+            $node=$pair[0].Item2.PipelineElements[0].Expression
+        }
+        $value=$Bindings[$path]
+        $literal=if ($value -is [bool]) { '$'+$value.ToString().ToLowerInvariant() } else { "'"+$value.Replace("'","''")+"'" }
+        [pscustomobject]@{Offset=$node.Extent.StartOffset;Length=$node.Extent.Text.Length;Literal=$literal}
+    }
+    foreach ($edit in ($edits | Sort-Object Offset -Descending)) {
+        $Text=$Text.Remove($edit.Offset,$edit.Length).Insert($edit.Offset,$edit.Literal)
+    }
+    return $Text
+}
 function Quote-ProcessArgument([string]$Text) { return '"' + $Text.Replace('"','\"') + '"' }
 function Wait-Ready([scriptblock]$Probe,[string]$Name,[int]$Seconds=60) {
     $deadline=(Get-Date).AddSeconds($Seconds)
@@ -904,24 +924,18 @@ $baseConfigPath=Join-Path $AppRoot 'config\QwenChat.config.psd1'
 $configText=Get-Content -LiteralPath $baseConfigPath -Raw -Encoding UTF8
 $memoryDir=Join-Path $DataRoot 'memory';New-Item -ItemType Directory -Path $memoryDir -Force|Out-Null
 $defaultModel=switch($Profile){'CPU'{$CpuModel} 'GPU'{$GpuModel} 'UMA'{$UmaModel}}
-$configText=[regex]::Replace($configText,"(?m)^\s*Model\s*=\s*'[^']*'","    Model = '"+(Quote-PsSingle $defaultModel)+"'",1)
-$configText=[regex]::Replace($configText,"(?m)^\s*BaseUri\s*=\s*'[^']*'","    BaseUri = '"+(Quote-PsSingle $ollamaBase)+"'",1)
-$configText=[regex]::Replace($configText,'(?m)^\s*L0StageSourcesEnabled\s*=\s*\$false','        L0StageSourcesEnabled = $true',1)
-$configText=[regex]::Replace($configText,"(?m)^\s*DataDirectory\s*=\s*'[^']*'","        DataDirectory = '"+(Quote-PsSingle $memoryDir)+"'",1)
-$l4Enabled=if($configText.Contains("    L4 = @{ Enabled = `$false; Endpoint = ''; CredentialPath = '' }")){'$false'}else{'$true'}
-$l4Default="    L4 = @{ Enabled = $l4Enabled; Endpoint = ''; CredentialPath = '' }"
-$l4Line=("    L4 = @{{ Enabled = {0}; Endpoint = '{1}'; CredentialPath = '{2}' }}" -f $l4Enabled,(Quote-PsSingle $surrealBase),(Quote-PsSingle $runtimeCredPath))
-$l4Occurrences=($configText.Length-$configText.Replace($l4Default,'').Length)/$l4Default.Length
-Assert-Lfo ($l4Occurrences -eq 1) ("Expected exactly one default L4 config line, found "+$l4Occurrences+".")
-$configText=$configText.Replace($l4Default,$l4Line)
-Assert-Lfo ($configText.Contains($l4Line)) 'Generated LFO config text does not contain the resolved L4 line.'
+$l4Enabled=(Import-PowerShellDataFile -LiteralPath $baseConfigPath).L4.Enabled
+$configText=Set-LfoInstallConfigText $configText @{
+    Model=$defaultModel; BaseUri=$ollamaBase; 'Memory.DataDirectory'=$memoryDir
+    'Memory.L0StageSourcesEnabled'=$true; 'L4.Endpoint'=$surrealBase; 'L4.CredentialPath'=$runtimeCredPath
+}
 $installConfigPath=Join-Path $ConfigRoot 'QwenChat.install.local.psd1'
 [IO.File]::WriteAllText($installConfigPath,$configText,(New-Object Text.UTF8Encoding($true))) # BOM required by Windows PowerShell 5.1 PSD1 parser
 $parsedInstallConfig=Import-PowerShellDataFile -LiteralPath $installConfigPath
 Assert-Lfo ([string]$parsedInstallConfig.BaseUri -ceq $ollamaBase) 'Generated LFO config has the wrong Ollama BaseUri.'
 Assert-Lfo ([bool]$parsedInstallConfig.Memory.L0StageSourcesEnabled) 'Generated LFO config did not enable L0 stage-source provenance.'
 Assert-Lfo ([string]$parsedInstallConfig.Memory.DataDirectory -ceq $memoryDir) 'Generated LFO config has the wrong memory directory.'
-Assert-Lfo ($parsedInstallConfig.L4.Enabled -eq ($l4Enabled -ceq '$true')) 'Generated LFO config changed the packaged L4 default.'
+Assert-Lfo ($parsedInstallConfig.L4.Enabled -eq $l4Enabled) 'Generated LFO config changed the packaged L4 default.'
 Assert-Lfo ([string]$parsedInstallConfig.L4.Endpoint -ceq $surrealBase) 'Generated LFO config has the wrong L4 endpoint.'
 Assert-Lfo ([string]$parsedInstallConfig.L4.CredentialPath -ceq $runtimeCredPath) 'Generated LFO config has the wrong L4 runtime credential path.'
 

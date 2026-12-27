@@ -22,7 +22,7 @@ try {
     $v['Knowledge.Endpoint']=$Endpoint
     $caps=@{}
     function Rows { Get-LfoConfigurationRows $r $v 'Knowledge Retrieval' $caps }
-    Assert-Setting (@(Rows | Where-Object Dimmed).Count -eq 5) 'Unprobed switches'
+    Assert-Setting (@(Rows | Where-Object { $_.Dimmed -and $_.Apply -eq 'Untested' -and !$_.Editable }).Count -eq 5) 'Unprobed switches'
     $status=Test-LfoKkmConnection $r $v $caps
     $rows=@(Rows)
     Assert-Setting (@($rows | Where-Object Dimmed).Count -eq 3 -and $rows[4].Editable -and $rows[5].Editable) 'Native capabilities'
@@ -52,7 +52,7 @@ try {
     $caps=$snapshot.Clone()
     $v['Knowledge.Endpoint']=$Missing
     $null=Test-LfoKkmConnection $r $v $caps
-    Assert-Setting (!$caps.Count) 'Failed probe retained cache'
+    Assert-Setting (!$caps.Branches.Count -and @(Rows | Where-Object Apply -eq 'Unavailable').Count -eq 5) 'Failed probe retained cache'
     $v['Knowledge.Endpoint']=$Endpoint
     Assert-Setting ($status -like 'Connected*' -and !(New-LfoConfiguredKkmTurn $r $v)) "Probe $status"
     $v['Knowledge.Enabled']=$true

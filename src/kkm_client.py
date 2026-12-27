@@ -422,7 +422,16 @@ def run(payload):
     address = target(endpoint, scope)
     timeout = payload.get('timeout_ms', 30000)
     deadline = time.monotonic() + timeout / 1000
-    health = exchange(address, scope, None, 'health', {}, min(timeout, 2000))
+    # Reuse only the revision of an explicitly trusted legacy deployment within this turn.
+    # Locality-aware services always recheck eligibility before sending search terms.
+    cached = payload.pop('legacy_health', None)
+    if (cached and scope == 'HOST_LAN_VPN' and trusted == endpoint == cached['endpoint']
+            and payload.get('op') == 'g11' and not payload['args'].get('inspect')):
+        health = cached['health']
+        if 'scope_contract' in health['data'] or 'locality_scope' in health:
+            raise ValueError()
+    else:
+        health = exchange(address, scope, None, 'health', {}, min(timeout, 2000))
     data = health['data']
     revision = health['revision']
     if (health['status'] != 'complete' or data['service'] != 'KKM' or data['catalog'] != 'ok'
@@ -480,6 +489,11 @@ def run(payload):
     else:
         result = request('knowledge', args, timeout)
         out = project(result, branch, args['limit'])
+        if branch != 'wikipedia' and out.get('hits'):
+            import re
+            words = set(re.findall(r'\w+', args['q'].casefold()))
+            out['covered'] = bool(words and any(words <= set(re.findall(r'\w+', h['text'].casefold()))
+                                               for h in out['hits']))
         if result['status'] != 'failed':
             parts = states(result['data']['results'][branch])
             stores = {p['store'] for p in parts if 'store' in p}
@@ -489,6 +503,10 @@ def run(payload):
         out['stores'] = sorted(stores.intersection({'HOST', 'NETWORK', 'K', 'DS', 'G17'}))
         if legacy:
             out['stores'].append('LEGACY')
+            if args.get('sources'):
+                out['legacy_health'] = dict(endpoint=endpoint, health=dict(status=health['status'], revision=revision,
+                    data=dict(service=data['service'], catalog=data['catalog'], snapshot_revision=data['snapshot_revision'],
+                              backends=[dict(store=b['store']) for b in data['backends']])))
         if not ipaddress.ip_address(address[1]).is_loopback:
             out['stores'].append('REMOTE_API')
         if scope == 'HOST_ONLY' and any(s != 'HOST' for s in out['stores']):

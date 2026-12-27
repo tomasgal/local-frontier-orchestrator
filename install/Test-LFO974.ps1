@@ -3,6 +3,19 @@
 param([Parameter(Mandatory)][ValidateSet('CPU','GPU','UMA')][string]$Profile,
       [string]$InstallRoot=(Join-Path $env:LOCALAPPDATA 'LFO'),[string]$TrustedLegacyEndpoint)
 $ErrorActionPreference='Stop'
+function Assert-LfoSmokeAttribution([string]$Result) {
+    $parts=($Result -replace '\x1b\[[0-9;]*m','') -split '(?m)^\s*\*\*Model synthesis \(interpretation; not source evidence\)\*\*\s*$'
+    $first=[regex]::Match($parts[0],'(?m)^\s*\*\*SOURCE_EVIDENCE \| kkm/kkm \| (\d+)\*\*\s+KKM calibre #1 metadata only[^\r\n]*\r?\n([\x60]{3,})\r?\n([^\r\n]+)\r?\n\2\s*$')
+    if ($parts.Count -ne 2 -or !$first.Success) { throw 'Missing bibliographic evidence or synthesis.' }
+    $answer=$parts[1] -replace '\s+',' '
+    $book=$first.Groups[3].Value -replace '\s+',' '
+    foreach ($field in ($book -split ' / ')) {
+        if (!$field.Trim() -or !$answer.Contains($field.Trim())) { throw 'Check generated title and author.' }
+    }
+    if ($answer -notmatch ('(?<!\d)'+$first.Groups[1].Value+'(?!\d)') -or $answer -notmatch '\bmetadata[ -]only\b') {
+        throw 'Check generated metadata qualification and locator.'
+    }
+}
 $root=[IO.Path]::GetFullPath($InstallRoot)
 $state=Get-Content -LiteralPath (Join-Path $root 'config/install-state.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $app=Join-Path $root 'app'
@@ -36,7 +49,7 @@ try{
     $text=[IO.File]::ReadAllText("$app/config/QwenChat.config.psd1")
     $text=$text.Replace('%LOCALAPPDATA%\LocalFrontierOrchestrator',"$dir/data".Replace("'","''")).Replace('http://127.0.0.1:11434',$state.Ollama.BaseUri)
     [IO.File]::WriteAllText($config,$text,[Text.UTF8Encoding]::new($true))
-    $parsed=Import-PowerShellDataFile $config
+    $parsed=Import-PowerShellDataFile -LiteralPath $config
     if($parsed.Memory.DataDirectory -ne "$dir/data" -or $parsed.L4.Enabled){throw 'Unsafe smoke bindings.'}
     $testState=@{AppRoot=$app;InstallRoot=$dir;SourceCommit=$state.SourceCommit
         LFO=@{RuntimeContract='v9.7.4';DefaultProfile=$Profile;G2RuntimeEnabled=$false;MemoryDirectory="$dir/data";ConfigPath=$config}}
@@ -57,13 +70,9 @@ try{
            $result -notmatch 'Independent verification not established' -or ($Profile -eq 'GPU' -and $result -notmatch 'KKM via LAN/VPN')){
             throw 'Knowledge planning, provenance or scope missing.'
         }
-        $parts=$result -split '\*\*Model synthesis \(interpretation; not source evidence\)\*\*'
-        $locator=[regex]::Match($parts[0],'\*\*SOURCE_EVIDENCE \| kkm/kkm \| (\d+)\*\*').Groups[1].Value
-        $book=[regex]::Match($parts[0],'(?m)^'+'[\x60]{3,}\r?\n([^\r\n]+)').Groups[1].Value
-        if($parts.Count -ne 2 -or !$locator -or !$book -or !$parts[1].Contains($locator) -or
-            !$parts[1].Contains($book) -or $parts[1] -notmatch 'metadata only'){throw 'Check generated bibliographic attribution.'}
+        Assert-LfoSmokeAttribution $result
         Write-Output 'PASS real planning, retrieval, synthesis, metadata and locator.'
-    }elseif($result -match 'knowledge_planning=|KKM via LAN|KG retrieval:'){throw 'Unexpected lookup.'}
+    }elseif($result -match 'knowledge_planning=|KKM via LAN|(?:KKM|KG) retrieval:'){throw 'Unexpected lookup.'}
     Write-Output "PASS $Profile $model $($identity.InstalledRelease) LOCAL generation. Ollama VRAM bytes $($loaded[0].size_vram)."
 }finally{
     $target=Get-Item -LiteralPath $dir

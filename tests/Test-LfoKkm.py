@@ -58,6 +58,17 @@ def offline():
     r = dict(status='complete', revision='3', data=dict(schema='kkm.knowledge/1',
              requested_sources=['semantic'], results={'semantic': b}))
     assert project(r, 'semantic', 1)['status'] == 'complete'
+    lookup = dict(endpoint=origin, scope='HOST_LAN_VPN', trusted_legacy_endpoint=origin,
+                   op='g11', args=dict(sources=['semantic'], q='test', limit=1))
+    with patch('kkm_client.exchange', side_effect=[health, r, r]) as wire:
+        cache = run(lookup.copy())['legacy_health']
+        run(dict(lookup, legacy_health=cache))
+        assert [(c.args[2], c.args[3]) for c in wire.call_args_list] == [
+            (None, 'health'), ('3', 'knowledge'), ('3', 'knowledge')]
+    for change in (dict(scope='HOST_ONLY'), dict(trusted_legacy_endpoint=''), dict(endpoint=origin[:-1]+'8')):
+        with patch('kkm_client.exchange', return_value=health) as wire:
+            assert run(dict(lookup, legacy_health=cache, **change))['omission'] == 'KKM_NOT_IN_SCOPE'
+            assert wire.call_count == 1 and wire.call_args.args[3] == 'health'
     inner['outcomes'] = [dict(state='no_fulltext')]
     p = project(r, 'semantic', 1)
     assert p['status'] == 'partial' and p['omission'] == 'KKM_NO_FULLTEXT'

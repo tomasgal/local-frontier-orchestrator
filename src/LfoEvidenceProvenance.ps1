@@ -31,7 +31,6 @@ function Get-LfoTurnEvidenceStatus($Context,[string]$Provider,[object[]]$Phases,
     $web='none'
     if ($stats.l0_old_data_items -or $stats.l1_core_chars -or $stats.l2_read_items -or $stats.l3_selected) {
         $events.Add('local memory selected')
-        $lookup=$true
     }
     if ($stats.l2_read_error -or $stats.l3_error) {
         $events.Add('local memory read failed')
@@ -42,11 +41,13 @@ function Get-LfoTurnEvidenceStatus($Context,[string]$Provider,[object[]]$Phases,
     $index=0
     foreach ($r in $rounds) {
         if ($index -lt $planners.Count) {
-            $events.Add($(if ($planners[$index].success) {'local planner OK'} else {'local planner FAILED'}))
+            $events.Add($(if (!$planners[$index].success) {'local planner FAILED'} elseif ($r.status -in @('INVALID_PLAN','PLAN_UNAVAILABLE')) {"local planner $($r.status)"} else {'local planner OK'}))
             $index++
         }
         if ($ev.Adaptive -and !$r.dispatched) {
-            if ($r.status -ne 'NOT_REQUESTED') { $events.Add("planner $($r.status)") }
+            if ($r.status -eq 'NOT_REQUESTED') {
+                if ($Provider -eq 'kkm' -and !$ev.Adaptive.retrieval_rounds) { $events.Add('KKM not needed') }
+            } elseif ($r.status -notin @('INVALID_PLAN','PLAN_UNAVAILABLE') -or !$index) { $events.Add("planner $($r.status)") }
             continue
         }
         $source=if ($Provider -eq 'kkm') { 'local KKM' } else { 'local KG' }
@@ -63,10 +64,12 @@ function Get-LfoTurnEvidenceStatus($Context,[string]$Provider,[object[]]$Phases,
         if ('K' -in $r.Stores) { $source+=' + K NAS (LAN)' }
         if ('DS' -in $r.Stores) { $source+=' + DS (LAN/VPN)' }
         if ('G17' -in $r.Stores) { $source+=' + G17' }
-        if ($r.Stores) { $source+=' attempted' }
+        if ($r.plan.capability -ceq 'KKM_EVIDENCE') { $source+=' wikipedia' }
+        elseif ($r.plan.arguments.branch -cin @('kiwix','semantic','calibre','bibliotheca','wikipedia')) { $source+=' '+$r.plan.arguments.branch }
+        if ($null -ne $r.added) { $source+=" accepted=$($r.added)" }
         $events.Add("$source $($r.status)")
     }
-    if ($ev.Status -and $ev.Status -notin @('OK','NO_MATCHES','NOT_REQUESTED','DISABLED')) { $limited=$true }
+    if ($ev.Status -and $ev.Status -notin @('OK','NOT_REQUESTED','DISABLED')) { $limited=$true }
     if ($ev.ContextBudgetBlocked -or $ev.BudgetDrops -or $ev.ScopeDrops -or $ev.RoleDrops) {
         $events.Add('evidence admission partial')
         $limited=$true
@@ -94,8 +97,11 @@ function Get-LfoTurnEvidenceStatus($Context,[string]$Provider,[object[]]$Phases,
     }
     if ($External -eq 'OBSERVED' -and $web -ne 'PARTIAL') { $web='OBSERVED'; $lookup=$true }
     if ($External -in @('REQUESTED','UNKNOWN') -and $web -eq 'none') { $web=$External; $lookup=$limited=$true }
-    if (!$lookup -and $web -eq 'none') { $events.Add('no lookup') }
+    if (!$lookup -and $web -eq 'none') {
+        $events.Add($(if ($events -contains 'local memory selected') {'no corpus or web lookup'} else {'no lookup'}))
+    }
     $summary=if ($Outcome -in @('FAILED','SUPPRESSED')) {$Outcome} elseif ($limited -or $Outcome -eq 'PARTIAL') {'PARTIAL'} elseif ($Outcome -eq 'RECOVERED') {'RECOVERED'} else {'OK'}
+    if ($ev.Status -in @('INVALID_PLAN','PLAN_UNAVAILABLE','UNAVAILABLE','TIMEOUT','INVALID_RESULT','CANCELLED') -and !$ev.Items.Count) { $summary='FAILED' }
     [pscustomobject]@{Status=$summary;Phases=$events.ToArray();Web=$web;Verification='not established'}
 }
 

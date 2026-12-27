@@ -75,7 +75,9 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
             $remaining={ [int](1000*($request.DeadlineTicks-[Diagnostics.Stopwatch]::GetTimestamp())/[Diagnostics.Stopwatch]::Frequency) }
             $ms=(& $remaining)-[Math]::Min(750,[int]($request.TimeoutMs/10))
             if ($ms -lt 1) { throw [TimeoutException]::new() }
-            $json=ConvertTo-Json -Compress -Depth 6 -InputObject @{op='g11';args=$a;timeout_ms=$ms;endpoint=$endpoint;scope=$knowledgeScope;trusted_legacy_endpoint=$trustedLegacy}
+            $payload=@{op='g11';args=$a;timeout_ms=$ms;endpoint=$endpoint;scope=$knowledgeScope;trusted_legacy_endpoint=$trustedLegacy}
+            if ($request.Transport.LegacyHealth) { $payload.legacy_health=$request.Transport.LegacyHealth }
+            $json=ConvertTo-Json -Compress -Depth 9 -InputObject $payload
             $bytes=[Text.Encoding]::UTF8.GetBytes($json)
             $stream=$p.StandardInput.BaseStream
             $stream.Write($bytes,0,$bytes.Length)
@@ -96,6 +98,9 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
             if ($p.ExitCode -notin @(0,2) -or ($p.ExitCode -eq 0 -and $r.status -cne 'complete') -or
                 ($p.ExitCode -eq 2 -and $r.status -cne 'partial') -or
                 $r.hits -isnot [array]) { throw 'KKM unavailable.' }
+            if ($null -ne $request.Transport -and $r.legacy_health) {
+                $request.Transport.LegacyHealth=$r.legacy_health
+            }
             $hits=foreach ($h in $r.hits) {
                 @{project_id=$request.ProjectId;corpus=$request.Corpus;text=$h.text;attribution=$h.attribution
                   source_id=$h.source_id;locator=$h.locator;revision=$h.revision;scope=$h.scope
@@ -180,15 +185,16 @@ function New-LfoConfiguredKkmTurn($Registry,$Values,$Project,$Existing,[switch]$
 
 function Test-LfoKkmConnection($Registry,$Values,[hashtable]$Capabilities=@{}) {
     $Capabilities.Clear()
+    foreach($key in 'Knowledge.Endpoint','Knowledge.Scope','Knowledge.TrustedLegacyEndpoint'){
+        $Capabilities[$key]=Get-LfoConfigurationValue $Registry $Values $key
+    }
+    $Capabilities.Branches=@()
     try {
         $turn=New-LfoConfiguredKkmTurn $Registry $Values $null $null -Probe
         $r=Invoke-LfoKnowledgeRetrieval $turn @{provider='kkm';corpus='kkm';capability='KKM_HEALTH';arguments=@{limit=1}}
         if ($r.Items.Count -eq 1) {
             $info=$r.Items[0].text | ConvertFrom-Json
             $mode=$info.scope_contract
-            foreach($key in 'Knowledge.Endpoint','Knowledge.Scope','Knowledge.TrustedLegacyEndpoint'){
-                $Capabilities[$key]=Get-LfoConfigurationValue $Registry $Values $key
-            }
             $Capabilities.Branches=@($info.branches)
             if ($mode -eq 'legacy-blocked') { return 'Connected. KKM 0.1.0 legacy. Retrieval blocked without HOST_LAN_VPN and exact endpoint trust.' }
             if ($mode -eq 'legacy-trusted') { return 'Connected. KKM 0.1.0 legacy. Deployment trusted under HOST_LAN_VPN. Locality unverified.' }
