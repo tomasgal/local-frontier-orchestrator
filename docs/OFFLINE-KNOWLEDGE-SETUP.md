@@ -6,6 +6,8 @@ The five-second check uses structured capabilities when supplied. For explicitly
 
 Already running KKM 0.1.0? Use your existing API directly. Test Connection checks the protocol separately from retrieval authorization. The standalone kit below is optional.
 
+For general facts LFO prefers Wikipedia. After a miss it can use another enabled source unless you restrict the search. A Kiwix index match selects an article to read. Only relevant prose from its lead or body is admitted for synthesis. Titles and catalog metadata alone do not answer an article question. A Calibre catalog request can return bibliographic metadata without book text.
+
 For a legacy service without source-locality enforcement, first confirm that **every** backend and downstream lookup stays within your authorized host, LAN or VPN. If you cannot establish that, leave trust blank. Otherwise select HOST_LAN_VPN and repeat the exact API origin, including scheme and port, in **Trusted legacy endpoint**. Save and test. Trust defaults to empty. A different endpoint does not inherit it. Enter - to revoke it and reassess after deployment or backend changes. Protect the connection against impersonation. This setting records your deployment decision and cannot verify physical storage. It grants no FRONTIER permissions.
 
 HOST_ONLY blocks legacy retrieval even on loopback because a local API can read network storage. The optional kkm.locality/1 capability allows a service to enforce this restriction before opening sources. LFO never retries a failed scope check under a wider scope.

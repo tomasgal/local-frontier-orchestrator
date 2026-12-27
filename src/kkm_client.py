@@ -138,6 +138,10 @@ def project(r, branch, limit):
                     label, text = 'unaccepted candidate title only', row['title']
                     partial = True
                 else:
+                    if branch == 'semantic' and (not (row.get('snippet') or '').strip() or
+                                                 row['snippet'].strip() == row['title'].strip()):
+                        partial = True
+                        continue
                     label, text = 'search snippet', row['title'] + ' ' + (row.get('snippet') or '')
                     if origin.get('warnings'):
                         label += ' ' + ','.join(origin['warnings'])
@@ -280,10 +284,75 @@ def probe_branches(data, request):
     return available
 
 
-def wiki_read(args, request, native, legacy):
-    """Same kkm.evidence/1 projection on both transports. No locator from the model."""
+def article_body(request, loc):
     import base64
     from hashlib import sha256
+    r = request('retrieve', dict(locator=loc, scope={'edition_ids':[loc['edition_id']]},
+                                 form='raw', max_bytes=1048576))
+    if r['status'] == 'failed':
+        return r, None
+    data = r['data']
+    raw = data['raw']
+    body = base64.b64decode(raw['base64'], validate=True)
+    if (data['locator'] != loc or raw['start'] != 0 or raw['end'] != len(body)
+            or sha256(body).hexdigest() != raw['sha256']):
+        raise ValueError()
+    return r, body if raw['mime'].startswith('text/html') else None
+
+
+def kiwix_article(result, args, request, need):
+    """A fuzzy index match selects a locator. Only a read article can supply evidence."""
+    if __package__:
+        from .kkm_evidence import passages, terms, matches_need
+    else:
+        from kkm_evidence import passages, terms, matches_need
+    out = project(result, 'kiwix', args['limit'])
+    if not out.get('hits'):
+        return out
+    out['hits'] = []
+    branch = result['data']['results']['kiwix']
+    rows = branch['response']['data']['items']
+    wanted = terms(args['q'])
+    for row in rows[:min(2, args['limit'])]:
+        loc = row['locator']
+        if loc['edition_id'] == TEST:
+            continue
+        read, body = article_body(request, loc)
+        if not body:
+            if read['status'] == 'failed' and failure(read)['timeout']:
+                return failure(read)
+            out.update(status='partial', omission=out.get('omission') or 'KKM_NO_FULLTEXT')
+            continue
+        origin = read['data']['provenance']
+        if str(origin['revision']) != result['revision'] or not origin['entry_sha256']:
+            raise ValueError()
+        parts = passages(body, args['q']+' '+need, 4, prose_only=True)
+        parts = [p for p in parts if wanted and 2*len(wanted & terms(p['text'])) >= len(wanted)][:min(args['limit'], 2)]
+        if not parts:
+            continue
+        if matches_need(need or args['q'], parts[:1]):
+            parts = parts[:1]
+        if degraded(read) or read['data']['raw']['truncated'] or origin.get('warnings') or not read.get('coverage_complete', True):
+            out.update(status='partial', omission=out.get('omission') or 'KKM_PARTIAL')
+        out['stores'] = [s['store'] for s in states(read) if 'store' in s]
+        out['details'] = []
+        for p in parts:
+            address = f"{loc['entry_path']}#p{p['paragraph']}:{p['offset']}"
+            out['hits'].append(dict(text=p['text'], attribution='KKM kiwix / '+p['section'],
+                                    locator=address, source_id=loc['edition_id'], scope='kkm/kiwix',
+                                    revision=read['revision']))
+            out['details'].append(dict(locator=loc, origin=origin, title=row['title'], section=p['section'],
+                                       paragraph=p['paragraph'], offset=p['offset'], links=p['links']))
+        out['covered'] = matches_need(need or args['q'], parts)
+        if not out['covered']:
+            out.update(status='partial', omission=out.get('omission') or 'KKM_PARTIAL')
+        return out
+    out.update(status='partial', omission=out.get('omission') or 'KKM_CANDIDATE')
+    return out
+
+
+def wiki_read(args, request, native, legacy):
+    """Same kkm.evidence/1 projection on both transports. No locator from the model."""
     if __package__:
         from .kkm_evidence import exact, passages, matches_need
     else:
@@ -343,15 +412,12 @@ def wiki_read(args, request, native, legacy):
             partial |= degraded(confirm)
         elif legacy or wiki.get('state') != 'candidate_pending' or not stores:
             raise ValueError()
-        r = request('retrieve', dict(locator=loc, scope={'edition_ids':[uid]}, form='raw', max_bytes=1048576))
+        r, body = article_body(request, loc)
         if r['status'] == 'failed':
             return failure(r)
         data = r['data']
         raw = data['raw']
-        body = base64.b64decode(raw['base64'], validate=True)
-        if (data['locator'] != loc or raw['start'] != 0 or raw['end'] != len(body)
-                or not raw['mime'].startswith('text/html')
-                or sha256(body).hexdigest() != raw['sha256']):
+        if body is None:
             raise ValueError()
         partial |= degraded(r) or raw['truncated'] or not r.get('coverage_complete', True)
         stores.update(o['store'] for o in states(r) if 'store' in o)
@@ -488,15 +554,16 @@ def run(payload):
         stores = set(out.get('stores', []))
     else:
         result = request('knowledge', args, timeout)
-        out = project(result, branch, args['limit'])
-        if branch != 'wikipedia' and out.get('hits'):
+        article = branch == 'kiwix' and payload.get('article') is True
+        out = kiwix_article(result, args, request, payload.get('need', '')) if article else project(result, branch, args['limit'])
+        if not article and branch != 'wikipedia' and out.get('hits'):
             import re
             words = set(re.findall(r'\w+', args['q'].casefold()))
             out['covered'] = bool(words and any(words <= set(re.findall(r'\w+', h['text'].casefold()))
                                                for h in out['hits']))
         if result['status'] != 'failed':
             parts = states(result['data']['results'][branch])
-            stores = {p['store'] for p in parts if 'store' in p}
+            stores = {p['store'] for p in parts if 'store' in p} | set(out.get('stores', []))
     if out['status'] != 'failed':
         if not legacy and (not stores.issubset({'HOST', 'NETWORK', 'K', 'DS', 'G17'}) or (out['hits'] and not stores)):
             raise ValueError()

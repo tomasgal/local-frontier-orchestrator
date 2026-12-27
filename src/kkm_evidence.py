@@ -21,6 +21,7 @@ class Article(HTMLParser):
         super().__init__()
         self.section = 'Lead'
         self.blocks = []
+        self.prose = set()
         self.tag = None
         self.skip = 0
         self.box = False
@@ -65,6 +66,8 @@ class Article(HTMLParser):
             elif text and key(self.section) not in ('references', 'external links', 'notes', 'bibliography', 'citations',
                                                     'further reading', 'see also', 'sources'):
                 self.blocks.append(('Infobox' if self.box else self.section, text, self.links))
+                if tag in ('p', 'blockquote') and not self.box:
+                    self.prose.add(len(self.blocks))
 
 
 def terms(text):
@@ -77,7 +80,7 @@ def terms(text):
                 'through','description','which','with','its','firstly','information','about','written','flowing')}
 
 
-def passages(raw, need, limit):
+def passages(raw, need, limit, *, prose_only=False):
     doc = Article()
     doc.feed(raw.decode('utf-8', 'replace'))
     doc.close()
@@ -86,6 +89,8 @@ def passages(raw, need, limit):
     navigation = sorted(counts, key=lambda s: (-len(terms(s) & wanted), -counts[s]))
     ranked = []
     for index, (section, text, links) in enumerate(doc.blocks, 1):
+        if prose_only and (index not in doc.prose or len(text.split()) < 6):
+            continue
         if len(text) < 30 or re.match(r'^(?:Book|Chapter|Part|Volume)\s+[IVXLCDM0-9]+:', text):
             continue
         # Keep contiguous text and stable paragraph/character coordinates.
@@ -102,6 +107,8 @@ def passages(raw, need, limit):
             if len(quote) >= 30:
                 matched = terms(quote) & wanted
                 score = 3*len(matched) + 4*len(terms(section) & wanted) + len(context)
+                if prose_only and section == 'Lead' and matched:
+                    score += 6
                 if 'born' in wanted and 'born' in matched:
                     score += 9
                 # Prefer a matching explanation or enumeration over a lead that only names the topic.

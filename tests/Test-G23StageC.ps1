@@ -19,6 +19,9 @@ $reg.kkm.Operations.KKM_SEARCH.Execute={
 $plan={
     param($messages,$format,$state)
     $search=$format.anyOf.properties.capability.enum -contains 'KKM_SEARCH'
+    if ($state.Round -eq 2 -and $search -and ($messages[0].content.Length -gt 400 -or $messages[0].content -notmatch 'kiwix')) {
+        throw 'Missing compact fallback instructions'
+    }
     $p=if ($state.Round -eq 1){
         if($search){throw 'First branch'}
         @{capability='KKM_EVIDENCE';arguments=@{entity='Place';need='location';limit=1}}

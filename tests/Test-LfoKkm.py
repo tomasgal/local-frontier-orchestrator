@@ -86,6 +86,8 @@ def offline():
     assert not project(r, 'semantic', 1)['hits']
     loc['edition_id'] = 'real'
     row = inner['data']['items'][0]
+    with patch.dict(row, snippet=''):
+        assert not project(r, 'semantic', 1)['hits']
     row.update(origin_group='same', origins=[dict(origin_uuid='original', origin_path='book.pdf', page=2)])
     inner['data']['items'].append(dict(row, locator=dict(edition_id='second', entry_path='copy')))
     p = project(r, 'semantic', 2)
@@ -132,7 +134,7 @@ def inventory(snapshot, library):
 
 def passages_and_links():
     from kkm_evidence import exact, passages, matches_need
-    from kkm_client import wiki_plan
+    from kkm_client import wiki_plan, kiwix_article
     from threading import Barrier
     article = b"""<p>Some unrelated article text with a <a href="Sun">star</a>.</p>
         <h2>Orbital period</h2><p>The orbital period is 687 days, not one year.</p>
@@ -149,6 +151,21 @@ def passages_and_links():
     args = dict(q='Mars', need='orbital period', limit=2)
     loc = dict(edition_id='edition', entry_path='Mars', source_id='source', representation_id='zim:edition')
     row = dict(locator=loc, title='Mars', canonical=['https://en.wikipedia.org/wiki/Mars'])
+    index = dict(status='complete', revision='3', data=dict(schema='kkm.knowledge/1',
+                 requested_sources=['kiwix'], results=dict(kiwix=dict(state='returned',
+                 response=dict(status='complete', coverage_complete=True, data=dict(items=[row]))))))
+    def read(op, fields):
+        assert op == 'retrieve' and fields['locator'] == loc and fields['scope'] == {'edition_ids':['edition']}
+        return dict(status='complete', revision='3', data=dict(locator=loc,
+                    provenance=dict(revision='3', entry_sha256=hashlib.sha256(body).hexdigest()),
+                    raw=dict(start=0, end=len(body), truncated=False, mime='text/html',
+                             base64=base64.b64encode(body).decode(), sha256=hashlib.sha256(body).hexdigest())))
+    body = b'<title>Mars</title><h2>Mars</h2><table><tr><td>Mars metadata</td></tr></table>'
+    assert not kiwix_article(index, args, read, 'orbit')['hits']
+    body += b'<p>Mars has an orbital period of about 687 days.</p>'
+    fallback = kiwix_article(index, dict(args,q='Mars planet'), read, 'orbital period')
+    assert fallback['covered'] and fallback['hits'][0]['text'] == 'Mars has an orbital period of about 687 days.'
+    assert fallback['details'][0]['locator'] == loc
     def wire(op, fields):
         if op == 'knowledge':
             assert fields['q'] == 'Mars' and fields['language'] == 'eng'

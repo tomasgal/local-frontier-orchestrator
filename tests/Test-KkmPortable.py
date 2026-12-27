@@ -67,7 +67,7 @@ assert len(lib.books) == 1
 
 # Simulate optional service capabilities without installing extra backends.
 for branch, row, label in [
-    ('semantic', dict(title='Mars', locator=dict(edition_id='edition', entry_path='Mars')), 'search snippet'),
+    ('semantic', dict(title='Mars', snippet='Mars is a planet.', locator=dict(edition_id='edition', entry_path='Mars')), 'search snippet'),
     ('calibre', dict(id=1, title='Mars', authors='Author'), 'metadata only'),
     ('bibliotheca', dict(locator=dict(work='work', graph_revision='1', node_id='n'),
                           node=dict(epistemic_status='candidate', properties={})), 'historical graph candidate')]:
@@ -128,6 +128,9 @@ with serve(Handler, lib) as endpoint, serve(Incompatible, None) as bad, socket.s
         fallback = client.run(dict(payload, op='g11', args=query))
         assert [c.args[3] for c in wire.call_args_list] == ['health', 'knowledge', 'retrieve']
     assert fallback == direct
+    article = client.run(dict(payload, op='g11', article=True, args=dict(q='Mars', sources=['kiwix'], limit=2)))
+    assert article['hits'] and article['details'] and article['stores'] == ['HOST']
+    assert all('#p' in h['locator'] and len(h['text'].split()) >= 6 for h in article['hits'])
     print('PASS native and compatibility evidence parity, scoped Mars passages')
     result = client.run(dict(payload, op='knowledge', args=dict(q='Mars', sources=['kiwix'])))
     item = result['data']['results']['kiwix']['response']['data']['items'][0]

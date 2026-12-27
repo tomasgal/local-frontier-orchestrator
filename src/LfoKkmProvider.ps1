@@ -77,6 +77,10 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
             if ($ms -lt 1) { throw [TimeoutException]::new() }
             $payload=@{op='g11';args=$a;timeout_ms=$ms;endpoint=$endpoint;scope=$knowledgeScope;trusted_legacy_endpoint=$trustedLegacy}
             if ($request.Transport.LegacyHealth) { $payload.legacy_health=$request.Transport.LegacyHealth }
+            if ($request.Transport -ne $null -and $a.sources -contains 'kiwix') {
+                $payload.article=$true
+                $payload.need=[string]$request.Transport.WikiNeed
+            }
             $json=ConvertTo-Json -Compress -Depth 9 -InputObject $payload
             $bytes=[Text.Encoding]::UTF8.GetBytes($json)
             $stream=$p.StandardInput.BaseStream
