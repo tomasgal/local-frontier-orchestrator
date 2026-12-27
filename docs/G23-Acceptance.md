@@ -1,6 +1,6 @@
 # G23 acceptance matrix · MS1 DEV · 2026-12-26
 
-**7/9 locally accepted.** No release, deployment or cross-host approval.
+**8/9 accepted.** The operator reported independent Core acceptance for 0f001bc00ba333942c7895b90b8041818fc939a5. Release and deployment approval remain pending.
 
 The [portable UIx extension](G23-UIx-Portable.md) supersedes fixed-endpoint assumptions in the earlier reports. Historical live results retain their original scope.
 
@@ -14,7 +14,7 @@ The [portable UIx extension](G23-UIx-Portable.md) supersedes fixed-endpoint assu
 | M05 | PASS carried forward | JSON stdin/stdout, bounded REST and distinct exit codes. |
 | M06 | PASS bounded | 45/15 s KKM deadlines, parent cap, >5 s partial, live cancellation and recovery. Cold-client first access, warm samples, SMB, disk, RAM, estimated token budgets and concurrent real Ollama measured. No OS cold reset. |
 | UIx | PASS bounded | Turn and phase states, web notice regression, local/remote attempts and offline identity. Synthetic release lifecycle and authorized web fixtures. No live external call. |
-| M07 | IN PROGRESS | [MS1 compatibility, real 35B turns and Core handoff](G23-M07.md). OS egress isolation passed for a disposable bridge. Core execution and whole-host WAN-off remain unverified. |
+| M07 | PASS | [MS1 and independent Core](G23-M07.md). Five branches, dynamic switches, scoped LAN, bridge WAN denial and cleanup. Whole-host isolation and Core generative synthesis remain unverified. |
 | M08 | OPEN | Versioned packaging, metadata write, actual upgrade/rollback and authorized release. |
 
 ## Consolidated checks

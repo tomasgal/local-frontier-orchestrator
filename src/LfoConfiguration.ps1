@@ -103,7 +103,7 @@ function Get-LfoConfigurationRegistry {
     $inventory=Get-LfoG2ModelInventory ([string]$InstallState.Ollama.BaseUri)
     $available=@($inventory.Models)
     AddEntry 'Models.G2.Main' 'Models' $roles.Main 'model' (@('AUTO')+$available) 'Restart' 'AUTO uses the host profile; only listed installed Ollama models can be selected in this menu.'
-    if ($runtimeVersion -cin @('v9.7.2','v9.7.2-dev','v9.7.3','v9.7.3-dev')) {
+    if ($runtimeVersion -cin @('v9.7.2','v9.7.2-dev','v9.7.3','v9.7.3-dev','v9.7.4','v9.7.4-dev')) {
         AddEntry 'Models.ControlTokenIsolation' 'Models' 'ON' 'enum' @('ON','OFF') 'Live' 'All model roles. ON rejects known control markers before dispatch. Native segment isolation unavailable. OFF preserves legacy rendering.'
         $r['Models.ControlTokenIsolation'].DisplayLabel='Control Token Isolation'
     }

@@ -3,11 +3,16 @@
 Use CPython 3.12 x64. To build from the repository root on a connected build machine, run in PowerShell with a new output filename.
 
 ~~~powershell
-python.exe -I -m pip download --only-binary=:all: --no-deps --require-hashes -r kkm/requirements.txt -d wheels
-python.exe -I kkm/build.py wheels/libzim-4.1.0-cp311-abi3-win_amd64.whl KKM.zip
+python.exe -I kkm/build.py KKM.zip
 ~~~
 
-Compare the archive SHA-256 with the builder's digest over a trusted channel. Extract into a fresh user-writable directory and open PowerShell there. The kit includes the pinned wheel and its license files. No network download, LFO, inference server or other library is needed for installation.
+Compare the archive SHA-256 with the builder's digest over a trusted channel. Extract into a fresh user-writable directory and open PowerShell there. This portable source kit excludes third-party binaries and corpora. On a connected Windows x64 machine with the extracted requirements.txt, obtain the pinned libzim 4.1.0 wheel (GPL-3.0-or-later per its metadata).
+
+~~~powershell
+python.exe -I -m pip download --only-binary=:all: --no-deps --require-hashes -r requirements.txt -d wheels
+~~~
+
+Transfer wheels alongside the extracted files for offline setup. Keep the upstream license with the wheel. Review source and license obligations before any redistribution. KKM requires neither LFO nor an inference server.
 
 ~~~powershell
 python.exe -I -m venv .venv

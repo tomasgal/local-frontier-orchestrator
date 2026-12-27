@@ -2,6 +2,8 @@
 param(
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA 'LFO'),
     [string]$SourceRef = 'main',
+    [string]$SourceArchive,
+    [string]$SourceArchiveSHA256,
     [ValidateSet('CPU','GPU','UMA')][string]$Profile = 'GPU',
     [string]$BaseModel = 'qwen3.5:4b-q4_K_M',
     [switch]$SkipModelPull,
@@ -39,7 +41,7 @@ $CpuModel = 'lfo-qwen3.5-4b-cpu5k:latest'
 $UmaBaseModel = 'qwen3.5:35b-a3b-q8_0'
 $UmaModel = 'lfo-qwen3.5-35b-uma16k:latest'
 $UmaContext = 16384
-$RuntimeContract = 'v9.7.3'
+$RuntimeContract = 'v9.7.4'
 
 function Step([string]$Text) { Write-Host "`n==> $Text" -ForegroundColor Cyan }
 function Info([string]$Text) { Write-Host "    $Text" }
@@ -364,7 +366,13 @@ function Get-LfoSourceArchiveUrl([string]$Ref){
 
 Step 'Obtain canonical LFO source'
 $git=Resolve-CommandPath 'git.exe'; if(-not $git){$git=Resolve-CommandPath 'git'}
-if ($git) {
+if ($SourceArchive) {
+    Assert-Lfo ($SourceRef -cmatch '^[0-9a-f]{40}$' -and $SourceArchiveSHA256 -cmatch '^[0-9a-f]{64}$' -and
+        (Get-Sha256 $SourceArchive) -ceq $SourceArchiveSHA256) 'Pinned source package mismatch.'
+    Assert-Lfo (!(Test-Path -LiteralPath $AppRoot)) 'Local package requires an empty application slot.'
+    Expand-Archive -LiteralPath $SourceArchive -DestinationPath $AppRoot
+    $SourceCommit=$SourceRef
+} elseif ($git) {
     Info "Using Git: $git"
     if (Test-Path -LiteralPath (Join-Path $AppRoot '.git') -PathType Container) {
         $dirty=(& $git -C $AppRoot status --porcelain 2>&1 | Out-String).Trim()

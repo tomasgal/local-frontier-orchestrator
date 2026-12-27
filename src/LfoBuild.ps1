@@ -6,6 +6,7 @@
     $tree='unknown'
     $target='unknown'
     $pinned=@{
+        '3b511f4f85be5611191214716ca1a5ff18363d3d'='v9.7.3.3'
         '8f68af34ff196af2d24faea9198bfeae6810b9fc'='v9.7.3.2'
         '6a3f4f941bbff285bacc503718119a452f45937c'='v9.7.3.1'
         '5318886949fdf2bdcc75ae8ba907a51aa8cb4fce'='v9.7.3'
@@ -57,7 +58,12 @@
         } catch {}
     }
     $published=$installed=$distribution=$tag='unknown'
-    if ($bound -and $target -eq 'PROD' -and $release -ne 'unknown') {
+    if ($bound -and $contract -and $State.CandidateVersion -ceq $contract -and $State.ReleaseSource -ceq $record -and
+        $record -cmatch '^[a-f0-9]{40}$' -and !(Test-Path -LiteralPath (Join-Path $Root '.git'))) {
+        $release="$contract RC"
+        $installed=Get-LfoUtcStamp $State.InstalledAt
+        $target='RC'
+    } elseif ($bound -and $target -eq 'PROD' -and $release -ne 'unknown') {
         $installed=Get-LfoUtcStamp $State.InstalledAt
         if ($State.ReleaseTag -ceq $release -and $State.ReleaseSource -ceq $record -and $State.ReleaseVersion -ceq $release) {
             $tag=$release
