@@ -94,6 +94,8 @@ function Get-LfoL3RuntimeL0Evidence(
                                     $a = Get-LfoL3RuntimeBoundedText (Get-LfoHistoricalAssistantText $row) 360
                                     $out += [pscustomobject]@{
                                         SourceLayer = 'L0'
+                                        Origin = $null
+                                        Lineage = @(Get-LfoTurnLineage $row)
                                         SourceRef = $ref
                                         Text = ("T{0} {1} U:{2} A:{3}" -f $turnId,(Get-LfoHistoricalTurnLabel $row),$u,$a)
                                     }
@@ -132,6 +134,8 @@ function Get-LfoL3RuntimeL0Evidence(
             $a = Get-LfoL3RuntimeBoundedText (Get-LfoHistoricalAssistantText $row) 360
             $out += [pscustomobject]@{
                 SourceLayer = 'L0'
+                Origin = $null
+                Lineage = @(Get-LfoTurnLineage $row)
                 SourceRef = [string]$wanted[$turnId]
                 Text = ("T{0} {1} U:{2} A:{3}" -f $turnId,(Get-LfoHistoricalTurnLabel $row),$u,$a)
             }
@@ -167,7 +171,7 @@ function Get-LfoL3RuntimeL2Evidence(
         if ($null -eq $reader) { return @() }
         $placeholders = (1..$ids.Count | ForEach-Object { '?' + ($_ + 1) }) -join ','
         $sql = @"
-SELECT f.id, f.source_turn, f.scope_id, f.predicate, f.literal_type,
+SELECT f.id, $(Get-LfoFactOriginExpression $reader) AS origin, f.source_turn, f.scope_id, f.predicate, f.literal_type,
        f.value_text, f.value_integer, f.value_real, f.object_entity_id,
        (SELECT n.name FROM entity_names n WHERE n.entity_id=f.subject_entity_id ORDER BY n.id LIMIT 1) AS subject_name,
        (SELECT n.name FROM entity_names n WHERE n.entity_id=f.object_entity_id ORDER BY n.id LIMIT 1) AS object_name
@@ -183,8 +187,10 @@ ORDER BY f.source_turn DESC, f.id DESC;
             $id = [int64]$row.id
             $out += [pscustomobject]@{
                 SourceLayer = 'L2'
+                Origin = $row.origin
+                SourceTurn = $row.source_turn
                 SourceRef = [string]$refs[$id]
-                Text = Format-LfoL3RuntimeL2Fact $row
+                Text = (Format-LfoL3RuntimeL2Fact $row) + $(if ($null -ne $row.origin) { " [o=$($row.origin)]" })
             }
         }
         return @($out)
@@ -244,11 +250,19 @@ function Get-LfoL3RuntimeContextPlan(
             return $empty
         }
 
-        $evidence = @()
-        $evidence += @(Get-LfoL3RuntimeL0Evidence $candidates $LogDir $Epoch $connection)
-        $evidence += @(Get-LfoL3RuntimeL2Evidence $candidates $L2Path $ScopeId)
-
-        $plan = New-LfoL3ContextPlan $connection $ScopeId $Query $classification $evidence $MaxItems $MaxChars
+        $evidence = @(Get-LfoL3RuntimeL2Evidence $candidates $L2Path $ScopeId)
+        $history = @($candidates | Where-Object SourceLayer -eq 'L0')
+        $plan = $null
+        if ($evidence.Count -ge $MaxItems -and $MaxItems -gt 0 -and $history.Count) {
+            # Skip history I/O only if even a perfect lexical match cannot displace current facts.
+            $ceiling = 1000 * $history[0].MetadataScore + 5 * @(Get-LfoL3PlannerTerms $Query).Count
+            $current = New-LfoL3ContextPlan $connection $ScopeId $Query $classification $evidence $MaxItems $MaxChars $candidates
+            if ($current.Selected.Count -eq $MaxItems -and $current.Selected[-1].Score -gt $ceiling) { $plan=$current }
+        }
+        if (!$plan) {
+            if ($history.Count) { $evidence += @(Get-LfoL3RuntimeL0Evidence $history $LogDir $Epoch $connection) }
+            $plan = New-LfoL3ContextPlan $connection $ScopeId $Query $classification $evidence $MaxItems $MaxChars $candidates
+        }
         if ($plan.Status -ne 'ok') {
             $empty.Status = [string]$plan.Status
             $empty.CandidateCount = [int]$plan.CandidateCount

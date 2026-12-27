@@ -1,6 +1,19 @@
 # Turn-level runtime provenance. No inference, storage migration or tool calls.
 # This describes external operations in one historical turn, not the truth
 # of its assertions or the verification status of any individual L2 fact.
+# Mixed turns have no single origin. Keep references relative to their turn.
+function Get-LfoTurnLineage($Row) {
+    foreach ($s in $Row.stage_sources) {
+        if ($s.stage_id) { [ordered]@{ref=$s.stage_id;origin=$s.origin} }
+    }
+    foreach ($m in $Row.memory_sources) {
+        if ($m.ref) { [ordered]@{ref=$m.ref;turn=$m.turn;origin=$m.origin} }
+    }
+    foreach ($e in $Row.routing.project_context.selected) {
+        if ($e.id) { [ordered]@{ref=$e.id;origin=$e.origin} }
+    }
+}
+
 function Get-LfoExternalEvidenceStatus($Row){
     $status=[string]$Row.external_evidence_status
     if($status -cin @('NONE','REQUESTED','OBSERVED','UNKNOWN')){return $status}

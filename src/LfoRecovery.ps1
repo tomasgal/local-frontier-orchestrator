@@ -79,6 +79,12 @@ function Invoke-LfoRecovery {
         $entry.finish=$r.done_reason
         $entry.actualModel=$r.model
         $entry.evalCount=$r.eval_count
+        if (!$batch -and $kind -ceq 'LENGTH_LIMIT') {
+            $entry.prompt_eval_count=$r.prompt_eval_count
+            $entry.eval_count=$r.eval_count
+            $entry.prompt_eval_duration=$r.prompt_eval_duration
+            $entry.eval_duration=$r.eval_duration
+        }
         $entry.elapsedMs=$timer.ElapsedMilliseconds
         if($batch -and $timer.ElapsedMilliseconds -ge $Seconds*1000){$kind='DEADLINE'}
         $entry.failure=$kind

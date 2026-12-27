@@ -410,6 +410,11 @@ CREATE INDEX IF NOT EXISTS ix_facts_current_literal_real
 ON facts(scope_id, predicate, value_real)
 WHERE valid_to_turn IS NULL AND value_real IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS fact_origins (
+    fact_id INTEGER PRIMARY KEY REFERENCES facts(id) ON DELETE CASCADE,
+    origin INTEGER NOT NULL CHECK(origin BETWEEN 0 AND 3)
+);
+
 CREATE VIEW IF NOT EXISTS current_facts AS
 SELECT *
 FROM facts
@@ -419,6 +424,14 @@ INSERT INTO meta(key, value)
 VALUES ('schema_version', '3')
 ON CONFLICT(key) DO UPDATE SET value = excluded.value;
 '@
+}
+
+# Old read-only databases have no origin table. Never infer from source_turn.
+function Get-LfoFactOriginExpression($Connection) {
+    if (@(Invoke-LfoSqliteQuery $Connection "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fact_origins'").Count) {
+        return '(SELECT origin FROM fact_origins WHERE fact_id=f.id)'
+    }
+    return 'NULL'
 }
 
 function Open-LfoMemoryStore([string]$Path) {
@@ -782,7 +795,7 @@ function Get-LfoMemoryCurrentAttribute(
 ) {
     $subjectId = Resolve-LfoMemoryEntityId $Connection $Subject
 
-    $rows = @(Invoke-LfoSqliteQuery $Connection @'
+    $rows = @(Invoke-LfoSqliteQuery $Connection @"
 SELECT
     f.predicate,
     f.literal_type,
@@ -790,6 +803,7 @@ SELECT
     f.value_integer,
     f.value_real,
     f.valid_from_turn,
+    $(Get-LfoFactOriginExpression $Connection) AS origin,
     f.source_turn
 FROM current_facts f
 WHERE f.scope_id = ?3
@@ -797,7 +811,7 @@ WHERE f.scope_id = ?3
   AND f.predicate = ?2
   AND f.literal_type IS NOT NULL
 ORDER BY f.id DESC;
-'@ @($subjectId, $Predicate, $ScopeId))
+"@ @($subjectId, $Predicate, $ScopeId))
 
     foreach ($row in $rows) {
         $value = switch ([string]$row.literal_type) {
@@ -813,6 +827,7 @@ ORDER BY f.id DESC;
             ValueType = [string]$row.literal_type
             Value = $value
             ValidFromTurn = $row.valid_from_turn
+            Origin = $row.origin
             SourceTurn = $row.source_turn
         }
     }
@@ -823,8 +838,10 @@ function Apply-LfoStructuredMemoryOps(
     $ParsedOps,
     [int64]$SourceTurn,
     [string]$ScopeId,
-    [switch]$RequireUniqueCurrentSubject
+    [switch]$RequireUniqueCurrentSubject,
+    [Nullable[byte]]$Origin
 ) {
+    if ($Origin -gt 3) { throw "INVALID_ORIGIN" }
     if ($SourceTurn -le 0) {
         throw 'L2 persistence requires a positive SourceTurn.'
     }
@@ -903,6 +920,9 @@ function Apply-LfoStructuredMemoryOps(
                 default {
                     throw "Unsupported validated L2 op: $($op.Op)"
                 }
+            }
+            if ($null -ne $Origin -and $results[-1].Status -ceq 'written') {
+                Invoke-LfoSqliteNonQuery $Connection 'INSERT INTO fact_origins(fact_id,origin) VALUES(last_insert_rowid(),?1)' @([int]$Origin)
             }
         }
 

@@ -9,7 +9,7 @@ if (@($parseErrors).Count -gt 0) { throw 'Evidence envelope source has syntax er
 
 $roles = @('USER_INSTRUCTION','USER_ASSERTION','SOURCE_EVIDENCE',
     'MEMORY_FACT','MODEL_CLAIM','MODEL_AUDIT','COMPUTED_RESULT')
-$fields = @('role','source','locator','scope','status','content','attribution','polarity','modality')
+$fields = @('role','source','locator','scope','status','content','attribution','polarity','modality','origin')
 $base = @{
     Role = 'SOURCE_EVIDENCE'; Source = 'fixture:synthetic'
     Locator = 'record:1'; Scope = 'project:fixture'; Status = 'UNVERIFIED'

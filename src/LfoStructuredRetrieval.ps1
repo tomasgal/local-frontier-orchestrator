@@ -67,7 +67,7 @@ ORDER BY n.normalized_name, n.entity_id;
     $idPlaceholders = (1..$ids.Count | ForEach-Object { '?' + ($_ + 1) }) -join ','
     $limitParam = $ids.Count + 2
     $sql = @"
-SELECT f.id, f.source_turn, f.scope_id, f.predicate, f.literal_type,
+SELECT f.id, $(Get-LfoFactOriginExpression $Connection) AS origin, f.source_turn, f.scope_id, f.predicate, f.literal_type,
        f.value_text, f.value_integer, f.value_real, f.object_entity_id,
        (SELECT n.name FROM entity_names n WHERE n.entity_id=f.subject_entity_id ORDER BY n.id LIMIT 1) AS subject_name,
        (SELECT n.name FROM entity_names n WHERE n.entity_id=f.object_entity_id ORDER BY n.id LIMIT 1) AS object_name
@@ -79,6 +79,7 @@ LIMIT ?$limitParam;
 "@
     $params = [object[]](@($ScopeId) + @($ids) + @([Math]::Min(128, [Math]::Max(16, 4 * $MaxItems))))
     $facts = @(Invoke-LfoSqliteQuery $Connection $sql $params)
+    $selected = @()
     $lines = @()
     $used = 0
     foreach ($fact in $facts) {
@@ -95,14 +96,17 @@ LIMIT ?$limitParam;
         $line = ('{0}.{1} = {2} [scope={3}; source_turn={4}]' -f
             [string]$fact.subject_name, [string]$fact.predicate,
             $value, [string]$fact.scope_id, [string]$fact.source_turn)
+        if ($null -ne $fact.origin) { $line += " [o=$($fact.origin)]" }
         $cost = $line.Length + $(if ($lines.Count -gt 0) { 1 } else { 0 })
         if (($used + $cost) -gt $MaxChars) { continue }
+        $selected += [ordered]@{SourceLayer="L2";SourceRef="fact:$($fact.id)";SourceTurn=$fact.source_turn;Origin=$fact.origin}
         $lines += $line
         $used += $cost
         if ($lines.Count -ge $MaxItems) { break }
     }
     return [pscustomobject]@{
         Text = ($lines -join "`n")
+        Selected = $selected
         Count = $lines.Count
         CandidateKeys = $keys.Count
         EligibleEntities = $ids.Count

@@ -212,7 +212,8 @@ function New-LfoL3ContextPlan(
     $Classification,
     [object[]]$EvidenceRecords,
     [int]$MaxItems = 3,
-    [int]$MaxChars = 1200
+    [int]$MaxChars = 1200,
+    [object[]]$Candidates
 ) {
     $empty = [pscustomobject]@{
         Status = 'fallback_required'
@@ -240,7 +241,8 @@ function New-LfoL3ContextPlan(
         return $empty
     }
 
-    $candidates = @(Get-LfoL3CandidateItems $Connection $ScopeId $Classification 48)
+    if (!$PSBoundParameters.ContainsKey('Candidates')) { $candidates = @(Get-LfoL3CandidateItems $Connection $ScopeId $Classification 48) }
+    else { $candidates = @($Candidates | Where-Object ScopeId -ceq $ScopeId | Select-Object -First 48) }
     $empty.CandidateCount = $candidates.Count
     if ($candidates.Count -eq 0) {
         $empty.Status = 'no_candidates'
@@ -281,7 +283,9 @@ function New-LfoL3ContextPlan(
             Id = [int64]$candidate.Id
             SourceLayer = [string]$candidate.SourceLayer
             SourceRef = [string]$candidate.SourceRef
-            SourceTurn = $candidate.SourceTurn
+            Origin = $payload.Origin
+            Lineage = $payload.Lineage
+            SourceTurn = if ($null -ne $payload.SourceTurn) { $payload.SourceTurn } else { $candidate.SourceTurn }
             ContentFingerprint = [string]$candidate.ContentFingerprint
             Text = $text
             MetadataScore = [int]$candidate.MetadataScore
@@ -396,6 +400,7 @@ function New-LfoL3ContextPlan(
         $deduped |
         Sort-Object @{Expression='Score';Descending=$true},
                     @{Expression={if ($_.SourceLayer -eq 'L2') {1} else {0}};Descending=$true},
+                    @{Expression={ $null -ne $_.Origin };Descending=$true},
                     @{Expression='SourceTurn';Descending=$true},
                     @{Expression='Id';Descending=$true}
     )

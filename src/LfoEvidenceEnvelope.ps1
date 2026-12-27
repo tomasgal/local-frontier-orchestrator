@@ -14,9 +14,11 @@ function New-LfoEvidenceEnvelope {
         [Parameter(Mandatory=$true)][object]$Content,
         [AllowNull()][object]$Attribution = $null,
         [AllowNull()][object]$Polarity = $null,
-        [AllowNull()][object]$Modality = $null
+        [AllowNull()][object]$Modality = $null,
+        [Nullable[byte]]$Origin
     )
 
+    if ($Origin -gt 3) { throw "INVALID_ORIGIN" }
     $roles = @('USER_INSTRUCTION','USER_ASSERTION','SOURCE_EVIDENCE',
         'MEMORY_FACT','MODEL_CLAIM','MODEL_AUDIT','COMPUTED_RESULT')
     if ($Role -isnot [string] -or $Role -cnotin $roles) {
@@ -49,6 +51,6 @@ function New-LfoEvidenceEnvelope {
     return [pscustomobject][ordered]@{
         role = $Role; source = $Source; locator = $Locator; scope = $Scope
         status = $Status; content = $Content; attribution = $Attribution
-        polarity = $Polarity; modality = $Modality
+        polarity = $Polarity; modality = $Modality; origin = $Origin
     }
 }
