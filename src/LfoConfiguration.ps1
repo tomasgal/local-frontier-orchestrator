@@ -91,7 +91,7 @@ function Get-LfoConfigurationRegistry {
     foreach($key in $script:LfoSampling.Keys){
         $id='Sampling.'+$key
         $kind=if($key -eq 'top_k'){'auto-int'}else{'number'}
-        AddEntry $id 'Inference' 'AUTO' $kind @('AUTO',0,10,20,40,80) 'Live' 'Local answers and synthesis. AUTO uses the model setting. An explicit choice replaces saved legacy values for this parameter.'
+        AddEntry $id 'Inference' 'AUTO' $kind @('AUTO',0,10,20,40,80) 'Live' 'Unset with KKM OFF keeps the original phase defaults. Explicit AUTO uses the model setting. Manual values override both.'
         $r[$id].DisplayLabel=$script:LfoSampling[$key]
     }
     $r['Sampling.top_k'] | Add-Member NoteProperty Minimum 0
@@ -294,7 +294,7 @@ function Set-LfoAnswerSampling($Options,$Values,[string]$Phase){
     foreach($key in $script:LfoSampling.Keys){
         $id='Sampling.'+$key
         # Older installations may have explicitly saved different values per phase.
-        if (!$Values.ContainsKey($id) -and $Values.ContainsKey("Chat.$group."+$key.Replace('_',''))) { continue }
+        if (!$Values.ContainsKey($id) -and (!$Values['Knowledge.Enabled'] -or $Values.ContainsKey("Chat.$group."+$key.Replace('_','')))) { continue }
         $Options.PSObject.Properties.Remove($key)
         if ($Values.ContainsKey($id) -and [string]$Values[$id] -cne 'AUTO') {
             $Options | Add-Member NoteProperty $key $Values[$id]

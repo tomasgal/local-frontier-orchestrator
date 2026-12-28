@@ -27,7 +27,7 @@ function Invoke-LfoRecovery {
           $Observed=@{context=0},[int]$Ceiling=0,[string]$Digest,[string]$JobKey,
           [Threading.CancellationToken]$Cancel=[Threading.CancellationToken]::None,
           $History=[Collections.ArrayList]::new(),
-          $Directory=(Join-Path $env:LOCALAPPDATA 'LFO-Recovery\incidents'),$ThinkingRecovery=$null)
+          $Directory=(Join-Path $env:LOCALAPPDATA 'LFO-Recovery\incidents'),$ThinkingRecovery=$null,[switch]$PlannerRetry)
     Set-StrictMode -Off
     $timer=[Diagnostics.Stopwatch]::StartNew()
     $req=ConvertFrom-Json -InputObject $Json -ErrorAction Stop
@@ -37,6 +37,7 @@ function Invoke-LfoRecovery {
     $batch=$Phase -ceq 'batch'
     $resilient=$ThinkingRecovery -and !$batch -and $Phase -cin 'local_generation','frontier_synthesis' -and $req.think -eq $true
     $adaptive=$batch -and $Profile -eq 'Adaptive'
+    $planner=$PlannerRetry -and $Phase -ceq 'knowledge_planning' -and $Seconds -ge 4
     $id=[guid]::NewGuid().ToString('N')
     for($i=1;$i -le 3;$i++){
         $Cancel.ThrowIfCancellationRequested()
@@ -47,10 +48,10 @@ function Invoke-LfoRecovery {
         $original=$raw=$detail=$network=$r=$null
         $status=0
         try{
-            if ($resilient) {
+            if ($resilient -or $planner) {
                 $entry.thinking=$req.think
                 $attemptMs=if ($i -eq 1) { [int][Math]::Floor($remaining*0.75) } else { $remaining }
-                if ($attemptMs -lt 1000) { throw [TimeoutException]::new('Thinking deadline') }
+                if ($attemptMs -lt 1000) { throw [TimeoutException]::new('Attempt deadline') }
                 $r=& $Send $Json $attemptMs $Cancel
             } else { $r=& $Send $Json $remaining $Cancel }
             $status=200
@@ -58,7 +59,7 @@ function Invoke-LfoRecovery {
         }catch{
             $original=$_
             $ex=$_.Exception.GetBaseException()
-            if ($resilient -and $ex -is [OperationCanceledException]) { throw }
+            if (($resilient -or $planner) -and $ex -is [OperationCanceledException]) { throw }
             $Cancel.ThrowIfCancellationRequested()
             if($ex -is [Net.WebException]){
                 $network=[string]$ex.Status
@@ -113,6 +114,9 @@ function Invoke-LfoRecovery {
             $req.think=$false
             $opt.num_predict=[int]$ThinkingRecovery.Reserve
             Write-Host "[Thinking Recovery: $kind; retry Thinking OFF; effective=$($opt.num_predict)]" -ForegroundColor Yellow
+        }
+        if ($planner -and $i -eq 1 -and $kind -eq 'TRANSIENT' -and $Seconds*1000-$timer.ElapsedMilliseconds -ge 1250) {
+            $entry.decision='BACKOFF'
         }
         if($i -lt 3 -and $batch -and $Profile -ne 'Frozen'){
             if($kind -eq 'TRANSIENT'){$entry.decision='BACKOFF'}
