@@ -1,20 +1,20 @@
 # Getting started with LFO
 
-[Home](../README.md) · [Latest pinned installation](RELEASE-v9.7.3.3.md)
+[Home](../README.md) · [Latest pinned installation](RELEASE-v9.7.4.1.md)
 
 ## 1. Select the reference profile
 
-Use Windows PowerShell 5.1. CPU and GPU provision or reuse the reference 4B model; UMA requires compatible existing native Ollama and the existing reference model store. NPU is optional. For an existing installation use the same installed profile, close sessions and retain an independent backup. Consult the [release-specific prerequisites and migration boundary](BOOTSTRAP_V9.7.3.md) and the [maintenance wrapper](RELEASE-v9.7.3.3.md).
+Use Windows PowerShell 5.1. CPU and GPU provision or reuse the reference 4B model; UMA requires compatible existing native Ollama and the existing reference model store. NPU is optional. For an existing installation use the same installed profile, close sessions and retain an independent backup. Consult the [release-specific prerequisites and migration boundary](RELEASE-v9.7.4.1.md#pinned-installation) before upgrading.
 
 ## 2. Install or upgrade
 
-Use the version-pinned wrapper and checksum in [Quick start](../README.md#quick-start) or [the maintenance release](RELEASE-v9.7.3.3.md#pinned-installation). Review the script before execution. Use `-SkipLaunch` to prepare without starting chat, or `-LaunchExisting` for a matching prepared installation. Do not change data paths or bypass an installer rejection merely to force an upgrade.
+Use the version-pinned wrapper and checksum in [Quick start](../README.md#quick-start) or [the maintenance release](RELEASE-v9.7.4.1.md#pinned-installation). Review the script before execution. Use `-SkipLaunch` to prepare without starting chat, or `-LaunchExisting` for a matching prepared installation. Do not change data paths or bypass an installer rejection merely to force an upgrade.
 
 Windows PowerShell 5.1 fixture checks cover all three profiles. Verify device placement and model bindings on each host after installation.
 
 ## 3. First use
 
-Start with `lfo`. Use LOCAL routing for work that must not ordinarily escalate to a frontier service. Configure the model and inference budget with `/model` and `/config`. Save settings and use `/restart` where required. CODEX is the default frontier provider; direct DEEPSEEK is optional, with account-bound DPAPI credential management described in the [bootstrap documentation](BOOTSTRAP_V9.7.3.md#configuration-and-credentials).
+Start with `lfo`. Use LOCAL routing for work that must not ordinarily escalate to a frontier service. Configure the model and inference budget with `/model` and `/config`. Save settings and use `/restart` where required. CODEX is the default frontier provider; direct DEEPSEEK is optional, with account-bound DPAPI credential management described in the [bootstrap documentation](RELEASE-v9.7.4.1.md#pinned-installation#configuration-and-credentials).
 
 | Command | Purpose |
 |---|---|

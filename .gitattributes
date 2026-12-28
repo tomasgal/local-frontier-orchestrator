@@ -1,1 +1,3 @@
 /config/L4P1Policy.rules.json -text
+
+/install/Install-LFO9741.ps1 -text

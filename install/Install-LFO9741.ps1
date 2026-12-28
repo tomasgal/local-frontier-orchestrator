@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$false)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit='bfba33ab371d108affb72672b23bf988abf4f65c',
+    [Parameter(Mandatory=$false)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit='2cf103d3109ffd77556d41a5b8c14d0e81859b64',
     [Parameter(Mandatory=$true)][ValidateSet('UMA','CPU','GPU')][string]$Profile,
     [string]$InstallRoot=(Join-Path $env:LOCALAPPDATA 'LFO'),
     [string]$ImportDirectory,
@@ -22,9 +22,9 @@ $env:PSModulePath=((@($desktopModules)+$rest) -join ';')
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 # Release wrapper: pinned accepted runtime commit.
 $source=$SourceCommit.ToLowerInvariant()
-if($source -cne 'bfba33ab371d108affb72672b23bf988abf4f65c'){throw 'SourceCommit differs from pinned v9.7.4.1 installer source.'}
+if($source -cne '2cf103d3109ffd77556d41a5b8c14d0e81859b64'){throw 'SourceCommit differs from pinned v9.7.4.1 installer source.'}
 $archive=Join-Path $PSScriptRoot 'LFO-9.7.4.1.zip'
-$digest='d1a668e547a9e9a860ed8ee7da4ec7fac07267d3381d2bd415dca7c22a20136f'
+$digest='c15855cb78b7473d7e816f91c30cf6e9c3487e2b3741a3cc767b8168ef6822aa'
 $previousSource='a2539c9cf468992ba28361bc245216031c8c722c'
 $referenceDigest='0dd03b60e4f80ca496111a38a48b8ca790c8443d8ac648c8eec86ff956795954'
 $base='qwen3.5:35b-a3b-q8_0'

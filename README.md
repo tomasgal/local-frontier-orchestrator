@@ -1,10 +1,10 @@
 # Local Frontier Orchestrator (LFO)
 
-**v9.7.4 release candidate** · [Changes and limitations](docs/RELEASE-v9.7.4.md) · [Installation and rollback](docs/INSTALL-v9.7.4.md) · [Optional offline knowledge](docs/OFFLINE-KNOWLEDGE-SETUP.md). The quick start below remains pinned to the published release pending approval.
+[Release notes and rollback](docs/RELEASE-v9.7.4.1.md) · [Optional offline knowledge](docs/OFFLINE-KNOWLEDGE-SETUP.md)
 
 **Local-first AI orchestration and an open-source research platform for epistemic mediation, human–AI interaction, and evidence-grounded reasoning.**
 
-[Latest immutable release: v9.7.3.3](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.3.3) · [Apache-2.0](LICENSE) · [Research programme](docs/research/README.md) · [Documentation](docs/README.md) · [Citation](CITATION.cff)
+[Latest immutable release: v9.7.4.1](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.4.1) · [Apache-2.0](LICENSE) · [Research programme](docs/research/README.md) · [Documentation](docs/README.md) · [Citation](CITATION.cff)
 
 LFO runs language models locally through Ollama, maintains persistent, evidence-linked memory, and can selectively delegate tasks to a frontier AI provider. It is designed for sustained local assistance, document and corpus analysis, and experiments on the reliability of human–AI reasoning.
 
@@ -20,35 +20,33 @@ The project has two complementary purposes: a usable Windows AI environment and 
 | GPU | Discrete GPU with compatible Ollama; reference 4B model |
 | UMA | Unified-memory systems; compatible native Ollama and an existing reference model store required; NPU optional |
 
-Review the [pinned installer source](https://github.com/tomasgal/local-frontier-orchestrator/blob/v9.7.3.3/install/Install-LFO9733.ps1) before running it. Close existing LFO sessions and retain an independent backup for upgrades. Use Windows PowerShell 5.1.
+Review the [release installer](https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.1/Install-LFO9741.ps1) before running it. Use Windows PowerShell 5.1 and choose one profile. Each command verifies both downloads before running the installer.
 
-Run only the command for your selected profile.
+**Upgrades** require the pinned v9.7.4 installation and the same profile. Close LFO sessions and retain an independent backup. For v9.7.4.1, follow the [v9.7.4 migration instructions](docs/INSTALL-v9.7.4.md) first.
 
 ### CPU bootstrap
 
 ```powershell
-$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9733.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.3/install/Install-LFO9733.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine '6D50911D168AC8B73E3A58E125F2ADF7D92AE6605D4013095B300F91308E42B7'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile CPU; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
+& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))); try { $u='https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.1'; $w=Join-Path $d.FullName 'Install-LFO9741.ps1'; $z=Join-Path $d.FullName 'LFO-9.7.4.1.zip'; Invoke-WebRequest -UseBasicParsing "$u/Install-LFO9741.ps1" -OutFile $w; Invoke-WebRequest -UseBasicParsing "$u/LFO-9.7.4.1.zip" -OutFile $z; if((Get-FileHash -LiteralPath $w -Algorithm SHA256).Hash -ine '6294153e5454f58058559f6a39f852388cc4473158a4fd272f6ff5e79c4a8f5c' -or (Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ine 'c15855cb78b7473d7e816f91c30cf6e9c3487e2b3741a3cc767b8168ef6822aa'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile CPU -PublishedUtc '2026-12-28T08:04:29Z' -DistributionCommit '2cf103d3109ffd77556d41a5b8c14d0e81859b64'; if($LASTEXITCODE -ne 0){throw "Bootstrap failed ($LASTEXITCODE)"} } finally { Remove-Item -LiteralPath $w,$z -Force -ErrorAction SilentlyContinue; $d.Delete() } }
 ```
 
 ### GPU bootstrap
 
 ```powershell
-$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9733.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.3/install/Install-LFO9733.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine '6D50911D168AC8B73E3A58E125F2ADF7D92AE6605D4013095B300F91308E42B7'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile GPU; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
+& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))); try { $u='https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.1'; $w=Join-Path $d.FullName 'Install-LFO9741.ps1'; $z=Join-Path $d.FullName 'LFO-9.7.4.1.zip'; Invoke-WebRequest -UseBasicParsing "$u/Install-LFO9741.ps1" -OutFile $w; Invoke-WebRequest -UseBasicParsing "$u/LFO-9.7.4.1.zip" -OutFile $z; if((Get-FileHash -LiteralPath $w -Algorithm SHA256).Hash -ine '6294153e5454f58058559f6a39f852388cc4473158a4fd272f6ff5e79c4a8f5c' -or (Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ine 'c15855cb78b7473d7e816f91c30cf6e9c3487e2b3741a3cc767b8168ef6822aa'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile GPU -PublishedUtc '2026-12-28T08:04:29Z' -DistributionCommit '2cf103d3109ffd77556d41a5b8c14d0e81859b64'; if($LASTEXITCODE -ne 0){throw "Bootstrap failed ($LASTEXITCODE)"} } finally { Remove-Item -LiteralPath $w,$z -Force -ErrorAction SilentlyContinue; $d.Delete() } }
 ```
 
 ### UMA bootstrap
 
 ```powershell
-$ErrorActionPreference='Stop'; $w=Join-Path $env:TEMP 'Install-LFO9733.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/tomasgal/local-frontier-orchestrator/v9.7.3.3/install/Install-LFO9733.ps1' -OutFile $w; if((Get-FileHash $w -Algorithm SHA256).Hash -ine '6D50911D168AC8B73E3A58E125F2ADF7D92AE6605D4013095B300F91308E42B7'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile UMA; if($LASTEXITCODE -ne 0){throw 'Bootstrap failed'}
+& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))); try { $u='https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.1'; $w=Join-Path $d.FullName 'Install-LFO9741.ps1'; $z=Join-Path $d.FullName 'LFO-9.7.4.1.zip'; Invoke-WebRequest -UseBasicParsing "$u/Install-LFO9741.ps1" -OutFile $w; Invoke-WebRequest -UseBasicParsing "$u/LFO-9.7.4.1.zip" -OutFile $z; if((Get-FileHash -LiteralPath $w -Algorithm SHA256).Hash -ine '6294153e5454f58058559f6a39f852388cc4473158a4fd272f6ff5e79c4a8f5c' -or (Get-FileHash -LiteralPath $z -Algorithm SHA256).Hash -ine 'c15855cb78b7473d7e816f91c30cf6e9c3487e2b3741a3cc767b8168ef6822aa'){throw 'Checksum mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile UMA -PublishedUtc '2026-12-28T08:04:29Z' -DistributionCommit '2cf103d3109ffd77556d41a5b8c14d0e81859b64'; if($LASTEXITCODE -ne 0){throw "Bootstrap failed ($LASTEXITCODE)"} } finally { Remove-Item -LiteralPath $w,$z -Force -ErrorAction SilentlyContinue; $d.Delete() } }
 ```
-
-When upgrading, use the existing installed profile. Each command verifies the downloaded wrapper before execution; the runtime contract remains v9.7.3. Fresh installation of the final maintenance wrapper has not been separately established.
 
 [Privacy Advisor](docs/LFO_CONFIG_V97.md#privacy-advisor) ships OFF. It can mask parts of delegated prompts. Identifying details may survive and Codex can read accessible files. Use LOCAL for sensitive material.
 
 Start LFO with `lfo` after installation. Use `/config` to configure the runtime, `/model` to select a model, and `/restart` to apply restart-required settings without clearing persistent memory.
 
-[Getting started](docs/GETTING_STARTED.md) · [Pinned installation and upgrade details](docs/RELEASE-v9.7.3.3.md) · [v9.7.3 release notes](docs/RELEASE-v9.7.3.md)
+[Getting started](docs/GETTING_STARTED.md) · [Pinned installation and upgrade details](docs/RELEASE-v9.7.4.1.md) · [Previous release](docs/RELEASE-v9.7.4.md)
 
 ## Capabilities
 
@@ -59,7 +57,7 @@ Start LFO with `lfo` after installation. Use `/config` to configure the runtime,
 - **Runtime control:** configurable model, context and generation budgets, hardware profiles and persistent settings.
 - **Research instrumentation:** versioned experimental profiles, replay tooling, structured evaluations and separation of findings from factual memory.
 
-The [v9.7.3 update](docs/UPDATE-v9.7.3.md) explains the current changes. Actual model, hardware and backend compatibility constrain available features.
+The [v9.7.4.1 release note](docs/RELEASE-v9.7.4.1.md) explains the current changes. Actual model, hardware and backend compatibility constrain available features.
 
 ## Architecture
 
@@ -149,7 +147,7 @@ These demonstrators are not independently validated philological editions or pro
 
 The research record preserves versioned protocols, frozen release tags, development evidence, matched comparisons and negative results. See [research and reproducibility resources](docs/research/README.md).
 
-Use [CITATION.cff](CITATION.cff) for the archived software citation and report the exact release, model, configuration and source revision used in an experiment. The [Zenodo software DOI 10.5281/zenodo.23373391](https://doi.org/10.5281/zenodo.23373391) identifies **v9.6.2**, not v9.7.3.3. See [dissemination](docs/DISSEMINATION.md) for additional publications.
+Use [CITATION.cff](CITATION.cff) for the archived software citation and report the exact release, model, configuration and source revision used in an experiment. The [Zenodo software DOI 10.5281/zenodo.23373391](https://doi.org/10.5281/zenodo.23373391) identifies **v9.6.2**, not v9.7.4.1. See [dissemination](docs/DISSEMINATION.md) for additional publications.
 
 ## Security and privacy
 
@@ -172,7 +170,6 @@ The nine low findings were triaged as fixture references, not live credentials. 
 
 ## Roadmap
 
-- v9.7.4 — offline Kiwix knowledge integration and evidence-aware status.
 - v9.7.5 — systematic retrieval and generation validation.
 - v9.7.6 — generalization of evidence-aware retrieval and orchestration.
 - v10.0 — versioned frontier provider contract and OS runtime separation; full macOS/Linux support is not established.
