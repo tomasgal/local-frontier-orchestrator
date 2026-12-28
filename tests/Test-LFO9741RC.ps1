@@ -6,8 +6,8 @@ param([Parameter(Mandatory)][ValidateSet('UMA','GPU')][string]$Profile,
  [ValidateSet('1x','1.5x','2x','4x','8x')][string]$Multiplier='1x',
  [ValidateRange(0,32768)][int]$MaxTokens=0,[switch]$Baseline,[switch]$LocalControl,[switch]$Research,[switch]$Consolidated)
 $ErrorActionPreference='Stop'
-$source='75541ce3b3b8a776aa4c36b2e5035091ab146318'
-$digest='6d7d4fb50f340d9e3f89234e95a6357d77e1453856578338fa49f7eb769da207'
+$source='65f6c6e45e335c73395cd955bf418239ae47cca8'
+$digest='62df953c34d05cafc1795e9eea224311744bd67ea7cca30eccb5cbace2345ab8'
 $zip=Join-Path $PSScriptRoot 'LFO-9.7.4.1.zip'
 if ($Baseline) {
     $source='60fc0b15c936622064eec283dba7c5236ace733e'
@@ -40,7 +40,7 @@ $env:LFO_RUNTIME_DEVICE=$device
 $env:LFO_L4_ENABLED='0'
 $results=@()
 Write-Output "Isolated DEV results $dir"
-if ($Consolidated -and ($LocalControl -or $Baseline -or $Research -or $Multiplier -ne '1x')) { 'HOLD use standalone RC4 suite'; exit 2 }
+if ($Consolidated -and ($LocalControl -or $Baseline -or $Research -or $Multiplier -ne '1x')) { 'HOLD use standalone RC5 suite'; exit 2 }
 if ($Consolidated) { $rc3=Get-Content -LiteralPath "$PSScriptRoot/RC3-reference.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
 $controlOnly=$LocalControl
 $pairs=if($LocalControl){'00'}else{'00','01','10','11'}
