@@ -529,6 +529,18 @@ function Invoke-LfoKnowledgePlanning($Turn,[string]$Query,[string]$Policy,[scrip
             # Prefer the encyclopedia for direct location, identity and specification questions.
             $otherBranches=@()
         }
+        if ($Adaptive.PreviousResult.retryArticle) {
+            if ($descriptions.KKM_EVIDENCE -and 'KKM_EVIDENCE' -notin $Adaptive.PreviousPlans.capability) {
+                $otherBranches=@()
+            } else {
+                $descriptions.Remove('KKM_EVIDENCE')
+                $otherBranches=@($otherBranches | Where-Object { $_ -ceq 'kiwix' })
+            }
+        }
+        $Adaptive | Add-Member NoteProperty ArticleBranches @(
+            if ($descriptions.KKM_EVIDENCE) { 'wikipedia' }
+            if ('kiwix' -cin $otherBranches) { 'kiwix' }
+        )
         if (!$otherBranches.Count) { $descriptions.Remove('KKM_SEARCH') }
         if (!$descriptions.Count) { $result.Status='NO_ELIGIBLE_OPERATION'; $result.Omission='KKM_NOT_IN_SCOPE'; return $result }
     }
@@ -915,7 +927,16 @@ function Invoke-LfoAdaptiveRetrieval($Turn,[string]$Query,[string]$Policy,[scrip
         $misses=0
         if ($last.Status -cnotin @('OK','PARTIAL')) { $stop=if($last.Omission -cin @('CONTEXT_BUDGET','ARL_DEADLINE')){$last.Omission}else{$last.Status};if($before){$incomplete=$true};break }
         if ($selection.BudgetDrops) { $stop='EVIDENCE_BUDGET';break }
-        if ($added -le 0) { $stop='NO_PROGRESS';$incomplete=$true;break }
+        if ($added -le 0) {
+            $incomplete=$true
+            if ($coverage -and $child.Dispatched -and $missing.Count -and $i -lt $MaxRounds -and
+                (('wikipedia' -cin $state.ArticleBranches -and 'KKM_EVIDENCE' -notin $plans.ToArray().capability) -or
+                 ('kiwix' -cin $state.ArticleBranches -and 'kiwix' -notin $plans.ToArray().arguments.branch))) {
+                $previousResult.retryArticle=$true
+                continue
+            }
+            $stop='NO_PROGRESS';break
+        }
         if ($Turn.Provider -ceq 'kkm' -and $last.Covered -and $added -eq $last.Items.Count) { $stop='NEED_MATCHED';break }
     }
     if (!$selection.Items.Count -and $stop -ceq 'NO_MATCHES') {
