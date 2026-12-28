@@ -34,7 +34,7 @@ function Get-LfoConfigurationHint($Entry,[bool]$Session,[int]$Focus=1){
             'bool' {'Space, Left/Right or Enter: toggle ON/OFF.'}
             'auto-int' {'Left/Right: presets; Enter: AUTO or whole number '+$Entry.Minimum+'..'+$Entry.Maximum+'.'}
             'int' {'Enter: type a whole number; blank cancels.'}
-            'number' {'Enter: type a decimal number (use a decimal point).'}
+            'number' {if([string]$Entry.Default -eq 'AUTO'){'Enter: AUTO or a decimal number (use a decimal point).'}else{'Enter: type a decimal number (use a decimal point).'}}
             default{'Enter: edit value.'}
         }
     }
@@ -68,6 +68,12 @@ function Get-LfoConfigurationRows($Registry,$Values,$Section,$Capabilities) {
     }
     foreach($entry in $Registry.Values){
         if($entry.Section -ne $Section){continue}
+        if($entry.Id -match '^Chat\.(LocalGeneration|SynthesisGeneration)\.(Temperature|PresencePenalty)$'){
+            $key=if($Matches[2] -eq 'Temperature'){'temperature'}else{'presence_penalty'}
+            if(!$Values.ContainsKey($entry.Id) -or $Values.ContainsKey("Sampling.$key")){continue}
+            $entry=$entry.PSObject.Copy()
+            $entry.DisplayLabel+=' (legacy override)'
+        }
         if($entry.Id -match '^Knowledge\.(Wikipedia|Kiwix|Semantic|Calibre|Bibliotheca)$' -and
             $Matches[1] -notin $Capabilities.Branches){
             # Only the view is locked. Saved settings remain valid and unchanged.

@@ -5,6 +5,10 @@
 . (Join-Path $PSScriptRoot 'LfoKkmProvider.ps1')
 . (Join-Path $PSScriptRoot 'LfoKnowledgeProvider.ps1')
 . (Join-Path $PSScriptRoot 'LfoPrivacy.ps1')
+$script:LfoSampling=[ordered]@{
+    temperature='Temperature';top_k='Top-k';top_p='Top-p';min_p='Min-p'
+    repeat_penalty='Repeat penalty';presence_penalty='Presence penalty'
+}
 function Get-LfoConfigurationPath([string]$InstallRoot){Join-Path $InstallRoot 'config/user-settings.json'}
 function Get-LfoConfigurationRegistry {
     param([hashtable]$BaseConfig,$InstallState,[string]$RepositoryRoot)
@@ -77,13 +81,21 @@ function Get-LfoConfigurationRegistry {
         $p=$profile.detectors.PSObject.Properties[$d.Id]
         AddEntry ('Epistemic.Detector.'+$d.Id) 'Epistemic' ([bool]($p -and $p.Value)) 'bool' @() 'Live' ($d.Axis+' / '+$d.Version)
     }
-    AddEntry 'Context.Length' 'Inference' 'AUTO' 'auto-int' @('AUTO',256,1024,2048,4096,8192,16384,32768,65536,131072) 'Restart' 'Requested local main-model context window. AUTO keeps the installed profile; explicit requests require model metadata and actual capacity checks.'
+    AddEntry 'Context.Length' 'Inference' 'AUTO' 'auto-int' @('AUTO',256,1024,2048,4096,8192,16384,32768,65536,131072) 'Restart' 'Requested local main-model context window. AUTO requests up to 65536 with Knowledge Retrieval ON, otherwise the installed profile; explicit requests require model metadata and actual capacity checks.'
     $r['Context.Length'] | Add-Member -NotePropertyName Minimum -NotePropertyValue 256
     $r['Context.Length'] | Add-Member -NotePropertyName Maximum -NotePropertyValue 131072
-    AddEntry 'Generation.MaxTokens' 'Inference' 'AUTO' 'auto-int' @('AUTO',16,128,256,512,1024,2048,4096,8192,16384,32768) 'Restart' 'Maximum output tokens per main-model answer or recovery/synthesis request. AUTO uses the device and operation base budget. Context budgeting can reduce the effective maximum.'
+    AddEntry 'Generation.MaxTokens' 'Inference' 'AUTO' 'auto-int' @('AUTO',16,128,256,512,1024,2048,4096,8192,16384,32768) 'Restart' 'Maximum output tokens per main-model answer or recovery/synthesis request. AUTO uses 32768 with Knowledge Retrieval ON, otherwise the device and operation base budget. Context budgeting can reduce the effective maximum.'
     $r['Generation.MaxTokens'] | Add-Member -NotePropertyName Minimum -NotePropertyValue 16
     $r['Generation.MaxTokens'] | Add-Member -NotePropertyName Maximum -NotePropertyValue 32768
-    AddEntry 'Research.TurnBudget' 'Research' 'STANDARD' 'enum' @('STANDARD','300s') 'Restart' 'Opt in to a 300-second cumulative research turn for human and FRONTIER claims. Does not authorize lookup, extra calls, context or a higher output ceiling.'
+    AddEntry 'Research.TurnBudget' 'Research' 'STANDARD' 'enum' @('STANDARD','300s') 'Restart' '300s cumulative turn for HUMAN and FRONTIER AI bias research. Memory and KKM are reference evidence only. Does not authorize lookup, extra calls, context or a higher output ceiling.'
+    foreach($key in $script:LfoSampling.Keys){
+        $id='Sampling.'+$key
+        $kind=if($key -eq 'top_k'){'auto-int'}else{'number'}
+        AddEntry $id 'Inference' 'AUTO' $kind @('AUTO',0,10,20,40,80) 'Live' 'Local answers and synthesis. AUTO uses the model setting. An explicit choice replaces saved legacy values for this parameter.'
+        $r[$id].DisplayLabel=$script:LfoSampling[$key]
+    }
+    $r['Sampling.top_k'] | Add-Member NoteProperty Minimum 0
+    $r['Sampling.top_k'] | Add-Member NoteProperty Maximum ([int]::MaxValue)
     AddEntry 'Generation.ThinkingRecovery' 'Inference' $true 'bool' @() 'Restart' 'Thinking Recovery. Allow one local retry with Thinking OFF. Reserve a quarter of the time and output tokens.'
     AddEntry 'Generation.ThinkingBudgetSec' 'Inference' 120 'int' @(30,60,90,120,180,300,600) 'Restart' 'Shared Thinking turn budget in seconds, including retrieval and recovery (4 to 600).'
     AddEntry 'Generation.ThinkingMultiplier' 'Inference' '1x' 'enum' @('1x','1.5x','2x','4x','8x') 'Restart' 'Thinking only. Multiply the normal output ceiling for this operation and device. Context and explicit maximum still apply.'
@@ -181,6 +193,7 @@ function Get-LfoConfigurationRegistry {
 }
 function ConvertTo-LfoConfigurationValue($Entry,$Value){
     if(-not $Entry.Editable){throw 'Managed setting is read-only.'}
+    if ($Entry.Id -like 'Sampling.*' -and [string]$Value -eq 'AUTO') { return 'AUTO' }
     switch($Entry.Kind){
         'endpoint' {
             if ($Value -isnot [string] -or ($Value -and $Value -cnotmatch '\Ahttps?://(?:localhost|[0-9]{1,3}(?:\.[0-9]{1,3}){3}):[1-9][0-9]{0,4}/?\z')) { throw 'Use an HTTP(S) IP origin with an explicit port.' }
@@ -211,7 +224,9 @@ function ConvertTo-LfoConfigurationValue($Entry,$Value){
             $n=0.0
             if(-not [double]::TryParse([string]$Value,[Globalization.NumberStyles]::Float,[Globalization.CultureInfo]::InvariantCulture,[ref]$n) -or [double]::IsNaN($n) -or [double]::IsInfinity($n)){throw 'Finite number required (decimal point).'}
             if($Entry.Id -match 'Temperature' -and ($n -lt 0 -or $n -gt 2)){throw 'Temperature range 0..2.'}
-            if($Entry.Id -match 'PresencePenalty' -and ($n -lt -2 -or $n -gt 2)){throw 'Presence penalty range -2..2.'}
+            if($Entry.Id -in 'Sampling.top_p','Sampling.min_p' -and ($n -lt 0 -or $n -gt 1)){throw 'Probability range 0..1.'}
+            if($Entry.Id -eq 'Sampling.repeat_penalty' -and $n -le 0){throw 'Repeat penalty must be positive.'}
+            if($Entry.Id -match 'Presence_?Penalty' -and ($n -lt -2 -or $n -gt 2)){throw 'Presence penalty range -2..2.'}
             return $n
         }
         default{throw 'Unsupported setting type.'}
@@ -273,6 +288,18 @@ function Save-LfoConfiguration($Registry,$Values,[string]$Path){
             if([IO.File]::Exists($backup)){[IO.File]::Delete($backup)}
         }else{[IO.File]::Move($temp,$Path)}
     }finally{if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
+}
+function Set-LfoAnswerSampling($Options,$Values,[string]$Phase){
+    $group=if($Phase -eq 'frontier_synthesis'){'SynthesisGeneration'}else{'LocalGeneration'}
+    foreach($key in $script:LfoSampling.Keys){
+        $id='Sampling.'+$key
+        # Older installations may have explicitly saved different values per phase.
+        if (!$Values.ContainsKey($id) -and $Values.ContainsKey("Chat.$group."+$key.Replace('_',''))) { continue }
+        $Options.PSObject.Properties.Remove($key)
+        if ($Values.ContainsKey($id) -and [string]$Values[$id] -cne 'AUTO') {
+            $Options | Add-Member NoteProperty $key $Values[$id]
+        }
+    }
 }
 function Set-LfoChatConfiguration($Config,$Values){
     foreach($id in $Values.Keys){

@@ -308,7 +308,7 @@ function New-LfoL3ContextPlan(
 
     $deduped = @()
     $duplicateDrops = 0
-    $groups = @{}
+    $groups = [hashtable]::new([StringComparer]::Ordinal)
     $withoutFingerprint = @()
     foreach ($item in $resolved) {
         $fp = [string]$item.ContentFingerprint
@@ -316,6 +316,10 @@ function New-LfoL3ContextPlan(
             $withoutFingerprint += $item
             continue
         }
+        # Equal content from another turn or origin is independent evidence.
+        # Keep a lineage-bearing excerpt addressable even when L2 matches it.
+        $lineageRef=if ($item.Lineage) { $item.SourceRef }
+        $fp="$($item.SourceTurn)|$($item.Origin)|$lineageRef|$fp"
         if (-not $groups.ContainsKey($fp)) { $groups[$fp] = @() }
         $groups[$fp] = @($groups[$fp]) + @($item)
     }
@@ -326,7 +330,8 @@ function New-LfoL3ContextPlan(
             Sort-Object @{Expression={if ($_.SourceLayer -eq 'L2') {1} else {0}};Descending=$true},
                         @{Expression={([string]$_.Text).Length};Descending=$false},
                         @{Expression='Score';Descending=$true},
-                        @{Expression='SourceTurn';Descending=$true} |
+                        @{Expression='SourceTurn';Descending=$true},
+                        @{Expression='Id';Descending=$true} |
             Select-Object -First 1
         )[0]
         $deduped += $winner

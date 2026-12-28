@@ -18,6 +18,9 @@ function Measure-LfoContextBudget([object[]]$Messages,$Format,[int]$OutputTokens
 function Get-LfoRequestedOutput($Generation,[bool]$Thinking,[string]$Device) {
     $base=[int]$Generation.NumPredictNormal
     if ($Device -ceq 'UMA' -and $Generation.UmaNumPredictNormal -gt 0) { $base=[int]$Generation.UmaNumPredictNormal }
+    if ($Generation.ThinkingMultiplier -and $script:LfoUserSettings -and $script:LfoUserSettings['Knowledge.Enabled']) {
+        $base=if ($Generation.Ctx1MaxTokens -gt 0) { [int]$Generation.Ctx1MaxTokens } else { 32768 }
+    }
     $factor=if ($Thinking) { @{'1x'=1;'1.5x'=1.5;'2x'=2;'4x'=4;'8x'=8}[$Generation.ThinkingMultiplier] } else { 1 }
     if (!$factor -or $base -le 0) { throw 'Invalid generation budget' }
     [int][Math]::Floor($base*$factor)

@@ -874,6 +874,17 @@ function Get-LfoRuntimeContextCapacity {
         if($row.Count){$observed=[int]$row[0].context_length}
     } catch { $observed=0 }
     if ($script:LfoCtx1 -and $script:LfoCtx1.Context -gt 0) { return (New-LfoCtx1Capacity $script:LfoCtx1.Context $script:LfoCtx1.Supported $observed) }
+    if ($script:Config.LocalGeneration.ThinkingMultiplier -and $script:LfoUserSettings['Knowledge.Enabled']) {
+        if (!$script:LfoKkmContextLimit -or $script:LfoKkmContextModel -cne $Model) {
+            try {
+                $show=Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/show') -Method Post -ContentType 'application/json' -Body (ConvertTo-Json -InputObject @{model=$Model} -Compress) -TimeoutSec 5
+                $script:LfoKkmContextLimit=Get-LfoCtx1SupportedContext $show.model_info
+                $script:LfoKkmContextModel=$Model
+            } catch { $script:LfoKkmContextLimit=0 }
+        }
+        if ($script:LfoKkmContextLimit -gt 0) { $hint=[Math]::Min(65536,[int]$script:LfoKkmContextLimit) }
+        elseif ($observed -gt 0) { $hint=65536 }
+    }
     return (New-LfoContextCapacity $hint $observed)
 }
 function Stop-LfoImportForBudget([string]$Reason) {
@@ -1325,10 +1336,15 @@ function Get-LfoPhaseSeconds([int]$Ceiling) {
 function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][int]$TimeoutSec=600) {
     # Before nested PRE, telemetry, replay or any transport.
     Assert-LfoModelRequest $Body
-    $requested=$effective=$retryPlan=$firstAttemptDeadline=$null
+    if ($lfoTurnDeadline -and $turnSeconds -gt $standardSeconds -and $standardSeconds) {
+        # Local scope only. The first attempt and recovery share this deadline.
+        $lfoTurnDeadline=[Math]::Min([long]$lfoTurnDeadline,([Diagnostics.Stopwatch]::GetTimestamp()+[long]$standardSeconds*[Diagnostics.Stopwatch]::Frequency))
+    }
+    $main=$requested=$effective=$retryPlan=$firstAttemptDeadline=$null
     if ($Phase -cin @('local_generation','answer_recovery','frontier_synthesis') -and $script:Config.LocalGeneration.ThinkingMultiplier) {
         $generation=if ($Phase -ceq 'frontier_synthesis') { $script:Config.SynthesisGeneration } else { $script:Config.LocalGeneration }
         $main=ConvertFrom-Json $Body
+        Set-LfoAnswerSampling $main.options $script:LfoUserSettings $Phase
         $requested=Get-LfoRequestedOutput $generation $main.think $env:LFO_RUNTIME_DEVICE
         $effective=[Math]::Min([int]$main.options.num_predict,[int](Get-LfoContextOutputReserve $generation $main.think $env:LFO_RUNTIME_DEVICE $null))
         $capacity=$script:LfoM03Capacity
@@ -1358,20 +1374,26 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
             }
         }
         $main.options.num_predict=$effective
-        $Body=ConvertTo-Json $main -Depth 20 -Compress
         Write-Host "[Budget $Phase requested=$requested effective=$effective context=$($capacity.Tokens) retry=$([int]$retryPlan.Reserve) turn=$($turnSeconds)s]" -ForegroundColor DarkGray
     }
     $callHistory=$null
     $ctx1Check=$null
-    if ($script:LfoCtx1 -and $Phase -cin @('knowledge_planning','local_generation','answer_recovery','frontier_synthesis','g2_revision_1','g2_revision_2')) {
-        $ctx1Request=ConvertFrom-Json -InputObject $Body
+    $selection=$script:LfoCtx1
+    if (($main -or $Phase -ceq 'knowledge_planning') -and $script:Config.LocalGeneration.ThinkingMultiplier -and
+        $script:LfoUserSettings['Knowledge.Enabled'] -and !$selection.Context -and $script:LfoM03Capacity.Tokens -gt 0 -and
+        ($script:LfoKkmContextLimit -or $script:LfoM03Capacity.Verified)) {
+        $selection=@{Context=$script:LfoM03Capacity.Tokens;Output=$selection.Output}
+    }
+    if ($selection -and $Phase -cin @('knowledge_planning','local_generation','answer_recovery','frontier_synthesis','g2_revision_1','g2_revision_2')) {
+        $ctx1Request=if ($main) { $main } else { ConvertFrom-Json -InputObject $Body }
         if ([string]$ctx1Request.model -ceq $Model) {
-            $ctx1Capacity=Get-LfoRuntimeContextCapacity
-            $ctx1Check=Set-LfoCtx1Request $ctx1Request $script:LfoCtx1 $ctx1Capacity $Phase
-            $Body=ConvertTo-Json -InputObject $ctx1Request -Depth 20 -Compress
+            $ctx1Capacity=if ($script:LfoCtx1.Context) { Get-LfoRuntimeContextCapacity } else { $script:LfoM03Capacity }
+            $ctx1Check=Set-LfoCtx1Request $ctx1Request $selection $ctx1Capacity $Phase
+            if (!$main) { $Body=ConvertTo-Json -InputObject $ctx1Request -Depth 20 -Compress }
             Write-Host ('[CTX1 '+$Phase+': estimated input='+$ctx1Check.InputTokens+'; output reserve='+$ctx1Check.OutputTokens+'; context='+$ctx1Check.ContextTokens+'; source='+$ctx1Check.Source+']') -ForegroundColor DarkGray
         }
     }
+    if ($main) { $Body=ConvertTo-Json -InputObject $main -Depth 20 -Compress }
     $phaseSw = [Diagnostics.Stopwatch]::StartNew()
     $response = $null
     $success = $false
@@ -1412,10 +1434,12 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
     }
     try {
         if ($script:LfoM03Capacity -and $Phase -cin @('knowledge_planning','local_generation','answer_recovery','frontier_synthesis','g2_revision_1','g2_revision_2') -and !($script:LfoP144Session -and $script:LfoP144Session.responses)) {
-            $budgetRequest=ConvertFrom-Json -InputObject $Body
+            $budgetRequest=if ($main -and !$p143Call -and !$p144Call) { $main } else { ConvertFrom-Json -InputObject $Body }
             if ([string]$budgetRequest.model -ceq $Model) {
+                $observedBudget=if ($ctx1Check -and !$p143Call -and !$p144Call -and $ctx1Check.ContextTokens -eq $script:LfoM03Capacity.Tokens) {
+                    $ctx1Check
+                } else { Measure-LfoContextBudget $budgetRequest.messages $budgetRequest.format ([int]$budgetRequest.options.num_predict) $script:LfoM03Capacity }
                 if ($Phase -ceq 'local_generation' -and $script:LfoTurnContext.Stats) {
-                    $observedBudget=Measure-LfoContextBudget $budgetRequest.messages $budgetRequest.format ([int]$budgetRequest.options.num_predict) $script:LfoM03Capacity
                     $script:LfoTurnContext.Stats | Add-Member -NotePropertyName context_budget -NotePropertyValue $observedBudget -Force
                     Write-Host ('[Context estimate: input='+$observedBudget.InputTokens+'; output='+$observedBudget.OutputTokens+'; capacity='+$observedBudget.ContextTokens+'; source='+$observedBudget.Source+']') -ForegroundColor DarkGray
                     $allocation=$script:LfoTurnContext.Stats.context_allocation
@@ -1433,8 +1457,7 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
                     Assert-LfoImportRequestBudget $budgetRequest $script:LfoM03Capacity $minimum
                 }
                 elseif ($script:LfoM03Capacity.Tokens -gt 0) {
-                    $budget=Measure-LfoContextBudget $budgetRequest.messages $budgetRequest.format ([int]$budgetRequest.options.num_predict) $script:LfoM03Capacity
-                    if (!$budget.Fits) { throw [InvalidOperationException]::new((Get-LfoContextBudgetMessage $budget)) }
+                    if (!$observedBudget.Fits) { throw [InvalidOperationException]::new((Get-LfoContextBudgetMessage $observedBudget)) }
                 }
             }
         }
@@ -1554,7 +1577,7 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
             if ($retryPlan -and $callHistory.Count) {
                 $lastAttempt=$callHistory[-1]
                 $script:LfoTurnPhases[-1] | Add-Member NoteProperty final_thinking $lastAttempt.thinking
-                $script:LfoTurnPhases[-1] | Add-Member NoteProperty attempts @($callHistory | Select-Object -Property @{n='thinking';e={$_.thinking}},@{n='limit';e={$_.num_predict}},@{n='generated';e={$_.evalCount}},@{n='failure';e={$_.failure}})
+                $script:LfoTurnPhases[-1] | Add-Member NoteProperty attempts @($callHistory | Select-Object -Property @{n='thinking';e={$_.thinking}},@{n='limit';e={$_.num_predict}},@{n='input';e={$_.prompt_eval_count}},@{n='generated';e={$_.evalCount}},@{n='failure';e={$_.failure}})
                 $script:LfoTurnPhases[-1].effective_tokens=$lastAttempt.num_predict
                 Write-Host "[Thinking final=$($lastAttempt.thinking) success=$success attempts=$($callHistory.Count) reason=$($lastAttempt.failure)]"
             }
@@ -1619,6 +1642,7 @@ function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[ob
 function Get-LfoGenerationBudget($Generation,[bool]$Thinking,[string]$Device,[int]$Context,[object[]]$Messages,$Format){
     if ($Generation.ThinkingMultiplier) {
         $target=Get-LfoContextOutputReserve $Generation $Thinking $Device $null
+        if ($script:LfoUserSettings['Knowledge.Enabled'] -and $script:LfoM03Capacity.Tokens) { $Context=$script:LfoM03Capacity.Tokens }
         if ($Context -le 0) { return $target }
         return (Resolve-LfoContextOutput $Messages $Format $target (Get-LfoContextOutputMinimum $Generation $Thinking $target) (New-LfoContextCapacity $Context 0)).OutputTokens
     }
@@ -1927,15 +1951,8 @@ Today is {{CURRENT_DATE}}. Answer the original request completely in its languag
 Return answer and memory proposals under the schema. For memory_note use a new durable user delta or secondary durable outcome, CORR only for explicit replacement, otherwise "-" if empty. For memory_ops accept only durable facts from the request and result. Never infer beliefs, copy history or store uncertain claims. Use short surface names, lowercase snake_case predicates, plain scalar targets and target_entity_type only for relations. Corrections replace the current value. No duplicates.
 '@
     }
-    $memoryBlock = Get-LfoTurnMemoryBlock $OriginalPrompt
-    $recentConversation = Get-RecentConversationText -ExcludeLastUser
-
     $synthesisUser = @"
-PERSISTENT CONVERSATION MEMORY:
-$memoryBlock
-
-RECENT CONVERSATION:
-$recentConversation
+$(Get-LfoTurnMemoryBlock $OriginalPrompt -IncludeRecent)
 
 ORIGINAL USER REQUEST:
 $OriginalPrompt
@@ -1961,11 +1978,19 @@ $FrontierResult
         }
     }
 
-    $bodyObj.options.num_predict = Get-LfoGenerationBudget $script:Config.SynthesisGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
+    $generation=$script:Config.SynthesisGeneration
+    if (!$compact -or !$generation.ThinkingMultiplier) {
+        $bodyObj.options.num_predict = Get-LfoGenerationBudget $generation $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
+    }
     if ($compact) {
         $capacity=$script:LfoM03Capacity
-        $target=$bodyObj.options.num_predict
-        $minimum=[Math]::Min([int]$target,512)
+        if ($generation.ThinkingMultiplier) {
+            $target=Get-LfoContextOutputReserve $generation $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $capacity
+            $minimum=Get-LfoContextOutputMinimum $generation $script:ThinkEnabled $target
+        } else {
+            $target=$bodyObj.options.num_predict
+            $minimum=[Math]::Min([int]$target,512)
+        }
         $budget=Resolve-LfoContextOutput $bodyObj.messages $bodyObj.format $target $minimum $capacity
         if (!$budget.Fits) {
             # Never crop a citation, the question or the provider's caveats.
@@ -2096,21 +2121,15 @@ function Invoke-LfoFrontierHandoff {
     if ($AuthorizedClauses.Count) {
         $codexPrompt = "AUTHORIZED PUBLIC VERIFICATION TASKS:`n" + ($AuthorizedClauses -join "`n")
     } else {
-        $memoryBlock = Get-LfoTurnMemoryBlock $Prompt
-        $recentConversation = Get-RecentConversationText -ExcludeLastUser
         $codexPrompt = @"
-PERSISTENT CONVERSATION MEMORY:
-$memoryBlock
-
-RECENT CONVERSATION:
-$recentConversation
+$(Get-LfoTurnMemoryBlock $Prompt -IncludeRecent)
 
 CURRENT USER REQUEST:
 $Prompt
 "@
 
         if (-not [string]::IsNullOrWhiteSpace($recentContext) -and
-            (!$lfoTurnDeadline -or !([string]$recentConversation).Contains($recentContext))) {
+            (!$lfoTurnDeadline -or !([string](Get-RecentConversationText -ExcludeLastUser)).Contains($recentContext))) {
             $codexPrompt += @"
 
 FOLLOW-UP ANCHOR (previous user turn):
@@ -2343,8 +2362,9 @@ function Invoke-Qwen([string]$Prompt) {
     $lfoTurnDeadline=if ($script:LfoIntegratedRouting -and !$script:LfoP143Session -and !$script:LfoP144Session -and $env:LFO_RUNTIME_BATCH -ne '1') {
         $turnSeconds=Get-LfoTurnSeconds $Prompt ([bool]$script:ThinkEnabled)
         if ($script:ThinkEnabled -and $script:LfoThinkingSeconds) { $turnSeconds=$script:LfoThinkingSeconds }
+        $standardSeconds=$turnSeconds
         if ($script:LfoResearchBudget -ceq '300s') { $turnSeconds=[Math]::Max(300,[int]$turnSeconds) }
-        $lfoSynthesisReserve=[int]($turnSeconds/3)
+        $lfoSynthesisReserve=[int]($standardSeconds/3)
         [Diagnostics.Stopwatch]::GetTimestamp()+[long]$turnSeconds*[Diagnostics.Stopwatch]::Frequency
     }
     $script:LfoFirstVisibleAnswerMs = $null
@@ -2442,9 +2462,11 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoTurnContext = $null
     # A per-turn binding must not alter project storage, route policy or FRONTIER payloads.
     $kkmTurn=$null
+    $standalone=$script:LfoIntegratedRouting -and !$script:LfoProject -and !$script:LfoImportActive -and
+        !$script:LfoP143Session -and !$script:LfoP144Session -and $env:LFO_RUNTIME_BATCH -ne '1' -and (Test-LfoSelfContainedTurn $Prompt)
     if ($script:LfoIntegratedRouting -and $script:LfoUserRegistry -and !$script:LfoP143Session -and !$script:LfoP144Session -and
         !$script:LfoImportActive -and (!$script:LfoProject -or $script:LfoProject.Provider -ceq 'kkm') -and
-        ($script:LfoProject -or !(Test-LfoSelfContainedTurn $Prompt)) -and
+        !$standalone -and
         $original.decision.selected_route -ceq 'LOCAL' -and $metaAuthority.kind -notin @('DENIED_PROMPT_PROHIBITION','SCOPED_PROHIBITION') -and
         (Test-LfoProjectLocalEndpoint $BaseUri) -and !(Test-ExplicitMemoryIntentPrompt $Prompt) -and !(Test-ExplicitCorrectionPrompt $Prompt)) {
         try {
@@ -2456,7 +2478,8 @@ function Invoke-Qwen([string]$Prompt) {
             }
         } catch { $kkmTurn=$null; Write-Host '[Knowledge unavailable. Check /config > Knowledge Retrieval.]' -ForegroundColor Yellow }
     }
-    Start-LfoTurnContext $Prompt $kkmTurn
+    Start-LfoTurnContext $Prompt $kkmTurn ($standalone -and !$recentContext -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and
+        !(Test-ExplicitMemoryIntentPrompt $Prompt) -and !(Test-ExplicitCorrectionPrompt $Prompt))
     $knowledgeProject=if ($kkmTurn) { [pscustomobject]@{Id=$kkmTurn.ProjectId;Provider='kkm';Corpus='kkm';Policy=$script:LfoTurnContext.ProjectEvidence.Policy} } else { $script:LfoProject }
     if ($script:LfoImportActive) {
         try {

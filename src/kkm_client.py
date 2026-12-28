@@ -345,7 +345,7 @@ def kiwix_article(result, args, request, need):
                                     revision=read['revision']))
             out['details'].append(dict(locator=loc, origin=origin, title=row['title'], section=p['section'],
                                        paragraph=p['paragraph'], offset=p['offset'], links=p['links']))
-        out['covered'] = matches_need(need or args['q'], parts)
+        out['covered'] = bool(terms(need) - terms(row['title'])) and matches_need(need, parts)
         if not out['covered']:
             out.update(status='partial', omission=out.get('omission') or 'KKM_PARTIAL')
         return out
@@ -356,9 +356,9 @@ def kiwix_article(result, args, request, need):
 def wiki_read(args, request, native, legacy):
     """Same kkm.evidence/1 projection on both transports. No locator from the model."""
     if __package__:
-        from .kkm_evidence import exact, passages, matches_need
+        from .kkm_evidence import exact, passages, matches_need, terms
     else:
-        from kkm_evidence import exact, passages, matches_need
+        from kkm_evidence import exact, passages, matches_need, terms
 
     title, need = args['q'], args['need']
     title = title.strip().replace('_', ' ')
@@ -453,7 +453,7 @@ def wiki_read(args, request, native, legacy):
                              locator=address, source_id=loc['edition_id'], scope='kkm/wikipedia', revision=r['revision']))
             details.append(dict(locator=loc, origin=origin, title=data['title'], section=p['section'],
                                 paragraph=p['paragraph'], offset=p['offset'], links=p['links']))
-    covered = matches_need(need, data['fragments'])
+    covered = bool(terms(need) - terms(title)) and matches_need(need, data['fragments'])
     return dict(status='partial' if partial else 'complete', hits=hits, details=details, covered=covered,
                 stores=sorted(stores), omission='KKM_PARTIAL' if partial else None)
 
@@ -557,11 +557,7 @@ def run(payload):
         result = request('knowledge', args, timeout)
         article = branch == 'kiwix' and payload.get('article') is True
         out = kiwix_article(result, args, request, payload.get('need', '')) if article else project(result, branch, args['limit'])
-        if not article and branch != 'wikipedia' and out.get('hits'):
-            import re
-            words = set(re.findall(r'\w+', args['q'].casefold()))
-            out['covered'] = bool(words and any(words <= set(re.findall(r'\w+', h['text'].casefold()))
-                                               for h in out['hits']))
+        # Index terms alone only establish relevance. Leave coverage to adaptive planning.
         if result['status'] != 'failed':
             parts = states(result['data']['results'][branch])
             stores = {p['store'] for p in parts if 'store' in p} | set(out.get('stores', []))

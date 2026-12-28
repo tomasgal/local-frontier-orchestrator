@@ -631,16 +631,15 @@ function Get-RelevantDataContext([string]$Query,$Core=$null) {
         return ''
     }
 
-    $rows = @(Get-ConversationRows)
-    if ($rows.Count -le $script:MemoryRecentTurns) { return '' }
-
-    $olderCount = $rows.Count - $script:MemoryRecentTurns
-    $older = @($rows | Select-Object -First $olderCount)
     $terms = @(Get-RetrievalQueryTerms $Query $Core)
     if ($terms.Count -eq 0) { return '' }
+    $rows = @(Get-ConversationRows)
+    if ($rows.Count -le $script:MemoryRecentTurns) { return '' }
+    $olderCount = $rows.Count - $script:MemoryRecentTurns
 
     $scored = @()
-    foreach ($row in $older) {
+    for ($i=0; $i -lt $olderCount; $i++) {
+        $row=$rows[$i]
         $u = ConvertTo-SearchText ([string]$row.user)
         $a = ConvertTo-SearchText (Get-LfoHistoricalAssistantText $row)
         $score = 0
@@ -827,7 +826,7 @@ function Get-LfoRelevantCurrentL2([string]$Query) {
 }
 
 # One read-only L0/L1/recent-message snapshot per turn. Post-write state is rebuilt.
-function Start-LfoTurnContext([string]$Query,$KkmTurn=$null) {
+function Start-LfoTurnContext([string]$Query,$KkmTurn=$null,[bool]$SelfContained=$false) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $evidenceOnly = $script:LfoProject.Policy -ceq 'EVIDENCE_ONLY'
     $scoped = $script:LfoProject.Policy -ceq 'SCOPED'
@@ -842,7 +841,7 @@ function Start-LfoTurnContext([string]$Query,$KkmTurn=$null) {
     $l3Seconds = 0.0
     $useL3 = $false
 
-    if (!$evidenceOnly -and $script:L3ReadEnabled -and
+    if (!$evidenceOnly -and !$SelfContained -and $script:L3ReadEnabled -and
         -not (Test-DeclarativeStateUpdatePrompt $Query) -and
         (Get-Command Get-LfoL3RuntimeContextPlan -ErrorAction SilentlyContinue)) {
         $l3Sw = [Diagnostics.Stopwatch]::StartNew()
@@ -859,6 +858,12 @@ function Start-LfoTurnContext([string]$Query,$KkmTurn=$null) {
         $l2 = [pscustomobject]@{ Text=''; Count=0; CandidateKeys=0; Status='excluded_by_policy'; Error=$null }
         $l3.Status = 'excluded_by_policy'
         $l2Seconds = 0.0
+    } elseif ($SelfContained -and !$scoped) {
+        # Keep working constraints and recent turns. No historical lookup for a standalone request.
+        $memory=Get-MemoryCoreContextData
+        $l2=[pscustomobject]@{Text='';Count=0;CandidateKeys=0;Status='not_requested';Error=$null}
+        $l3.Status='not_requested'
+        $l2Seconds=0.0
     } elseif ($useL3) {
         $memory = if ($scoped) { $emptyMemory } else { Get-MemoryCoreContextData }
         $retrieved = [string]$l3.L0Text
@@ -939,6 +944,8 @@ function Start-LfoTurnContext([string]$Query,$KkmTurn=$null) {
         L2EvidenceText = [string]$l2.Text
         RetrievedOldData = [string]$memory.RetrievedOldData
         RecentMessages = $recent
+        RecentText = $null
+        HistoryProjection = $null
         Stats = $stats
         Metacognitive = $null
         ContextPlacement = 'Default'
@@ -956,7 +963,7 @@ function Start-LfoTurnContext([string]$Query,$KkmTurn=$null) {
                     # An explicitly selected typed KG delegates relevance to its bounded planner (NONE allowed).
                     $memoryRecords=@()
                     if (!$KkmTurn -and $useL3 -and $l3.Status -ceq 'ok' -and !$evidenceOnly -and $l3.PSObject.Properties['Selected']) {
-                        $memoryRecords=@($l3.Selected)
+                        $memoryRecords=$script:LfoTurnContext.MemorySources
                     }
                     $knowledge = Invoke-LfoProjectKnowledgePlan $turn $Query $binding.Policy -MemoryRecords $memoryRecords -MemoryScope $scopeId
                 } elseif (!(Test-DeclarativeStateUpdatePrompt $Query)) {
@@ -967,7 +974,7 @@ function Start-LfoTurnContext([string]$Query,$KkmTurn=$null) {
             }
         }
         $selection = if ($knowledge.PSObject.Properties['Selection']) { $knowledge.Selection } else { Select-LfoEvidenceContext -Policy $binding.Policy -ProjectId $binding.Id -Records $knowledge.Items }
-        $evidence = [pscustomobject]@{ Policy=$binding.Policy; Status=$knowledge.Status; Items=$selection.Items; Omission=$knowledge.Omission
+        $evidence = [pscustomobject]@{ Policy=$binding.Policy; Status=$knowledge.Status; Projection=$null; Items=$selection.Items; Omission=$knowledge.Omission
             ScopeDrops=$selection.ScopeDrops; RoleDrops=$selection.RoleDrops; BudgetDrops=$selection.BudgetDrops; DuplicateDrops=$selection.DuplicateDrops
             PlannedCapability=$knowledge.PlannedCapability }
         if ($knowledge.PSObject.Properties['Adaptive']) { $evidence | Add-Member -NotePropertyName Adaptive -NotePropertyValue $knowledge.Adaptive }
@@ -984,12 +991,16 @@ function Start-LfoTurnContext([string]$Query,$KkmTurn=$null) {
     Add-LfoTurnPhase -Phase 'context_assembly' -Kind 'retrieval' -WallSeconds $sw.Elapsed.TotalSeconds -InputChars $Query.Length
 }
 
-function Get-LfoTurnMemoryBlock([string]$Query = '') {
-    if ($null -ne $script:LfoTurnContext -and
-        [string]$script:LfoTurnContext.Query -ceq $Query) {
-        return [string]$script:LfoTurnContext.MemoryBlock
-    }
-    return Get-MemoryContextBlock $Query
+function Get-LfoTurnMemoryBlock([string]$Query = '',[switch]$IncludeRecent) {
+    $turn=$script:LfoTurnContext
+    $current=$turn -and $turn.Query -ceq $Query
+    if ($current -and $IncludeRecent -and $turn.HistoryProjection) { return $turn.HistoryProjection }
+    $block=if ($current) { [string]$turn.MemoryBlock } else { Get-MemoryContextBlock $Query }
+    if (!$IncludeRecent) { return $block }
+    $recent=Get-RecentConversationText -ExcludeLastUser
+    $text="PERSISTENT CONVERSATION MEMORY:`n$block`n`nRECENT CONVERSATION:`n$recent"
+    if ($current -and $turn.PSObject.Properties['HistoryProjection']) { $turn.HistoryProjection=$text }
+    return $text
 }
 
 function Get-LfoTurnRetrievedOldData([string]$Query = '') {
@@ -1365,6 +1376,8 @@ Do not derive L2 operations from old STATE, PENDING, RELEVANT OLD DATA, CURRENT 
 }
 
 function Get-RecentConversationText([switch]$ExcludeLastUser) {
+    $turn=$script:LfoTurnContext
+    if ($ExcludeLastUser -and $null -ne $turn.RecentText) { return $turn.RecentText }
     $items = @(Get-LfoTurnRecentMessages)
 
     if ($ExcludeLastUser -and $items.Count -gt 0 -and [string]$items[-1].role -eq 'user') {
@@ -1382,7 +1395,9 @@ function Get-RecentConversationText([switch]$ExcludeLastUser) {
         $role = ([string]$m.role).ToUpperInvariant()
         $lines += ("{0}: {1}" -f $role, [string]$m.content)
     }
-    return ($lines -join "`n`n")
+    $text=$lines -join "`n`n"
+    if ($ExcludeLastUser -and $turn -and $turn.PSObject.Properties['RecentText']) { $turn.RecentText=$text }
+    return $text
 }
 
 function Invoke-QwenMemoryCall(

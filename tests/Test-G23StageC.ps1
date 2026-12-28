@@ -14,7 +14,7 @@ $reg.kkm.Operations.KKM_SEARCH.Execute={
         @{project_id='test';corpus='kkm';source_id='book';revision='3';locator="page$i";scope='kkm/kiwix'
           text="Relevant record $i";attribution='KKM kiwix';polarity='UNSPECIFIED';modality='REPORTED'}
     }
-    [pscustomobject]@{Status='OK';Hits=$hits;Covered=$false}
+    [pscustomobject]@{Status='OK';Hits=@($hits | Select-Object -First $request.Limit);Covered=$false}
 }
 $plan={
     param($messages,$format,$state)
@@ -39,3 +39,20 @@ foreach($q in 'Where is Place?', 'Prefer Wikipedia first for Place.', 'Search Wi
     }
 }
 'PASS authorized fallback, explicit restriction, useful overlapping records'
+
+$reg.kkm.Operations.KKM_EVIDENCE.Execute={
+    $hit=@{project_id='test';corpus='kkm';source_id='wiki';revision='1';locator='lead';scope='kkm/wikipedia'
+           text='Place is a village.';attribution='KKM wikipedia';polarity='UNSPECIFIED';modality='REPORTED'}
+    [pscustomobject]@{Status='OK';Hits=@($hit);Covered=$false}
+}
+$script:reads=0
+$repeat={
+    param($messages,$format,$state)
+    [pscustomobject]@{message=@{content='{"capability":"KKM_EVIDENCE","arguments":{"entity":"Place","need":"location","limit":1}}'};done_reason='stop'}
+}
+$r=Invoke-LfoAdaptiveRetrieval (New-LfoKnowledgeTurn $reg test kkm kkm) 'Where is Place?' SCOPED $repeat -MaxRounds 2
+if ($script:reads -ne 1 -or $r.Status -ne 'PARTIAL' -or $r.Items.Count -ne 2 -or
+    !$r.Items[0].provenance.content_sha256 -or $r.Adaptive.rounds[1].plan.arguments.branch -ne 'kiwix') {
+    throw 'Topic-only evidence must survive bounded alternate retrieval'
+}
+'PASS uncovered topic, repeated plan, bounded alternate branch and provenance'

@@ -202,27 +202,22 @@ function Add-LfoProjectEvidenceMessages([object[]]$Messages, $Evidence, $Project
     if ($Project) {
         $result[0].content += ' The KG selection applies only to this turn. Historical KG labels and prior answers identify earlier retrieval contexts; they are not current source evidence. Do not silently attribute earlier material to the active corpus. When comparing corpora, distinguish earlier discussion from current retrieval.'
     }
-    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    $view = foreach ($item in $Evidence.Items) {
-        if ($item.scope -like 'kkm/*' -and $item.provenance.provider -ceq 'kkm') {
-            $record=Get-LfoCompactKkmRecord $item
-            # Coalesce only identical projections. L0 and literal delivery keep every ID.
-            $key=ConvertTo-Json @($item.id,$item.provenance.content_sha256,$item.scope,$item.provenance.revision,$item.role,$item.origin,$item.polarity,$item.modality,$item.attribution,$item.provenance.locator,$item.provenance.references) -Depth 5 -Compress
-            if ($item.provenance.content_sha256 -and !$seen.Add($key)) { continue }
-            if ($compactKkm -and $item.role -ceq 'SOURCE_EVIDENCE' -and $item.origin -eq 2 -and
-                $item.modality -ceq 'REPORTED' -and $item.polarity -ceq 'UNSPECIFIED' -and
-                !$item.provenance.references -and $item.provenance.content_sha256 -and $item.provenance.locator) {
-                $record=[ordered]@{locator=$item.provenance.locator;reported=$item.text}
-            }
-            $record
-        } else { $item }
+    # Selection already resolved duplicate IDs and conflicts. The allocator replaces
+    # Items when trimming, so only reuse a projection for the same turn and packet.
+    $packet=$Evidence.Projection
+    if (!$packet -or ![object]::ReferenceEquals($packet.Items,$Evidence.Items) -or $packet.Compact -ne $compactKkm) {
+        $view = foreach ($item in $Evidence.Items) {
+            if ($item.scope -like 'kkm/*' -and $item.provenance.provider -ceq 'kkm') {
+                Get-LfoCompactKkmRecord $item $compactKkm
+            } else { $item }
+        }
+        $packet=@{Items=$Evidence.Items;Compact=$compactKkm;Json=(ConvertTo-Json -InputObject @($view) -Depth 6 -Compress)}
+        if ($Evidence.Query) { $packet.Operation=Get-LfoEvidenceOperation $Evidence.Items $Evidence.Query }
+        if ($Evidence.PSObject.Properties['Projection']) { $Evidence.Projection=$packet }
     }
-    $json = ConvertTo-Json -InputObject @($view) -Depth 6 -Compress
+    $json=$packet.Json
     $data = @{ role='user'; content=('Project evidence (quoted JSON):' + "`n" + $json + "`nRetrieval: " + $Evidence.Status + '; role omissions: ' + [int]$Evidence.RoleDrops + '; budget omissions: ' + [int]$Evidence.BudgetDrops) }
-    if ($Evidence.Query) {
-        $computed=Get-LfoEvidenceOperation $Evidence.Items $Evidence.Query
-        if ($computed) { $result[0].content += " $computed" }
-    }
+    if ($packet.Operation) { $result[0].content += ' '+$packet.Operation }
     if ($Project) { $data.content += "`nCurrent retrieval selection: " + (Get-LfoKgTurnLabel $Project) }
     @($result[0..($result.Count-2)]) + @($data,$result[-1])
 }
