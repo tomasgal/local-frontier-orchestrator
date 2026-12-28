@@ -6,10 +6,10 @@ param([Parameter(Mandatory,ParameterSetName='Acceptance')][ValidateSet('UMA','GP
  [Parameter(Mandatory)][string]$Model,
  [ValidateRange(1,10)][int]$Repeats=2,[ValidateRange(4096,65536)][int]$Context=4096,
  [ValidateSet('1x','1.5x','2x','4x','8x')][string]$Multiplier='1x',
- [ValidateRange(0,32768)][int]$MaxTokens=0,[switch]$Baseline,[switch]$LocalControl,[switch]$Research,[switch]$Consolidated)
+ [ValidateRange(0,32768)][int]$MaxTokens=0,[switch]$Baseline,[switch]$LocalControl,[switch]$Research,[switch]$Consolidated,[Parameter(ParameterSetName='Acceptance')][switch]$Coverage)
 $ErrorActionPreference='Stop'
-$source='7a8a9f978d49a2a317a81020d7afc5a4d937e106'
-$digest='31c7d532ff1e6b9518d8022a185a8b20fc5c38919253ac6703d5390f26bca839'
+$source='bfba33ab371d108affb72672b23bf988abf4f65c'
+$digest='d1a668e547a9e9a860ed8ee7da4ec7fac07267d3381d2bd415dca7c22a20136f'
 $zip=Join-Path $PSScriptRoot 'LFO-9.7.4.1.zip'
 if ($MemoryBenchmark -and ($Model -cne 'qwen3.5:4b' -or $PSBoundParameters.Count -ne 2)) { 'HOLD use -MemoryBenchmark -Model qwen3.5:4b';exit 2 }
 if ($Baseline) {
@@ -271,18 +271,25 @@ $env:LFO_RUNTIME_DEVICE=$device
 $env:LFO_L4_ENABLED='0'
 $results=@()
 Write-Output "Isolated DEV results $dir"
-if ($Consolidated -and ($LocalControl -or $Baseline -or $Research -or $Multiplier -ne '1x')) { 'HOLD use standalone RC6 suite'; exit 2 }
+if ($Coverage) {
+    if ($Baseline -or $Research -or $LocalControl -or $Consolidated) { 'HOLD use standalone coverage mode'; exit 2 }
+    $Repeats=1
+}
+if ($Consolidated -and ($LocalControl -or $Baseline -or $Research -or $Multiplier -ne '1x')) { 'HOLD use standalone RC7 suite'; exit 2 }
 if ($Consolidated) { $rc3=Get-Content -LiteralPath "$PSScriptRoot/RC3-reference.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
 $controlOnly=$LocalControl
 $pairs=if($LocalControl){'00'}else{'00','01','10','11'}
 $question=if($LocalControl){'Reply with the single word ORBIT'}else{'What is the maximum speed of Concorde?'}
 foreach($run in 1..$Repeats){
-$cases=@($pairs)
+$cases=if($Coverage){'comparison','single'}else{@($pairs)}
 if ($Consolidated -and $run -eq 1) {
     $cases+=@('auto','off')
     if ($MaxTokens -ne 1024) { $cases+='recovery' }
 }
 foreach($case in $cases){
+    if ($Coverage) {
+        $question=if($case -eq 'comparison'){'Compare the maximum speeds of Concorde and Tu-144.'}else{'What is the maximum speed of Tu-144?'}
+    }
     $LocalControl=$controlOnly -or $case -eq 'off'
     $pair=switch($case){'auto'{'00'} 'off'{'00'} 'recovery'{'11'} default{$case}}
     $limit=if($case -eq 'auto'){0}elseif($case -eq 'recovery'){1024}else{$MaxTokens}
@@ -362,6 +369,24 @@ foreach($case in $cases){
             $turns[0].route -ceq 'LOCAL' -and !$turns[0].routing.project_context.selected -and
             !@($turns[0].dev4_phases | Where-Object phase -eq knowledge_planning).Count
     }
+    if ($Coverage) {
+        $ar=$project.adaptive
+        $final=[string]$trace.final_answer
+        $single=$case -eq 'single'
+        $gaps=@($ar.rounds | Select-Object -Last 1 | ForEach-Object {$_.missing})
+        $checks.calls=$ar.retrieval_rounds -in (2..10) -and $phases[0].success -and $ar.planner_steps -le 10
+        $checks.coverage=$project.status -eq 'PARTIAL' -and $ar.stop_reason -ne 'NEED_MATCHED' -and 'Tu-144' -in $gaps -and
+            $final.Contains('Requested evidence missing for: Tu-144.') -and $final -notmatch 'Space Shuttle|no data exists'
+        $checks.source=$project.selected.Count -eq $(if($single){0}else{1}) -and ($single -or $checks.source)
+        if ($single) {
+            $checks.complete=$trace.answer_seconds -gt 0 -and $trace.answer_seconds -le $budget -and !$gen -and $final.Contains('Model synthesis withheld')
+            $checks.synthesis=!$answer -and $final -notmatch '\d\s*(?:km/h|mph|kn|mach)'
+            $checks.modes=!$mode.thinking -and !$mode.streaming
+            $checks.bounds=!@($phases|Where-Object {!$_.success -or $_.prompt_eval_count -le 0 -or $_.eval_count -gt 512}).Count
+        } else {
+            $checks.synthesis=$checks.synthesis -and $answer -match 'Tu-144' -and $answer -match 'not|missing|unavailable|insufficient|lack|cannot'
+        }
+    }
     $retried=$gen.attempts.Count -eq 2
     if ($limit) { $checks.ceiling=$gen.effective_tokens -le $limit }
     if ($think -and !$Baseline) {
@@ -386,6 +411,13 @@ foreach($case in $cases){
         assembly_seconds=$trace.dev4_context.assembly_seconds;seconds=$trace.answer_seconds;cli_seconds=$clock.Elapsed.TotalSeconds
         data_bytes=(Get-ChildItem "$root/data" -Recurse -File|Measure-Object Length -Sum).Sum
         status=$project.status;reason=$trace.routing.execution.reason;failed=$failed;pass=!$failed.Count}
+    if ($Coverage) {
+        $result.question=$question
+        $result.answer=$trace.final_answer
+        $result.stop=$ar.stop_reason
+        $result.rounds=@($ar.rounds | Select-Object round,plan,status,added,missing,covered_objects)
+        $result.provenance=@($project.selected | ForEach-Object {$_.provenance})
+    }
     if ($Consolidated -and $case -in $pairs) {
         $prior=@($rc3 | Where-Object { $_.model -ceq $model -and $_.context -eq $ctx -and $_.pair -eq $pair -and $_.run -eq $run -and $_.limit -eq $limit })
         if ($prior.Count -eq 1) {
