@@ -1,10 +1,10 @@
 # Local Frontier Orchestrator (LFO)
 
-[Release notes and rollback](docs/RELEASE-v9.7.4.2.md) · [Optional offline knowledge](docs/OFFLINE-KNOWLEDGE-SETUP.md)
+[Release notes and rollback](docs/RELEASE-v9.7.4.3.md) · [Optional offline knowledge](docs/OFFLINE-KNOWLEDGE-SETUP.md)
 
 **Local-first AI orchestration and an open-source research platform for epistemic mediation, human–AI interaction, and evidence-grounded reasoning.**
 
-[Latest immutable release: v9.7.4.2](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.4.2) · [Apache-2.0](LICENSE) · [Research programme](docs/research/README.md) · [Documentation](docs/README.md) · [Citation](CITATION.cff)
+[Latest immutable release: v9.7.4.3](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.4.3) · [Apache-2.0](LICENSE) · [Research programme](docs/research/README.md) · [Documentation](docs/README.md) · [Citation](CITATION.cff)
 
 LFO runs language models locally through Ollama, maintains persistent, evidence-linked memory, and can selectively delegate tasks to a frontier AI provider. It is designed for sustained local assistance, document and corpus analysis, and experiments on the reliability of human–AI reasoning.
 
@@ -20,35 +20,35 @@ The project has two complementary purposes: a usable Windows AI environment and 
 | GPU | Discrete GPU with compatible Ollama; reference 4B model |
 | UMA | Unified-memory systems; compatible native Ollama and an existing reference model store required; NPU optional |
 
-Review [Install-LFO9742.ps1](https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.2/Install-LFO9742.ps1) before running it. Each command verifies the installer SHA-256. The verified installer checks the runtime ZIP against its pinned SHA-256 before extraction.
+Review [Install-LFO9743.ps1](https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.3/Install-LFO9743.ps1) before running it. Each command verifies the installer SHA-256. The verified installer checks the runtime ZIP against its pinned SHA-256 before extraction.
 
-Use **64-bit Windows PowerShell 5.1**. From a 32-bit process, launch %SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe. Close LFO sessions and use the same device profile for upgrades. The installer accepts a fresh installation or the pinned v9.7.4.1 source. See the [migration sequence](docs/INSTALL-v9.7.4.md#migration-sequence) for earlier releases.
+Use **64-bit Windows PowerShell 5.1**. From a 32-bit process, launch %SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe. Close LFO sessions and use the same device profile for upgrades. The installer accepts a fresh installation or a direct upgrade from either pinned source, v9.7.4.1 or v9.7.4.2. See the [migration sequence](docs/INSTALL-v9.7.4.md#migration-sequence) for earlier releases.
 
-Manual acceptance on MS1/35B covered selective KKM use, adaptive fallback, cold start and evidence-based synthesis. Live 4B acceptance and full installation migration of v9.7.4.2 remain unverified. Source selection, attribute coverage and latency have [known limitations](docs/RELEASE-v9.7.4.2.md#acceptance-and-known-limitations).
+Manual acceptance on MS1 with `qwen3.5:4b` confirmed an executable Wikipedia plan, retained evidence, a factually correct synthesis and the updated CLI. See [acceptance and known limitations](docs/RELEASE-v9.7.4.3.md#acceptance-and-known-limitations) for the existing Stage A failure, coverage, source selection and latency.
 
 ### CPU bootstrap
 
 ```powershell
-& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid())); try { $u='https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.2'; $w="$d\Install-LFO9742.ps1"; $z="$d\LFO-9.7.4.2.zip"; Invoke-WebRequest -UseBasicParsing "$u/Install-LFO9742.ps1" -OutFile $w; Invoke-WebRequest -UseBasicParsing "$u/LFO-9.7.4.2.zip" -OutFile $z; if((Get-FileHash $w).Hash -ine 'a17298c2657d515c381b22f200cd29d3fd4749c02c894adcdcf9ccf799876a69'){throw 'Installer SHA-256 mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile CPU -PublishedUtc 2026-12-28T12:56:51Z -DistributionCommit 5b8d789f7c33f1b004e655b54f2637efb9d5a3a7; if($LASTEXITCODE){throw "Bootstrap failed ($LASTEXITCODE)"} } finally { Remove-Item -LiteralPath $w,$z -Force -ErrorAction SilentlyContinue; $d.Delete() } }
+& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid())); try { $u='https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.3'; $w="$d\Install-LFO9743.ps1"; $z="$d\LFO-9.7.4.3.zip"; Invoke-WebRequest -UseBasicParsing "$u/Install-LFO9743.ps1" -OutFile $w; Invoke-WebRequest -UseBasicParsing "$u/LFO-9.7.4.3.zip" -OutFile $z; if((Get-FileHash $w).Hash -ine '95271f73d6f947c4f8b7d389cd2987f0ffa15085dabd127553692a1f91bdc81d'){throw 'Installer SHA-256 mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile CPU -PublishedUtc 2026-12-28T17:17:57Z -DistributionCommit ed9347c765c87878be93473c9cd294fc5b4d6935; if($LASTEXITCODE){throw "Bootstrap failed ($LASTEXITCODE)"} } finally { Remove-Item -LiteralPath $w,$z -Force -ErrorAction SilentlyContinue; $d.Delete() } }
 ```
 
 ### GPU bootstrap
 
 ```powershell
-& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid())); try { $u='https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.2'; $w="$d\Install-LFO9742.ps1"; $z="$d\LFO-9.7.4.2.zip"; Invoke-WebRequest -UseBasicParsing "$u/Install-LFO9742.ps1" -OutFile $w; Invoke-WebRequest -UseBasicParsing "$u/LFO-9.7.4.2.zip" -OutFile $z; if((Get-FileHash $w).Hash -ine 'a17298c2657d515c381b22f200cd29d3fd4749c02c894adcdcf9ccf799876a69'){throw 'Installer SHA-256 mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile GPU -PublishedUtc 2026-12-28T12:56:51Z -DistributionCommit 5b8d789f7c33f1b004e655b54f2637efb9d5a3a7; if($LASTEXITCODE){throw "Bootstrap failed ($LASTEXITCODE)"} } finally { Remove-Item -LiteralPath $w,$z -Force -ErrorAction SilentlyContinue; $d.Delete() } }
+& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid())); try { $u='https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.3'; $w="$d\Install-LFO9743.ps1"; $z="$d\LFO-9.7.4.3.zip"; Invoke-WebRequest -UseBasicParsing "$u/Install-LFO9743.ps1" -OutFile $w; Invoke-WebRequest -UseBasicParsing "$u/LFO-9.7.4.3.zip" -OutFile $z; if((Get-FileHash $w).Hash -ine '95271f73d6f947c4f8b7d389cd2987f0ffa15085dabd127553692a1f91bdc81d'){throw 'Installer SHA-256 mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile GPU -PublishedUtc 2026-12-28T17:17:57Z -DistributionCommit ed9347c765c87878be93473c9cd294fc5b4d6935; if($LASTEXITCODE){throw "Bootstrap failed ($LASTEXITCODE)"} } finally { Remove-Item -LiteralPath $w,$z -Force -ErrorAction SilentlyContinue; $d.Delete() } }
 ```
 
 ### UMA bootstrap
 
 ```powershell
-& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid())); try { $u='https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.2'; $w="$d\Install-LFO9742.ps1"; $z="$d\LFO-9.7.4.2.zip"; Invoke-WebRequest -UseBasicParsing "$u/Install-LFO9742.ps1" -OutFile $w; Invoke-WebRequest -UseBasicParsing "$u/LFO-9.7.4.2.zip" -OutFile $z; if((Get-FileHash $w).Hash -ine 'a17298c2657d515c381b22f200cd29d3fd4749c02c894adcdcf9ccf799876a69'){throw 'Installer SHA-256 mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile UMA -PublishedUtc 2026-12-28T12:56:51Z -DistributionCommit 5b8d789f7c33f1b004e655b54f2637efb9d5a3a7; if($LASTEXITCODE){throw "Bootstrap failed ($LASTEXITCODE)"} } finally { Remove-Item -LiteralPath $w,$z -Force -ErrorAction SilentlyContinue; $d.Delete() } }
+& { $ErrorActionPreference='Stop'; $d=New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid())); try { $u='https://github.com/tomasgal/local-frontier-orchestrator/releases/download/v9.7.4.3'; $w="$d\Install-LFO9743.ps1"; $z="$d\LFO-9.7.4.3.zip"; Invoke-WebRequest -UseBasicParsing "$u/Install-LFO9743.ps1" -OutFile $w; Invoke-WebRequest -UseBasicParsing "$u/LFO-9.7.4.3.zip" -OutFile $z; if((Get-FileHash $w).Hash -ine '95271f73d6f947c4f8b7d389cd2987f0ffa15085dabd127553692a1f91bdc81d'){throw 'Installer SHA-256 mismatch'}; & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File $w -Profile UMA -PublishedUtc 2026-12-28T17:17:57Z -DistributionCommit ed9347c765c87878be93473c9cd294fc5b4d6935; if($LASTEXITCODE){throw "Bootstrap failed ($LASTEXITCODE)"} } finally { Remove-Item -LiteralPath $w,$z -Force -ErrorAction SilentlyContinue; $d.Delete() } }
 ```
 
 [Privacy Advisor](docs/LFO_CONFIG_V97.md#privacy-advisor) ships OFF. It can mask parts of delegated prompts. Identifying details may survive and Codex can read accessible files. Use LOCAL for sensitive material.
 
 Start LFO with `lfo` after installation. Use `/config` to configure the runtime, `/model` to select a model, and `/restart` to apply restart-required settings without clearing persistent memory.
 
-[Getting started](docs/GETTING_STARTED.md) · [Pinned installation and upgrade details](docs/RELEASE-v9.7.4.2.md) · [Previous release](docs/RELEASE-v9.7.4.1.md)
+[Getting started](docs/GETTING_STARTED.md) · [Pinned installation and upgrade details](docs/RELEASE-v9.7.4.3.md) · [Previous release](docs/RELEASE-v9.7.4.2.md)
 
 ## Capabilities
 
@@ -59,7 +59,7 @@ Start LFO with `lfo` after installation. Use `/config` to configure the runtime,
 - **Runtime control:** configurable model, context and generation budgets, hardware profiles and persistent settings.
 - **Research instrumentation:** versioned experimental profiles, replay tooling, structured evaluations and separation of findings from factual memory.
 
-The [v9.7.4.2 release note](docs/RELEASE-v9.7.4.2.md) explains the current changes. Actual model, hardware and backend compatibility constrain available features.
+The [v9.7.4.3 release note](docs/RELEASE-v9.7.4.3.md) explains the current changes. Actual model, hardware and backend compatibility constrain available features.
 
 ## Architecture
 
@@ -149,7 +149,7 @@ These demonstrators are not independently validated philological editions or pro
 
 The research record preserves versioned protocols, frozen release tags, development evidence, matched comparisons and negative results. See [research and reproducibility resources](docs/research/README.md).
 
-Use [CITATION.cff](CITATION.cff) for the archived software citation and report the exact release, model, configuration and source revision used in an experiment. The [Zenodo software DOI 10.5281/zenodo.23373391](https://doi.org/10.5281/zenodo.23373391) identifies **v9.6.2**, not v9.7.4.2. See [dissemination](docs/DISSEMINATION.md) for additional publications.
+Use [CITATION.cff](CITATION.cff) for the archived software citation and report the exact release, model, configuration and source revision used in an experiment. The [Zenodo software DOI 10.5281/zenodo.23373391](https://doi.org/10.5281/zenodo.23373391) identifies **v9.6.2**, not v9.7.4.3. See [dissemination](docs/DISSEMINATION.md) for additional publications.
 
 ## Security and privacy
 
