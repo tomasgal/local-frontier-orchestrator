@@ -312,6 +312,10 @@ def kiwix_article(result, args, request, need):
     out['hits'] = []
     branch = result['data']['results']['kiwix']
     rows = branch['response']['data']['items']
+    import re
+    # Short prefixes of model designations are dropped by terms(). A number
+    # alone (e.g. a speed) must not select a different article.
+    codes = re.findall(r'(?i)\b[a-z]{1,12}[-\u2010-\u2015]\d+[a-z]*\b', args['q'])
     wanted = terms(args['q'])
     for row in rows[:min(2, args['limit'])]:
         loc = row['locator']
@@ -328,6 +332,9 @@ def kiwix_article(result, args, request, need):
             raise ValueError()
         parts = passages(body, args['q']+' '+need, 4, prose_only=True)
         parts = [p for p in parts if wanted and 2*len(wanted & terms(p['text'])) >= len(wanted)][:min(args['limit'], 2)]
+        if codes:
+            parts = [p for p in parts if any(re.search(r'(?i)\b' + re.escape(code) + r'\b',
+                                                      row['title'] + ' ' + p['text']) for code in codes)]
         if not parts:
             continue
         if len(parts) > 1:

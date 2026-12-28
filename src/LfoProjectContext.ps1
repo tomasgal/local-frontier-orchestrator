@@ -124,6 +124,9 @@ function New-LfoKgDelivery($Evidence, $Project, [AllowEmptyString()][string]$Ans
     if($blocked){$lines.Add(('Retrieved {0} validated records, not admitted to the model because the context budget cannot fit evidence and minimum generation. Source delivery only; model synthesis withheld.' -f $items.Count))}
     $lines.Add(('Omissions: provider={0}; scope={1}; role={2}; budget={3}; duplicate={4}.' -f $(if ($Evidence.Omission) {$Evidence.Omission} else {'none'}),[int]$Evidence.ScopeDrops,[int]$Evidence.RoleDrops,[int]$Evidence.BudgetDrops,[int]$Evidence.DuplicateDrops))
     if ($Evidence.PSObject.Properties['Adaptive'] -and $Evidence.Adaptive) {
+        if ($Evidence.Adaptive.rounds.Count -and $Evidence.Adaptive.rounds[-1].missing) {
+            $lines.Add('Requested evidence missing for: '+($Evidence.Adaptive.rounds[-1].missing -join ', ')+'.')
+        }
         $lines.Add(('Adaptive retrieval: rounds={0}/{1}; planner_steps={2}; stop={3}.' -f $Evidence.Adaptive.retrieval_rounds,$Evidence.Adaptive.max_rounds,$Evidence.Adaptive.planner_steps,$Evidence.Adaptive.stop_reason))
     }
     if ($Evidence.Status -cne 'OK' -or $Evidence.ScopeDrops -or $Evidence.RoleDrops -or $Evidence.BudgetDrops) {
@@ -217,6 +220,10 @@ function Add-LfoProjectEvidenceMessages([object[]]$Messages, $Evidence, $Project
     }
     $json=$packet.Json
     $data = @{ role='user'; content=('Project evidence (quoted JSON):' + "`n" + $json + "`nRetrieval: " + $Evidence.Status + '; role omissions: ' + [int]$Evidence.RoleDrops + '; budget omissions: ' + [int]$Evidence.BudgetDrops) }
+    if ($Evidence.Adaptive.rounds.Count -and $Evidence.Adaptive.rounds[-1].missing) {
+        $data.content += "`nMissing evidence for: "+($Evidence.Adaptive.rounds[-1].missing -join ', ')
+        $result[0].content += ' For each missing value say "not established by the retrieved excerpts". Never claim that no data exists. Do not guess missing values or rank incomplete comparisons.'
+    }
     if ($packet.Operation) { $result[0].content += ' '+$packet.Operation }
     if ($Project) { $data.content += "`nCurrent retrieval selection: " + (Get-LfoKgTurnLabel $Project) }
     @($result[0..($result.Count-2)]) + @($data,$result[-1])
