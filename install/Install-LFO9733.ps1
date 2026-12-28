@@ -10,6 +10,13 @@ param(
     [switch]$LaunchExisting,
     [switch]$CompleteExisting
 )
+if (![Environment]::Is64BitProcess -or $PSVersionTable.PSEdition -ne 'Desktop' -or
+    $PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+    throw 'Run this installer under 64-bit Windows PowerShell 5.1.'
+}
+$nativeSystem=[Environment]::SystemDirectory
+$nativePowerShell=Join-Path $nativeSystem 'WindowsPowerShell\v1.0\powershell.exe'
+$env:Path="$nativeSystem;$nativeSystem\WindowsPowerShell\v1.0;$env:Path"
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 # The wrapper and its base installer are supported on Windows PowerShell 5.1.
@@ -85,20 +92,35 @@ function Resolve-UmaOllama {
     return [pscustomobject]@{Executable=$exe;ModelsDirectory=[IO.Path]::GetFullPath([string]$store[0])}
 }
 function Stop-ProductionDatabase([string]$Root) {
-    $db=(Join-Path $Root 'data/surreal/observations.db').Replace('\','/')
-    $owners=@(Get-CimInstance Win32_Process -Filter "Name='surreal.exe'" | Where-Object {
-        $_.CommandLine -and $_.CommandLine.Replace('\','/').IndexOf($db,[StringComparison]::OrdinalIgnoreCase) -ge 0
-    })
-    foreach($owner in $owners){
-        Stop-Process -Id $owner.ProcessId -ErrorAction Stop
-        Wait-Process -Id $owner.ProcessId -Timeout 30 -ErrorAction SilentlyContinue
-        if(Get-Process -Id $owner.ProcessId -ErrorAction SilentlyContinue){throw 'Production database process is still running.'}
+    $db=(Join-Path ([IO.Path]::GetFullPath($Root)) 'data/surreal/observations.db').Replace('\','/')
+    $pattern='(?:^|[\s"''])(?:rocksdb://)?'+[regex]::Escape($db)+'(?=$|[\s"''])'
+    $findOwners={
+        Get-CimInstance Win32_Process -Filter "Name='surreal.exe'" -ErrorAction Stop | Where-Object {
+            $_.CommandLine -and $_.CommandLine.Replace('\','/') -match $pattern
+        }
     }
+    foreach($owner in @(& $findOwners)){
+        $process=Get-Process -Id $owner.ProcessId -ErrorAction SilentlyContinue
+        if(!$process){continue}
+        try {
+            # Pin the handle before rechecking identity to avoid PID reuse.
+            $null=$process.Handle
+            $same=@(& $findOwners | Where-Object {
+                $_.ProcessId -eq $owner.ProcessId -and $_.CreationDate -eq $owner.CreationDate
+            })
+            if(!$same.Count -or $process.HasExited){continue}
+            $process.Kill()
+            if(!$process.WaitForExit(30000)){throw 'Database did not stop.'}
+        } catch {
+            if(!$process.HasExited){throw}
+        } finally { $process.Dispose() }
+    }
+    if(@(& $findOwners).Count){throw 'Database still owns the installation datastore.'}
 }
 function Copy-BackupTree([string]$From,[string]$To) {
     if(!(Test-Path -LiteralPath $From -PathType Container)){return}
     if(@(Get-ChildItem -LiteralPath $From -Recurse -Force -Attributes ReparsePoint -ErrorAction Stop).Count){throw ('Linked files require explicit backup: '+$From)}
-    & robocopy.exe $From $To /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /XJ /NFL /NDL /NJH /NJS /NP | Out-Host
+    & "$nativeSystem\robocopy.exe" $From $To /E /COPY:DAT /DCOPY:DAT /R:1 /W:1 /XJ /NFL /NDL /NJH /NJS /NP | Out-Host
     $code=$LASTEXITCODE
     if($code -ge 8){throw ('Backup copy failed: '+$From+' exit='+$code)}
 }
@@ -141,7 +163,7 @@ function Register-LfoCommand {
     if($InstallRoot -ine (Join-Path $env:LOCALAPPDATA 'LFO')){return}
     $dir=Join-Path $InstallRoot 'launch'
     $shim=Join-Path $dir 'lfo.cmd'
-    $lines=@('@echo off','powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0LFO.ps1" -InstallRoot "%~dp0.." %*','exit /b %ERRORLEVEL%')
+    $lines=@('@echo off','set "LFO_PS=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"','if defined PROCESSOR_ARCHITEW6432 set "LFO_PS=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"','"%LFO_PS%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0LFO.ps1" -InstallRoot "%~dp0.." %*','exit /b %ERRORLEVEL%')
     [IO.File]::WriteAllLines($shim,[string[]]$lines,[Text.Encoding]::ASCII)
     $userPath=[Environment]::GetEnvironmentVariable('Path','User')
     if(($userPath -split ';') -notcontains $dir){
@@ -186,7 +208,7 @@ if($LaunchExisting -or $CompleteExisting){
     }
     Write-Host ('BOOTSTRAP_EXISTING_READY '+$Profile+' '+$source)
     if(!$PreflightOnly -and !$SkipLaunch){
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $entry -Device $Profile -Priority High -InstallRoot $InstallRoot
+        & $nativePowerShell -NoProfile -ExecutionPolicy Bypass -File $entry -Device $Profile -Priority High -InstallRoot $InstallRoot
         if($LASTEXITCODE -ne 0){throw 'Installed launcher failed.'}
     }
     return
@@ -301,16 +323,19 @@ try{
         Stop-ProductionDatabase $InstallRoot
         $backupRoot=Join-Path (Join-Path $env:LOCALAPPDATA 'Archive') ('LFO-rollback-'+(Get-Date -Format yyyyMMdd-HHmmss)+'-'+[guid]::NewGuid().ToString('N').Substring(0,8))
         $null=New-Item -ItemType Directory -Path $backupRoot -Force
-        foreach($name in 'config','launch','data','app'){
+        $managedApp=Join-Path $InstallRoot 'app'
+        $maintenance=$previousState.LFO.RuntimeContract -ceq 'v9.7.3' -and $oldApp -ieq $managedApp
+        if (!$maintenance -and ([IO.Path]::GetPathRoot($oldApp) -ine [IO.Path]::GetPathRoot($backupRoot) -or
+            ((Get-Item -LiteralPath $oldApp -Force).Attributes -band [IO.FileAttributes]::ReparsePoint))) {
+            throw 'Application rollback requires an ordinary directory on the archive volume.'
+        }
+        foreach($name in 'config','launch','data'){
             Copy-BackupTree (Join-Path $InstallRoot $name) (Join-Path $backupRoot $name)
         }
-        if($oldApp -ine (Join-Path $InstallRoot 'app')){
-            Copy-BackupTree $oldApp (Join-Path $backupRoot (Split-Path -Leaf $oldApp))
-        }
         Write-Host ('Cold rollback snapshot: '+$backupRoot)
-        $managedApp=Join-Path $InstallRoot 'app'
-        # Maintenance on a standard v9.7.3 installation needs no model or data migration.
-        if($previousState.LFO.RuntimeContract -ceq 'v9.7.3' -and $oldApp -ieq $managedApp){
+        if($maintenance){
+            # Only an in-place checkout needs an application copy.
+            Copy-BackupTree $managedApp (Join-Path $backupRoot 'app')
             $head=& git -C $managedApp rev-parse HEAD
             if($LASTEXITCODE -or $head -cne $previousState.SourceCommit){throw 'Installed checkout differs from state.'}
             $changes=@(& git -C $managedApp status --porcelain)
@@ -340,13 +365,16 @@ try{
             $committed=$true
             Write-Host ('BOOTSTRAP_PREPARED '+$Profile+' '+$source)
             if(!$SkipLaunch){
-                & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $InstallRoot 'launch/LFO.ps1') -Device $Profile -InstallRoot $InstallRoot
+                & $nativePowerShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $InstallRoot 'launch/LFO.ps1') -Device $Profile -InstallRoot $InstallRoot
                 if($LASTEXITCODE){throw 'Installed launcher failed.'}
             }
             return
         }
+        if(Test-Path -LiteralPath $managedApp){
+            if($managedApp -ine $oldApp){throw 'Unexpected second application directory.'}
+            Move-Item -LiteralPath $managedApp -Destination (Join-Path $backupRoot 'app')
+        }
         $mutationStarted=$true
-        if(Test-Path -LiteralPath $managedApp){Move-Item -LiteralPath $managedApp -Destination (Join-Path $backupRoot 'previous-app')}
     }
     $installerArgs=@('-NoProfile','-ExecutionPolicy','Bypass','-File',$tmp,'-SourceRef',$source,'-Profile',$Profile,'-InstallRoot',$InstallRoot,'-SkipLaunch')
     if($reuseUmaAlias){$installerArgs+='-SkipModelPull'}
@@ -354,7 +382,7 @@ try{
     if($ExportDirectory){$installerArgs+=@('-ExportDirectory',$ExportDirectory)}
     # Invoke the console executable synchronously; do not wait on its service tree
     # or depend on a Process object's ExitCode after it has terminated.
-    & powershell.exe @installerArgs
+    & $nativePowerShell @installerArgs
     $installerExit=$LASTEXITCODE
     if($null -eq $installerExit -or $installerExit -ne 0){throw ('Base installer failed: '+$installerExit)}
     $statePath=Join-Path $InstallRoot 'config/install-state.json'
@@ -396,12 +424,12 @@ try{
     if($previousState -and $oldApp -ine $state.AppRoot){
         $bindingText=($state|ConvertTo-Json -Depth 20)+[IO.File]::ReadAllText($state.LFO.ConfigPath)+[IO.File]::ReadAllText((Join-Path $InstallRoot 'config/user-settings.json'))
         if($bindingText.Replace('\\','\').IndexOf($oldApp,[StringComparison]::OrdinalIgnoreCase) -ge 0){throw 'Migrated configuration still references the previous application path.'}
-        Move-Item -LiteralPath $oldApp -Destination (Join-Path $backupRoot 'previous-version-app')
+        Move-Item -LiteralPath $oldApp -Destination (Join-Path $backupRoot (Split-Path -Leaf $oldApp))
     }
     $committed=$true
     Write-Host ('BOOTSTRAP_PREPARED '+$Profile+' '+$source+' G2='+$state.LFO.G2RuntimeEnabled)
     Write-Host 'Fresh-host live acceptance is separate. CPU/GPU have deterministic G2 but no auxiliary model or active semantic G2; verify actual device placement.'
-    if(!$SkipLaunch){& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $InstallRoot 'launch/LFO.ps1') -Device $Profile -Priority High -InstallRoot $InstallRoot;if($LASTEXITCODE -ne 0){throw 'Installed launcher failed.'}}
+    if(!$SkipLaunch){& $nativePowerShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $InstallRoot 'launch/LFO.ps1') -Device $Profile -Priority High -InstallRoot $InstallRoot;if($LASTEXITCODE -ne 0){throw 'Installed launcher failed.'}}
 }catch{
     if($mutationStarted -and !$committed){
         $failure=$_
@@ -413,10 +441,12 @@ try{
                 $live=Join-Path $InstallRoot $name
                 $saved=Join-Path $backupRoot $name
                 if(Test-Path -LiteralPath $live){Move-Item -LiteralPath $live -Destination (Join-Path $failedRoot $name)}
-                Copy-BackupTree $saved $live
+                if($name -eq 'app' -and !$maintenance){
+                    if($oldApp -ieq $managedApp){Move-Item -LiteralPath $saved -Destination $live}
+                }else{Copy-BackupTree $saved $live}
             }
             if($oldApp -ine (Join-Path $InstallRoot 'app') -and !(Test-Path -LiteralPath $oldApp)){
-                Copy-BackupTree (Join-Path $backupRoot (Split-Path -Leaf $oldApp)) $oldApp
+                Move-Item -LiteralPath (Join-Path $backupRoot (Split-Path -Leaf $oldApp)) -Destination $oldApp
             }
             Write-Warning ('Previous application, config and data restored. Snapshot: '+$backupRoot)
         }catch{

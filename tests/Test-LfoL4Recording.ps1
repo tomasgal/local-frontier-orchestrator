@@ -90,8 +90,16 @@ try {
     $script:queries.Clear();$next=$script:RuntimeState.next_turn_id
     # Exercise the real slash-command loop, with one manual command then a
     # sentinel at the next prompt. Any accidental inference dispatch fails.
-    $loops=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.WhileStatementAst] -and
-        $node.Extent.Text.Contains('Read-Host "LFO>"')},$false))
+    $loops=@(foreach($statement in $ast.EndBlock.Statements){
+        $body=if($statement -is [Management.Automation.Language.TryStatementAst] -and $statement.Finally){
+            $statement.Body.Statements
+        }else{$statement}
+        $body | Where-Object {
+            $_ -is [Management.Automation.Language.WhileStatementAst] -and
+            $_.Body.Find({param($cmd) $cmd -is [Management.Automation.Language.CommandAst] -and
+                $cmd.GetCommandName() -eq 'Read-Host' -and $cmd.CommandElements[1].Value -eq 'LFO>'},$false)
+        }
+    })
     Check ($loops.Count -eq 1) 'interactive loop wiring'
     $loop=$loops[0]
     $display=& {

@@ -57,6 +57,9 @@ function Get-LfoTurnEvidenceStatus($Context,[string]$Provider,[object[]]$Phases,
             $events.Add($(if (!$planners[$index].success) {'local planner FAILED'} elseif ($r.status -in @('INVALID_PLAN','PLAN_UNAVAILABLE')) {"local planner $($r.status)"} else {'local planner OK'}))
             $index++
         }
+        if ($r.failure_code -cin 'TIMEOUT','TRANSPORT','INVALID_PLAN','MODEL_ERROR','PLANNER_FAILURE') {
+            $events.Add("planner cause $($r.failure_code)")
+        }
         if ($ev.Adaptive -and !$r.dispatched) {
             if ($r.status -eq 'NOT_REQUESTED') {
                 if ($Provider -eq 'kkm' -and !$ev.Adaptive.retrieval_rounds) { $events.Add('KKM not needed') }

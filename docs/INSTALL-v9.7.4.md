@@ -2,6 +2,34 @@
 
 Use 64-bit Windows PowerShell 5.1. Take an independent cold backup and close LFO sessions. Keep available space for both an application snapshot and the data backup. Review the scripts before running them. Never use an installation root that contains unrelated data.
 
+## Migration sequence
+
+Start at the installed release and keep its device profile. Each step validates the previous runtime, source and data bindings. Use the wrapper for the destination release.
+
+| From | To | Wrapper |
+| --- | --- | --- |
+| v9.7.2 | v9.7.3.2 | Install-LFO9732.ps1 |
+| v9.7.3.2 | v9.7.3.3 | Install-LFO9733.ps1 |
+| v9.7.3.3 | v9.7.4 | Install-LFO974.ps1 |
+| v9.7.4 | v9.7.4.1 | Install-LFO9741.ps1 |
+| v9.7.4.1 | v9.7.4.2 | Install-LFO9742.ps1 |
+
+The verified sequence ends at v9.7.4.1. The [v9.7.4.2 upgrade](RELEASE-v9.7.4.2.md) supports that source. Its full installation migration and live 4B acceptance remain unverified. The commands below target v9.7.4 only.
+
+Check the installed source and profile after each successful step. Maintenance releases can share a RuntimeVersion. The v9.7.4 migration accepts either quotation style for the top-level PSD1 literal.
+
+Open the native shell from PowerShell before starting the wrapper.
+
+~~~powershell
+if (![Environment]::Is64BitOperatingSystem) { throw '64-bit Windows required' }
+$dir=if ([Environment]::Is64BitProcess) { 'System32' } else { 'Sysnative' }
+& "$env:SystemRoot\$dir\WindowsPowerShell\v1.0\powershell.exe" -NoProfile
+~~~
+
+The development wrappers use native System32 Robocopy and stop only SurrealDB bound to this installation's observations.db. Close clients before migration. Stop on any ownership or shutdown error. The v9.7.4 and v9.7.4.1 development wrappers and the v9.7.4.2 installer move the original application once into original-app on the same volume. Use original-app as the app directory for rollback. Keep the matching configuration and launchers together. Leave existing archives, unique files and user data intact.
+
+The commands and hashes below identify the published immutable assets. Those downloads do not include changes made later to development wrappers or tests. Keep each wrapper with its corresponding verified distribution.
+
 ## Files and approval
 
 Keep Deploy-LFO974.ps1, Install-LFO974.ps1, LFO-9.7.4.zip and Test-LFO974.ps1 together. Run the commands below from their directory. Verify SHA256SUMS against an independently trusted copy before execution. The wrapper SHA-256 is 829da8e092b19089f0093e4cda873aa32942c66582936c19ef21963ed3aa73bf. The wrapper pins both the runtime commit and the archive digest. It extracts the base installer from that verified ZIP. No branch fetch or unpinned installer is needed.

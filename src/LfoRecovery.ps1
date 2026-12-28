@@ -27,7 +27,7 @@ function Invoke-LfoRecovery {
           $Observed=@{context=0},[int]$Ceiling=0,[string]$Digest,[string]$JobKey,
           [Threading.CancellationToken]$Cancel=[Threading.CancellationToken]::None,
           $History=[Collections.ArrayList]::new(),
-          $Directory=(Join-Path $env:LOCALAPPDATA 'LFO-Recovery\incidents'),$ThinkingRecovery=$null,[switch]$PlannerRetry)
+          $Directory=(Join-Path $env:LOCALAPPDATA 'LFO-Recovery\incidents'),$ThinkingRecovery=$null,[switch]$PlannerRetry,[ValidateRange(0,90)][int]$StartupSeconds=0)
     Set-StrictMode -Off
     $timer=[Diagnostics.Stopwatch]::StartNew()
     $req=ConvertFrom-Json -InputObject $Json -ErrorAction Stop
@@ -50,7 +50,8 @@ function Invoke-LfoRecovery {
         try{
             if ($resilient -or $planner) {
                 $entry.thinking=$req.think
-                $attemptMs=if ($i -eq 1) { [int][Math]::Floor($remaining*0.75) } else { $remaining }
+                $loadMs=if ($planner) { [Math]::Min($remaining,$StartupSeconds*1000) } else { 0 }
+                $attemptMs=if ($i -eq 1) { $loadMs+[int][Math]::Floor(($remaining-$loadMs)*0.75) } else { $remaining }
                 if ($attemptMs -lt 1000) { throw [TimeoutException]::new('Attempt deadline') }
                 $r=& $Send $Json $attemptMs $Cancel
             } else { $r=& $Send $Json $remaining $Cancel }

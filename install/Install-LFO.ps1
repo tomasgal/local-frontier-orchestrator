@@ -13,6 +13,13 @@ param(
     [switch]$SkipLaunch
 )
 
+if (![Environment]::Is64BitProcess -or $PSVersionTable.PSEdition -ne 'Desktop' -or
+    $PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+    throw 'Run this installer under 64-bit Windows PowerShell 5.1.'
+}
+$nativeSystem=[Environment]::SystemDirectory
+$nativePowerShell=Join-Path $nativeSystem 'WindowsPowerShell\v1.0\powershell.exe'
+$env:Path="$nativeSystem;$nativeSystem\WindowsPowerShell\v1.0;$env:Path"
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -332,7 +339,7 @@ if(-not $codexPath){
         Info ("Codex installer received: {0} bytes; verifying SHA-256..." -f (Get-Item -LiteralPath $codexInstaller).Length)
         $actualCodexInstallerSHA256 = Get-Sha256 $codexInstaller
         Assert-Lfo ($actualCodexInstallerSHA256 -ceq $CodexInstallerSHA256) 'Codex installer SHA-256 mismatch: refusing to execute unverified installer.'
-        $installProc=Start-Process powershell.exe -Wait -PassThru -NoNewWindow -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$codexInstaller)
+        $installProc=Start-Process $nativePowerShell -Wait -PassThru -NoNewWindow -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$codexInstaller)
         Assert-Lfo ($installProc.ExitCode -eq 0) "OpenAI Codex installer exited with code $($installProc.ExitCode)."
     } finally {
         Remove-Item -LiteralPath $codexInstaller -Force -ErrorAction SilentlyContinue
@@ -943,7 +950,7 @@ $l4Acceptance='SKIPPED'
 if(-not $SkipL4Acceptance){
     Step 'Run deterministic L4 recording acceptance (accepted v9.6.1 semantics)'
     $acceptScript=Join-Path $AppRoot 'tests\Test-LfoL4Recording.ps1'
-    $acceptProc=Start-Process powershell.exe -Wait -PassThru -NoNewWindow -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$acceptScript,'-SurrealBinary',$surrealExe)
+    $acceptProc=Start-Process $nativePowerShell -Wait -PassThru -NoNewWindow -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$acceptScript,'-SurrealBinary',$surrealExe)
     Assert-Lfo ($acceptProc.ExitCode -eq 0) ("L4 recording acceptance failed with exit code "+$acceptProc.ExitCode)
     $l4Acceptance='PASS'
     Info 'L4 recording acceptance: release suite PASS.'
@@ -985,9 +992,9 @@ foreach($name in @('lfo-config.ps1','lfo-config.cmd','shi.ps1')){
 $cpuBat=Join-Path $LaunchRoot 'Start-LFO-CPU.bat'
 $gpuBat=Join-Path $LaunchRoot 'Start-LFO-GPU.bat'
 $umaBat=Join-Path $LaunchRoot 'Start-LFO-UMA.bat'
-$cpuBatText="@echo off`r`npowershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0Start-LFO-CPU.ps1`"`r`nexit /b %ERRORLEVEL%`r`n"
-$gpuBatText="@echo off`r`npowershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0Start-LFO-GPU.ps1`"`r`nexit /b %ERRORLEVEL%`r`n"
-$umaBatText="@echo off`r`npowershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0Start-LFO-UMA.ps1`"`r`nexit /b %ERRORLEVEL%`r`n"
+$cpuBatText="@echo off`r`n`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0Start-LFO-CPU.ps1`"`r`nexit /b %ERRORLEVEL%`r`n"
+$gpuBatText="@echo off`r`n`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0Start-LFO-GPU.ps1`"`r`nexit /b %ERRORLEVEL%`r`n"
+$umaBatText="@echo off`r`n`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`" -NoLogo -NoProfile -ExecutionPolicy Bypass -File `"%~dp0Start-LFO-UMA.ps1`"`r`nexit /b %ERRORLEVEL%`r`n"
 [IO.File]::WriteAllText($cpuBat,$cpuBatText,[Text.Encoding]::ASCII)
 [IO.File]::WriteAllText($gpuBat,$gpuBatText,[Text.Encoding]::ASCII)
 [IO.File]::WriteAllText($umaBat,$umaBatText,[Text.Encoding]::ASCII)
@@ -1038,7 +1045,7 @@ if($SkipLaunch){
     $selectedLauncher = Join-Path $installedLaunchDir $selectedLauncherName
     Write-Host ("Starting LFO/Qwen with the selected {0} profile..." -f $Profile) -ForegroundColor Cyan
     try {
-        Start-Process powershell.exe -WindowStyle Normal -ArgumentList @('-NoLogo','-NoProfile','-NoExit','-ExecutionPolicy','Bypass','-File',('"'+$selectedLauncher+'"')) | Out-Null
+        Start-Process $nativePowerShell -WindowStyle Normal -ArgumentList @('-NoLogo','-NoProfile','-NoExit','-ExecutionPolicy','Bypass','-File',('"'+$selectedLauncher+'"')) | Out-Null
     } catch {
         Warn ("Installation completed, but automatic LFO/Qwen launch failed: "+$_.Exception.Message)
         Write-Host ("Start it manually from: "+$selectedLauncher) -ForegroundColor Yellow

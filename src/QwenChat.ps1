@@ -1338,12 +1338,12 @@ function Get-LfoPhaseSeconds([int]$Ceiling) {
     [Math]::Min([int]$seconds,$Ceiling)
 }
 
-function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][int]$TimeoutSec=600,[switch]$PlannerRetry) {
+function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][int]$TimeoutSec=600,[switch]$PlannerRetry,[int]$StartupSeconds=0) {
     # Before nested PRE, telemetry, replay or any transport.
     Assert-LfoModelRequest $Body
     if ($lfoTurnDeadline -and $turnSeconds -gt $standardSeconds -and $standardSeconds) {
         # Local scope only. The first attempt and recovery share this deadline.
-        $lfoTurnDeadline=[Math]::Min([long]$lfoTurnDeadline,([Diagnostics.Stopwatch]::GetTimestamp()+[long]$standardSeconds*[Diagnostics.Stopwatch]::Frequency))
+        $lfoTurnDeadline=[Math]::Min([long]$lfoTurnDeadline,([Diagnostics.Stopwatch]::GetTimestamp()+[long]($standardSeconds+$StartupSeconds)*[Diagnostics.Stopwatch]::Frequency))
     }
     $main=$requested=$effective=$retryPlan=$firstAttemptDeadline=$null
     if ($Phase -cin @('local_generation','answer_recovery','frontier_synthesis') -and $script:Config.LocalGeneration.ThinkingMultiplier) {
@@ -1520,7 +1520,7 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
             $response = $replay
         } else {
             $callHistory=[Collections.ArrayList]::new()
-            $response=Invoke-LfoRecovery -PlannerRetry:$PlannerRetry -ThinkingRecovery $retryPlan -History $callHistory -Json $Body -Phase $Phase -Seconds (Get-LfoPhaseSeconds $TimeoutSec) -Send {
+            $response=Invoke-LfoRecovery -StartupSeconds $StartupSeconds -PlannerRetry:$PlannerRetry -ThinkingRecovery $retryPlan -History $callHistory -Json $Body -Phase $Phase -Seconds (Get-LfoPhaseSeconds $TimeoutSec) -Send {
                 param($payload,$remainingMs)
                 if ($lfoTurnDeadline) { $TimeoutSec=Get-LfoPhaseSeconds ([Math]::Min($TimeoutSec,[int][Math]::Ceiling($remainingMs/1000))) }
                 if ($retryPlan -or $PlannerRetry) {
@@ -1551,6 +1551,14 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
         $success = $true
         return $response
     } catch {
+        if ($Phase -eq 'knowledge_planning' -and $callHistory.Count) {
+            $attempt=$callHistory[-1]
+            $code=if ($attempt.network -eq 'Timeout' -or $attempt.status -in 408,504 -or $attempt.failure -eq 'DEADLINE') {'TIMEOUT'}
+                elseif (!$attempt.status -or $attempt.status -in 429,502,503) {'TRANSPORT'}
+                elseif ($attempt.failure -in 'INCOMPLETE','LENGTH_LIMIT') {'INVALID_PLAN'}
+                else {'MODEL_ERROR'}
+            $_.Exception.GetBaseException().Data['LfoPlanner']=$code
+        }
         if ($p144Call) { $p144Call.error = $_.Exception.Message }
         throw
     } finally {
@@ -1594,6 +1602,7 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
 # Planning is only invoked by explicitly active projects with advertised capabilities.
 # Use the existing loopback model transport and telemetry; no second orchestrator.
 function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[object[]]$MemoryRecords=@(),[string]$MemoryScope) {
+    $planningTurn=$Turn
     $generate = {
         param($messages,$format,$adaptive)
         $timeout=600
@@ -1622,24 +1631,37 @@ function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[ob
             options=@{num_predict=512;temperature=0.0}}
         if ($adaptive -and $adaptive.PlanningBudget) { $adaptive.PlanningBudget.api_attempted=$true }
         $retry=$Turn.Provider -ceq 'kkm' -and $adaptive.Round -eq 1 -and $lfoTurnDeadline -and !$script:LfoP143Session -and !$script:LfoP144Session
-        $response=Invoke-LfoChatApi -PlannerRetry:$retry -Phase 'knowledge_planning' -Body (ConvertTo-Json -InputObject $body -Depth 12 -Compress) -TimeoutSec $timeout
+        # Only the first nonresident request gets startup headroom. Charge all
+        # elapsed time except the backend's measured, bounded load duration.
+        $startup=0
+        if ($retry -and !$script:LfoM03Capacity.Verified) {
+            $startup=90
+            $timeout=[Math]::Min(600,$timeout+$startup)
+            $lfoTurnDeadline=$lfoTurnDeadline+[long]$startup*[Diagnostics.Stopwatch]::Frequency
+        }
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        $response=Invoke-LfoChatApi -StartupSeconds $startup -PlannerRetry:$retry -Phase 'knowledge_planning' -Body (ConvertTo-Json -InputObject $body -Depth 12 -Compress) -TimeoutSec $timeout
+        if ($startup) {
+            $seconds=[Math]::Min([double]$startup,[Math]::Min($clock.Elapsed.TotalSeconds,[double]$response.load_duration/1e9))
+            if ($seconds -gt 0) {
+                $ticks=[long]($seconds*[Diagnostics.Stopwatch]::Frequency)
+                $adaptive | Add-Member NoteProperty LoadTicks $ticks
+                $planningTurn | Add-Member NoteProperty LoadTicks $ticks
+            }
+        }
         if ($adaptive -and $adaptive.PlanningBudget -and $response) {
             $adaptive.PlanningBudget.prompt_eval_count=$response.prompt_eval_count
             $adaptive.PlanningBudget.eval_count=$response.eval_count
         }
         return $response
     }
-    $history = @(if ($Turn.Provider -cne 'kkm') { Get-LfoKgPlanningHistory $script:Messages $Query $Policy })
+    $history = @(Get-LfoKgPlanningHistory $script:Messages $Query $Policy)
     $max=Get-LfoAdaptiveMaxRounds $script:Config.AdaptiveRetrieval
     if ($Turn.Provider -ceq 'kkm') {
         $max=[Math]::Min(10,[int]$max)
         if ($lfoTurnDeadline) {
             # Keep part of the shared allowance for synthesis from already admitted evidence.
             $reserve=$lfoSynthesisReserve
-            if (!$script:LfoM03Capacity.Verified -and !$script:LfoP143Session -and !$script:LfoP144Session) {
-                # Cold planner may use half the synthesis reserve for one transport retry.
-                $reserve=[Math]::Ceiling($reserve/2)
-            }
             $Turn | Add-Member NoteProperty DeadlineTicks ($lfoTurnDeadline-[long]$reserve*[Diagnostics.Stopwatch]::Frequency)
         }
     }
@@ -2477,7 +2499,7 @@ function Invoke-Qwen([string]$Prompt) {
         !$script:LfoP143Session -and !$script:LfoP144Session -and $env:LFO_RUNTIME_BATCH -ne '1' -and (Test-LfoSelfContainedTurn $Prompt)
     if ($script:LfoIntegratedRouting -and $script:LfoUserRegistry -and !$script:LfoP143Session -and !$script:LfoP144Session -and
         !$script:LfoImportActive -and (!$script:LfoProject -or $script:LfoProject.Provider -ceq 'kkm') -and
-        !$standalone -and
+        !$standalone -and !($activeMetaPre -and $metaTurn.pre.external_need -ceq 'A' -and !$metaTurn.pre.scan_truncated) -and
         $original.decision.selected_route -ceq 'LOCAL' -and $metaAuthority.kind -notin @('DENIED_PROMPT_PROHIBITION','SCOPED_PROHIBITION') -and
         (Test-LfoProjectLocalEndpoint $BaseUri) -and !(Test-ExplicitMemoryIntentPrompt $Prompt) -and !(Test-ExplicitCorrectionPrompt $Prompt)) {
         try {
@@ -2491,6 +2513,7 @@ function Invoke-Qwen([string]$Prompt) {
     }
     Start-LfoTurnContext $Prompt $kkmTurn ($standalone -and !$recentContext -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and
         !(Test-ExplicitMemoryIntentPrompt $Prompt) -and !(Test-ExplicitCorrectionPrompt $Prompt))
+    if ($kkmTurn.LoadTicks) { $lfoTurnDeadline+=$kkmTurn.LoadTicks }
     $knowledgeProject=if ($kkmTurn) { [pscustomobject]@{Id=$kkmTurn.ProjectId;Provider='kkm';Corpus='kkm';Policy=$script:LfoTurnContext.ProjectEvidence.Policy} } else { $script:LfoProject }
     if ($script:LfoImportActive) {
         try {

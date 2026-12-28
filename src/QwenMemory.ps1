@@ -1010,7 +1010,7 @@ function Start-LfoTurnContext([string]$Query,$KkmTurn=$null,[bool]$SelfContained
                     # Declarative-state heuristics are not a retrieval intent classifier.
                     # An explicitly selected typed KG delegates relevance to its bounded planner (NONE allowed).
                     $memoryRecords=@()
-                    if (!$KkmTurn -and $useL3 -and $l3.Status -ceq 'ok' -and !$evidenceOnly -and $l3.PSObject.Properties['Selected']) {
+                    if ($useL3 -and $l3.Status -ceq 'ok' -and !$evidenceOnly -and $l3.PSObject.Properties['Selected']) {
                         $memoryRecords=$script:LfoTurnContext.MemorySources
                     }
                     $knowledge = Invoke-LfoProjectKnowledgePlan $turn $Query $binding.Policy -MemoryRecords $memoryRecords -MemoryScope $scopeId

@@ -15,19 +15,20 @@ $reg.kkm.Operations.KKM_EVIDENCE.Execute={
         return [pscustomobject]@{Status='PARTIAL';Hits=@();Omission='KKM_CANDIDATE'}
     }
     $hit=@{project_id='test';corpus='kkm';source_id='private-edition';revision='3';locator='Planet#p1:0'
-        text='The orbit is elliptical.';attribution='KKM wikipedia / Orbit';scope='kkm/wikipedia'
+        text=$(if ($script:covered) {'Orbit: elliptical.'} else {'The orbit is discussed.'});attribution='KKM wikipedia / Orbit';scope='kkm/wikipedia'
         polarity='UNSPECIFIED';modality='REPORTED'}
-    [pscustomobject]@{Status='OK';Hits=@($hit);Details=@(@{origin='outside-context';links=@('Orbit')});Covered=$script:covered}
+    [pscustomobject]@{Status='OK';Hits=@($hit);Details=@(@{origin='outside-context';links=@('Orbit')});Covered=$true}
 }
 $plan={
     param($messages,$format,$state)
     $script:plans++
     if($format.anyOf.properties.capability.enum -contains 'KKM_SEARCH'){throw 'Title search exposed'}
-    if($messages[0].content -cne $script:prefix -and $script:prefix){throw 'Changed prefix'}
-    $script:prefix=$messages[0].content
+    if($script:prefix -and !$messages[0].content.StartsWith($script:prefix)){throw 'Changed prefix'}
+    if (!$script:prefix) { $script:prefix=$messages[0].content }
     if(($messages|ConvertTo-Json -Depth 10) -match 'private-edition|outside-context'){throw 'Metadata in planner'}
     $entity=if($script:miss -and $state.Round -eq 1){'Ambiguous'}else{'Planet'}
     $argsPlan=@{capability='KKM_EVIDENCE';arguments=@{entity=$entity;need='orbit';limit=$state.Round}}
+    if ($state.Round -eq 1) { $argsPlan.needs=@('Planet|orbit') }
     [pscustomobject]@{message=@{content=($argsPlan|ConvertTo-Json -Compress)};done_reason='stop'}
 }
 function Invoke-StageATest {
@@ -44,9 +45,9 @@ $script:covered=$false
 $r=Invoke-StageATest
 if($r.Status -ne 'PARTIAL' -or $r.Adaptive.stop_reason -ne 'REPEATED_PLAN' -or $script:reads -ne 1 -or !$r.Items.Count){throw 'Duplicate read or dropped evidence'}
 $delivery=New-LfoKgDelivery $r @{Provider='kkm'} '' -SynthesisFailed
-if ($delivery.Answer -notmatch 'Synthesis failed' -or $delivery.Answer -notmatch 'elliptical' -or $delivery.Answer -match 'Model synthesis \(') { throw 'Misleading failed synthesis' }
+if ($delivery.Answer -notmatch 'Synthesis failed' -or $delivery.Answer -notmatch 'orbit is discussed' -or $delivery.Answer -match 'Model synthesis \(') { throw 'Misleading failed synthesis' }
 $delivery=New-LfoKgDelivery $r @{Provider='kkm'} 'Around 123 km/h.'
-if ($delivery.Answer -notmatch 'does not appear verbatim') { throw 'Unattributed measurement' }
+if ($delivery.Answer -match '123 km/h' -or $delivery.Answer -notmatch 'does not appear verbatim') { throw 'Unattributed measurement' }
 $script:miss=$script:covered=$true
 $r=Invoke-StageATest
 if($script:reads -ne 2 -or $r.Items.Count -ne 1 -or $r.Status -ne 'PARTIAL'){throw 'Candidate reformulation failed'}
@@ -61,4 +62,42 @@ $lfoTurnDeadline=[Diagnostics.Stopwatch]::GetTimestamp()+10L*[Diagnostics.Stopwa
 if((Get-LfoPhaseSeconds 300) -gt 10 -or (Get-LfoPhaseSeconds 2) -ne 2){throw 'Ceiling widened'}
 $lfoTurnDeadline=1L
 try{Get-LfoPhaseSeconds 600;throw 'Deadline ignored'}catch [TimeoutException]{}
+# A topical hit with a positive provider flag cannot close the original need.
+# Use the same registered dispatch path for the alternate article source.
+$reg=@{}
+Register-LfoKkmProvider $reg test @{FederatedRead=$true;Python=(Get-Command python.exe).Source;Branches=@('kiwix','wikipedia')}
+$reg.kkm.Operations.KKM_SEARCH.Execute={
+    param($request)
+    $script:searches++
+    [pscustomobject]@{Status='PARTIAL';Hits=@();Omission='KKM_CANDIDATE'}
+}
+$reg.kkm.Operations.KKM_EVIDENCE.Execute={
+    param($request)
+    $script:reads++
+    $hit=@{project_id='test';corpus='kkm';source_id='edition';revision='3';locator='Planet#p1:0'
+        text='Its orbit is elliptical.';attribution='KKM wikipedia / Orbit';scope='kkm/wikipedia'
+        polarity='UNSPECIFIED';modality='REPORTED'}
+    [pscustomobject]@{Status='OK';Hits=@($hit);Covered=$true}
+}
+$script:searches=$script:reads=0
+$r=Invoke-LfoAdaptiveRetrieval (New-LfoKnowledgeTurn $reg test kkm kkm) 'Describe the orbit of Planet.' SCOPED {
+    param($messages,$format,$state)
+    $p=switch ($state.Round) {
+        1 { @{capability='KKM_SEARCH';arguments=@{branch='kiwix';query='Planet';limit=2};needs=@('Planet|orbit')} }
+        2 {
+            if ('KKM_SEARCH' -in $format.anyOf.properties.capability.enum) { throw 'Unproductive branch still offered' }
+            @{capability='KKM_EVIDENCE';arguments=@{entity='Planet';need='orbit';limit=2}}
+        }
+        3 { @{capability='NONE';arguments=@{};support=@('elliptical|Its orbit is elliptical.')} }
+    }
+    [pscustomobject]@{message=@{content=($p|ConvertTo-Json -Compress)};done_reason='stop'}
+}
+if ($script:searches -ne 1 -or $script:reads -ne 1 -or $r.Adaptive.stop_reason -ne 'NEED_MATCHED' -or
+    $r.Adaptive.planner_steps -ne 3) { throw "Alternate source or passage binding failed: $($r.Adaptive.stop_reason)" }
+$delivery=New-LfoKgDelivery $r @{Provider='kkm'} 'Its orbit is not elliptical.'
+if ($delivery.Answer.Contains('not elliptical')) { throw 'Contradiction reached delivery' }
+$empty=[pscustomobject]@{Query='Rewrite the preceding text.';Policy='SCOPED';Status='PLAN_UNAVAILABLE';Items=@();Adaptive=$r.Adaptive}
+if (Test-LfoKgSkipSynthesis $empty) { throw 'Optional lookup blocked local answer' }
+$empty.Policy='EVIDENCE_ONLY'
+if (!(Test-LfoKgSkipSynthesis $empty)) { throw 'Explicit evidence-only policy bypassed' }
 Write-Output 'PASS Stage A deficit planning, reformulation, deduplication, provenance, early stop and shared deadlines'
