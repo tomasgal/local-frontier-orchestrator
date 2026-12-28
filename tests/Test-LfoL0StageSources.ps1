@@ -404,7 +404,7 @@ try {
     function Invoke-QwenSynthesis { Invoke-LfoChatApi -Phase 'frontier_synthesis' -Body (New-FixtureBody 'synthesis') }
     function Invoke-QwenMemoryNote { $script:Calls += 'memory'; throw 'Unexpected memory-model call' }
     $loops = @($ast.FindAll({param($node) $node -is [Management.Automation.Language.WhileStatementAst] -and
-        $node.Extent.Text.Contains('Read-Host "LFO>"')},$false))
+        $node.Extent.Text.Contains('Read-Host "LFO"')},$false))
     Assert ($loops.Count -eq 1) 'Expected exactly one interactive loop'
     $loop = $loops[0]
     $console = (& {

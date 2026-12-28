@@ -16,5 +16,5 @@ if((Get-LfoSlashCommandState '/restart') -cne 'VALID' -or (Get-LfoSlashCommandSt
 $commands=Get-LfoSlashCommands
 if($commands['/restart'].Usage -cne '/restart'){throw 'Restart help missing'}
 $chat=[IO.File]::ReadAllText((Join-Path $root 'src/QwenChat.ps1'))
-if(!$chat.Contains('Read-Host "LFO>"') -or $chat.Contains('Read-Host "Qwen>"')){throw 'Console prompt mismatch'}
+if(!$chat.Contains('Read-Host "LFO"') -or $chat.Contains('Read-Host "Qwen>"')){throw 'Console prompt mismatch'}
 Write-Host 'PASS restart syntax, slash admission and help (live lifecycle not exercised)'

@@ -97,7 +97,7 @@ try {
         $body | Where-Object {
             $_ -is [Management.Automation.Language.WhileStatementAst] -and
             $_.Body.Find({param($cmd) $cmd -is [Management.Automation.Language.CommandAst] -and
-                $cmd.GetCommandName() -eq 'Read-Host' -and $cmd.CommandElements[1].Value -eq 'LFO>'},$false)
+                $cmd.GetCommandName() -eq 'Read-Host' -and $cmd.CommandElements[1].Value -eq 'LFO'},$false)
         }
     })
     Check ($loops.Count -eq 1) 'interactive loop wiring'

@@ -117,6 +117,7 @@ $BaseUri = [string]$script:Config.BaseUri
 if ([string]::IsNullOrWhiteSpace($BaseUri)) {
     throw 'BaseUri is missing from QwenChat config.'
 }
+$startupContextMessage = $null
 # User settings affect only ordinary interactive main-model requests. Frozen
 # research sessions and batch profiles retain their original admission paths.
 if ($script:LfoUserRegistry -and !$P143Session -and !$P144Session -and $env:LFO_RUNTIME_BATCH -ne '1' -and !$env:LFO_EPISTEMIC_PROFILE) {
@@ -144,7 +145,7 @@ if ($script:LfoUserRegistry -and !$P143Session -and !$P144Session -and $env:LFO_
             $script:Config.LocalGeneration.Ctx1MaxTokens=$mx
             $script:Config.SynthesisGeneration.Ctx1MaxTokens=$mx
         }
-        Write-Host ('[CTX1 requested context='+$cx+'; model limit='+$(if($script:LfoCtx1.Supported){$script:LfoCtx1.Supported}else{'not queried'})+'; output maximum='+$mx+'; effective context checked at runtime]') -ForegroundColor DarkGray
+        $startupContextMessage = ('[CTX1 requested context='+$cx+'; model limit='+$(if($script:LfoCtx1.Supported){$script:LfoCtx1.Supported}else{'not queried'})+'; output maximum='+$mx+'; effective context checked at runtime]')
     }
 }
 if ($P143Session) {
@@ -268,6 +269,12 @@ Initialize-QwenMemoryConfiguration `
     $MemoryRecentContextMaxChars `
     $MemoryRetrievalMaxChars `
     $MemoryRetrievalMaxItems
+
+if ($env:LFO_STARTUP_BUILD_SHOWN -eq '1') {
+    if ($script:MemoryEnabled) { Write-Host ("Memory store:      {0}" -f $script:DataRoot) }
+    Write-Host ''
+}
+if ($startupContextMessage) { Write-Host $startupContextMessage -ForegroundColor DarkGray }
 
 function Expand-RuntimePolicy([string]$Template) {
     $currentLocalDate = (Get-Date).ToString('yyyy-MM-dd')
@@ -2539,7 +2546,7 @@ function Invoke-Qwen([string]$Prompt) {
     }
     $projectEvidence = $script:LfoTurnContext.ProjectEvidence
     if ($projectEvidence -and ($projectEvidence.Status -cin @('PARTIAL','TIMEOUT','UNAVAILABLE','INVALID_RESULT','INVALID_PLAN','PLAN_UNAVAILABLE','NO_ELIGIBLE_OPERATION','NO_PREDICATES') -or $projectEvidence.BudgetDrops -or $projectEvidence.RoleDrops)) {
-        Write-Host ('[Retrieval {0}: {1}; admitted={2}; exclusions={3}; reason={4}]' -f $knowledgeProject.Provider,$projectEvidence.Status,$projectEvidence.Items.Count,$projectEvidence.BudgetDrops,$projectEvidence.Omission) -ForegroundColor Yellow
+        Write-Host ('[Retrieval {0}: {1}; admitted={2}; budget_exclusions={3}; reason={4}]' -f $knowledgeProject.Provider,$projectEvidence.Status,$projectEvidence.Items.Count,$projectEvidence.BudgetDrops,$projectEvidence.Omission) -ForegroundColor Yellow
     }
     $mode = $script:LfoTurnRouteMode
     $pre = if ($script:LfoIntegratedRouting) { $original } else { Resolve-LfoPreRouting $Prompt $mode $script:LfoRouteMode }
@@ -3630,14 +3637,16 @@ if($script:LfoUserSettings['Models.G2.Variant'] -cin @('B','C')){
 $script:PolicyFingerprint = Get-PolicyFingerprint
 
 if ($script:LfoP143Session -or $script:LfoP144Session) { return }
+Write-Host ""
 Test-Ollama
 Write-Host ""
 $buildState=if($installedState){$installedState}else{@{LFO=@{RuntimeContract=$script:Config.RuntimeVersion}}}
 if($env:LFO_STARTUP_BUILD_SHOWN -ne '1'){
     Show-LfoStartupBuild (Get-LfoBuild $buildState (Split-Path -Parent $PSScriptRoot))
+    if ($script:MemoryEnabled) { Write-Host ("Memory store:      {0}" -f $script:DataRoot) }
 }
 Show-LfoPrivacyStatus $script:LfoUserSettings -Startup
-Write-Host "LFO local chat. Commands: /exit, /restart, /clear, /paste, /think on, /think off, /analyze, /epistemic, /files, /import, /export, /export-log, /route, /stream, /kg, /model, /config, /version, /help"
+Write-Host "LFO local chat. Commands: /help, /config, /model, /route, /think on, /think off, /clear, /restart, /exit, /paste, /stream, /kg, /version, /files, /import, /export, /export-log, /epistemic, /analyze"
 Write-Host ("Streaming: {0}; routing mode: {1}. /stream on|off; /route auto|local|frontier" -f $script:LfoStreamEnabled,$script:LfoRouteMode)
 Write-Host ("Frontier provider: {0} (read-only, max 1 call per user turn)" -f (Get-LfoFrontierSelection).Provider)
 Write-Host "Routing: hard freshness/web gate + local model ROUTE: LOCAL/FRONTIER (no Ollama tools)"
@@ -3647,7 +3656,6 @@ if ($script:MemoryEnabled) {
         $script:MemoryRecentTurns, $script:MemoryCompactionMaxPendingNotes, $script:MemoryCompactionMaxPendingChars, $script:MemoryNoteMaxChars, $script:MemoryStateMaxChars)
     Write-Host ("Exact-data retrieval: max {0} items / {1} chars" -f `
         $script:MemoryRetrievalMaxItems, $script:MemoryRetrievalMaxChars)
-    Write-Host ("Memory/log path: {0}" -f $script:DataRoot)
 }
 Write-Host ""
 
@@ -3757,10 +3765,10 @@ while ($true) {
         $prompt=$script:LfoImportQueue.Dequeue()
         $script:LfoImportIndex++
         Write-Host ("[import {0}/{1}]" -f $script:LfoImportIndex,$script:LfoImportTotal) -ForegroundColor Cyan
-        Write-Host ('LFO>: '+(ConvertTo-LfoSafeConsoleText $prompt)) -ForegroundColor DarkGray
+        Write-Host ('LFO: '+(ConvertTo-LfoSafeConsoleText $prompt)) -ForegroundColor DarkGray
     }else{
         $script:LfoImportQueue=$null
-        $prompt = Read-Host "LFO>"
+        $prompt = Read-Host "LFO"
     }
     if ($null -eq $prompt) { continue }
 

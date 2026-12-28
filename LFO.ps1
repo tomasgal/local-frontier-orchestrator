@@ -1579,14 +1579,14 @@ try {
 
         Write-Host ''
         Write-Host 'Local Frontier Orchestrator (LFO)' -ForegroundColor Cyan
-        Show-LfoStartupBuild (Get-LfoBuild $state $state.AppRoot)
-        Write-Host ("Install root: {0}" -f $resolvedInstallRoot)
-        Write-Host ("Device:      {0} (requested: {1})" -f $resolvedDevice,$requestedDevice)
-        Write-Host ("Model:       {0}" -f [string]$modelSpec.Model)
-        Write-Host ("Priority:    {0} (default: High)" -f $runtimePriority)
-        Write-Host ('L4:          ' + $l4Session.Status)
-        Write-Host ("Logs:        {0}" -f $logs)
         Write-Host ''
+        Show-LfoStartupBuild (Get-LfoBuild $state $state.AppRoot)
+        Write-Host ("Install root:      {0}" -f $resolvedInstallRoot)
+        Write-Host ("Device:            {0} (requested: {1})" -f $resolvedDevice,$requestedDevice)
+        Write-Host ("Model:             {0}" -f [string]$modelSpec.Model)
+        Write-Host ("Priority:          {0} (default: High)" -f $runtimePriority)
+        Write-Host ('L4:                ' + $l4Session.Status)
+        Write-Host ("Runtime logs:      {0}" -f $logs)
 
         $args = @(
             '-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$qwenAdapter,

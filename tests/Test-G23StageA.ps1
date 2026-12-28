@@ -28,7 +28,7 @@ $plan={
     if(($messages|ConvertTo-Json -Depth 10) -match 'private-edition|outside-context'){throw 'Metadata in planner'}
     $entity=if($script:miss -and $state.Round -eq 1){'Ambiguous'}else{'Planet'}
     $argsPlan=@{capability='KKM_EVIDENCE';arguments=@{entity=$entity;need='orbit';limit=$state.Round}}
-    if ($state.Round -eq 1) { $argsPlan.needs=@('Planet|orbit') }
+    if ($format.anyOf.properties.needs) { throw 'Duplicate article needs' }
     [pscustomobject]@{message=@{content=($argsPlan|ConvertTo-Json -Compress)};done_reason='stop'}
 }
 function Invoke-StageATest {
@@ -78,6 +78,24 @@ $reg.kkm.Operations.KKM_EVIDENCE.Execute={
         text='Its orbit is elliptical.';attribution='KKM wikipedia / Orbit';scope='kkm/wikipedia'
         polarity='UNSPECIFIED';modality='REPORTED'}
     [pscustomobject]@{Status='OK';Hits=@($hit);Covered=$true}
+}
+foreach ($case in @(
+    @{query='Compare Motorola 68000 and Intel 8086 architectures.';entity='Motorola 68000;;Intel 8086';need='architecture';expected='Motorola 68000|architecture,Intel 8086|architecture'}
+    @{query='Vyhladaj vo Wikipedii motory Concorde.';entity='Concorde';need='engines';expected='Concorde|engines'}
+    @{query='Compare two articles.';entity='First;;';need='architecture';expected=$null}
+)) {
+    $script:searches=$script:reads=0
+    $r=Invoke-LfoAdaptiveRetrieval (New-LfoKnowledgeTurn $reg test kkm kkm) $case.query SCOPED {
+        param($messages,$format,$state)
+        if ($case.entity -eq 'Concorde' -and 'KKM_SEARCH' -in $format.anyOf.properties.capability.enum) { throw 'Wikipedia scope expanded' }
+        $p=@{capability='KKM_EVIDENCE';arguments=@{entity=$case.entity;need=$case.need;limit=2}}
+        [pscustomobject]@{message=@{content=($p|ConvertTo-Json -Compress)};done_reason='stop'}
+    } -MaxRounds 1
+    if (!$case.expected) {
+        if ($r.Status -ne 'INVALID_PLAN' -or $script:reads -or $script:searches) { throw 'Invalid title accepted' }
+    } elseif ($script:reads -ne 1 -or $script:searches -or ($r.Adaptive.rounds[0].missing -join ',') -cne $case.expected) {
+        throw "Article coverage failed: $($case.entity) $($r.Status) $($r.Adaptive.rounds[0].missing)"
+    }
 }
 $script:searches=$script:reads=0
 $r=Invoke-LfoAdaptiveRetrieval (New-LfoKnowledgeTurn $reg test kkm kkm) 'Describe the orbit of Planet.' SCOPED {

@@ -31,6 +31,7 @@ function Show-LfoPrivacyStatus($Settings,[switch]$Startup) {
         Write-Host 'Codex may also access readable local files.' -ForegroundColor Red
         Write-Host 'Privacy Advisor protects delegated prompt content, not filesystem access.' -ForegroundColor Red
         Write-Host 'Use FRONTIER only in environments appropriate for external AI processing.' -ForegroundColor Red
+        Write-Host ''
     }
     $policy=Get-LfoPrivacyPolicy $Settings
     if(!$policy.Active){
@@ -39,6 +40,7 @@ function Show-LfoPrivacyStatus($Settings,[switch]$Startup) {
     }else{
         Write-Host ("Privacy Advisor {0} | {1}/8 categories enabled. Best-effort local pseudonymization before FRONTIER dispatch." -f $policy.Mode,$policy.Active) -ForegroundColor Cyan
     }
+    if ($Startup) { Write-Host '' }
 }
 
 function Stop-LfoPrivacyWorker {

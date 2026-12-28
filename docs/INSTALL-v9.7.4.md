@@ -12,9 +12,9 @@ Start at the installed release and keep its device profile. Each step validates 
 | v9.7.3.2 | v9.7.3.3 | Install-LFO9733.ps1 |
 | v9.7.3.3 | v9.7.4 | Install-LFO974.ps1 |
 | v9.7.4 | v9.7.4.1 | Install-LFO9741.ps1 |
-| v9.7.4.1 | v9.7.4.2 | Install-LFO9742.ps1 |
+| v9.7.4.1 or v9.7.4.2 | v9.7.4.3 | Install-LFO9743.ps1 |
 
-The verified sequence ends at v9.7.4.1. The [v9.7.4.2 upgrade](RELEASE-v9.7.4.2.md) supports that source. Its full installation migration and live 4B acceptance remain unverified. The commands below target v9.7.4 only.
+For CPU, GPU and UMA, use the [v9.7.4.3 bootstrap](RELEASE-v9.7.4.3.md#pinned-installation) directly from either pinned source. Keep the installed profile. The upgrade reuses model bindings, settings, memory and credential files. The verified historical sequence ends at v9.7.4.1. Neither direct migration was exercised for this release. The commands below target v9.7.4 only.
 
 Check the installed source and profile after each successful step. Maintenance releases can share a RuntimeVersion. The v9.7.4 migration accepts either quotation style for the top-level PSD1 literal.
 
