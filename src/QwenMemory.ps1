@@ -335,6 +335,54 @@ function Get-LfoLocalModelWriteAuthorization([string]$Prompt,[string]$Route,$Par
         return [pscustomobject]@{Allowed=$false;Reason='ambiguous-negated-historical-or-reported-claim'}
     }
 
+    # Attribute-first declarations bind each value to its own literal field.
+    # A list can inherit a subject only from the user's explicit facts header.
+    $direct=$assertion -replace '^(?:please\s+)?(?:remember\s+(?:that\s+)?|(?:save|store)\s+in\s+memory:\s*)',''
+    $direct=$direct -replace '^zapam[a\u00e4]taj\s+si,?\s+(?:[z\u017e]e\s+)?',''
+    $direct=$direct -replace '\.\s+(?:(?:please )?(?:acknowledge|confirm)(?: briefly)?\.?\s*|replace the former \w+\.\s*|this repeats the same fact\.\s*)+$',''
+    $name='[\p{L}][\p{L}\p{N}_-]*'
+    $fields=@{}
+    $owner=''
+    if ($direct -match "^these (?:project )?($name) facts:\s*(.+)$") {
+        $owner=$Matches[1];$body=$Matches[2]
+    } elseif ($direct -match "^(?:the )?($name)\s+([^,]+)$") {
+        $owner=$Matches[1];$body=$Matches[2]
+    }
+    if ($owner -and (Test-DeclarativeStateUpdatePrompt $direct) -and $owner -notmatch '^(?:what|which|who|where|when|how|why|if|whether|recall|remember|show|tell|state|give|list|repeat|check|verify|assume|suppose|imagine|is|are|was|do|does|can|could|would|should|my|your|it|this|that)$') {
+        foreach ($part in ($body.TrimEnd('.') -split ',\s*(?:and\s+)?')) {
+            if ($part -match '^RAM\s+(?:is|je)\s+(?:now |teraz )?([0-9]+)\s*GB$') {
+                if ($fields.ContainsKey('ram_gb')) { $fields.Clear();break }
+                $fields['ram_gb']=$Matches[1]
+                continue
+            }
+            if ($part -notmatch "^(?:the )?($name(?: $name){0,2})\s+(?:is|je)\s+(?:now |teraz )?([\p{L}\p{N}_-]+)$") { $fields.Clear();break }
+            $value=$Matches[2];$field=$Matches[1].Replace(' ','_')
+            if ($fields.ContainsKey($field) -or $field -match '(^|_)(?:former|past|previous|original|possible|alleged|if|temporary|historical|reported|proposed|expected|maybe|supposed|last|next|future|prior|then|or|and|says|said|thinks|claims|asks|whether|what|which)(_|$)') { $fields.Clear();break }
+            $fields[$field]=$value
+        }
+    }
+    if ($fields.Count) {
+        foreach ($op in $valid) {
+            $field=[string]$op.Predicate
+            if ($op.Subject -ne $owner -or $op.Op -notin 'SET_TEXT','SET_INTEGER' -or
+                ($field -eq 'ram_gb' -and $op.Op -ne 'SET_INTEGER') -or
+                !$fields.ContainsKey($field) -or $fields[$field] -cne $op.Target) {
+                return [pscustomobject]@{Allowed=$false;Reason='unbound-user-attribute'}
+            }
+        }
+        return [pscustomobject]@{Allowed=$true;Reason='matched-user-attribute-values'}
+    }
+    if ($direct -cne $assertion -and $valid.Count -eq 1) {
+        # Only unwrap a complete typed assertion, never a request about it.
+        $op=$valid[0]
+        $literal=[regex]::Escape([string]$op.Target)
+        $prefix='^'+[regex]::Escape([string]$op.Subject)+'\s+(?:now\s+)?'
+        if (($op.Op -eq 'SET_INTEGER' -and $op.Predicate -eq 'ram_gb' -and $direct -match ($prefix+'has\s+'+$literal+'\s*GB\s+(?:of\s+)?RAM\.?$')) -or
+            ($op.Op -eq 'SET_INTEGER' -and $op.Predicate -eq 'cpu_count' -and $direct -match ($prefix+'has\s+'+$literal+'\s+CPU cores?\.?$')) -or
+            ($op.Op -eq 'SET_TEXT' -and $op.Predicate -in 'os','operating_system' -and $direct -match ($prefix+'(?:runs|be[z\u017e][i\u00ed] na)\s+'+$literal+'\.?$'))) {
+            $assertion=$direct
+        }
+    }
     $verb='(?:runs|uses|has|is|are|be[z\u017E][i\u00ED]|pou[z\u017E][i\u00ED]va|m[a\u00E1]|je|s[u\u00FA])'
     $subject=[string]$valid[0].Subject
     $firstSubjectPrefix='(?i)^\s*'+[regex]::Escape($subject)+'\s+(?:now\s+|teraz\s+)?'+$verb+'\b'

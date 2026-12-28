@@ -1,5 +1,5 @@
 # M03: admission is deliberately independent of the legacy generation heuristic.
-# UTF-8 bytes / 2 plus framing is a conservative estimate, NOT a tokenizer or a
+# Byte weighting plus framing is an estimate, NOT a tokenizer or a
 # guaranteed upper bound. Never infer permission to grow from a profile hint.
 function New-LfoContextCapacity([int]$Hint,[int]$Observed) {
     $n=if($Observed -gt 0){if($Hint -gt 0){[Math]::Min($Hint,$Observed)}else{$Observed}}else{[Math]::Max(0,$Hint)}
@@ -8,12 +8,18 @@ function New-LfoContextCapacity([int]$Hint,[int]$Observed) {
 function Measure-LfoContextBudget([object[]]$Messages,$Format,[int]$OutputTokens,$Capacity) {
     $utf8=[Text.UTF8Encoding]::new($false,$true)
     [long]$bytes=0
-    foreach($message in $Messages){$bytes += $utf8.GetByteCount([string]$message.content) + $utf8.GetByteCount([string]$message.role)}
-    if($null -ne $Format){$bytes += $utf8.GetByteCount((ConvertTo-Json -InputObject $Format -Depth 20 -Compress))}
-    [long]$inputTokens=[Math]::Ceiling($bytes/2.0)+512+64*@($Messages).Count
+    [long]$ordinary=0
+    $parts=@(foreach($message in $Messages){[string]$message.content;[string]$message.role})
+    if($null -ne $Format){$parts+=ConvertTo-Json -InputObject $Format -Depth 20 -Compress}
+    foreach($part in $parts){
+        $bytes+=$utf8.GetByteCount($part)
+        # Keep the original byte allowance for multibyte text and dense runs.
+        $ordinary+=[regex]::Replace($part,'[!-~]{64,}|[^\x00-\x7f]+','').Length
+    }
+    [long]$inputTokens=[Math]::Ceiling($ordinary/3.5+($bytes-$ordinary)/2.0)+512+64*@($Messages).Count
     $reserve=[Math]::Max(0,$OutputTokens)
     $known=($Capacity -and $Capacity.Tokens -gt 0)
-    [pscustomobject]@{ Fits=($known -and ($inputTokens+$reserve -le $Capacity.Tokens)); Known=[bool]$known; InputTokens=$inputTokens; OutputTokens=$reserve; Remaining=$(if($known){$Capacity.Tokens-$inputTokens-$reserve}else{0}); ContextTokens=[int]$Capacity.Tokens; Source=[string]$Capacity.Source; InputBytes=$bytes; Method='UTF8_BYTES_DIV2_PLUS_FRAMING' }
+    [pscustomobject]@{ Fits=($known -and ($inputTokens+$reserve -le $Capacity.Tokens)); Known=[bool]$known; InputTokens=$inputTokens; OutputTokens=$reserve; Remaining=$(if($known){$Capacity.Tokens-$inputTokens-$reserve}else{0}); ContextTokens=[int]$Capacity.Tokens; Source=[string]$Capacity.Source; InputBytes=$bytes; Method='UTF8_WEIGHTED_PLUS_FRAMING' }
 }
 function Get-LfoRequestedOutput($Generation,[bool]$Thinking,[string]$Device) {
     $base=[int]$Generation.NumPredictNormal
@@ -103,7 +109,7 @@ function Resolve-LfoEvidenceAllocation($Evidence,[object[]]$BaseMessages,$Format
     $historyDrops=0
     $messages=@(& $Assemble $base $Evidence)
     $budget=Resolve-LfoContextOutput $messages $Format $Target $Minimum $Capacity
-    if($budget.Known -and !$budget.Fits -and $initial.Count){
+    if($budget.Known -and !$budget.Fits){
         while(!$budget.Fits){
             $trim=Remove-LfoOldestBudgetHistoryPair $base $RecentMessages
             if(!$trim.Removed){break}
@@ -111,7 +117,7 @@ function Resolve-LfoEvidenceAllocation($Evidence,[object[]]$BaseMessages,$Format
             $messages=@(& $Assemble $base $Evidence)
             $budget=Resolve-LfoContextOutput $messages $Format $Target $Minimum $Capacity
         }
-        while(!$budget.Fits -and @($Evidence.Items).Count -gt 1){
+        while(!$budget.Fits -and $Evidence -and @($Evidence.Items).Count -gt 1){
             $items=@($Evidence.Items)
             # Independent KKM passages can disagree even without typed fields.
             # Do not let budget trimming silently choose a side.
