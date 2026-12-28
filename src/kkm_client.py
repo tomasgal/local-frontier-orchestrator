@@ -360,7 +360,7 @@ def kiwix_article(result, args, request, need):
     return out
 
 
-def wiki_read(args, request, native, legacy):
+def wiki_read(args, request, native, legacy, confirmed=None):
     """Same kkm.evidence/1 projection on both transports. No locator from the model."""
     if __package__:
         from .kkm_evidence import exact, passages, matches_need, terms
@@ -387,43 +387,52 @@ def wiki_read(args, request, native, legacy):
             return dict(status='partial', hits=[], stores=sorted(stores), omission='KKM_CANDIDATE')
         partial = degraded(r) or any(o['state'] != 'ok' for o in data['outcomes'])
     else:
-        r = request('knowledge', dict(query, limit=8, sources=['wikipedia'], interpretation={'mode':'raw'}))
-        if r['status'] == 'failed':
-            return failure(r)
-        if r['data']['schema'] != 'kkm.knowledge/1' or r['data']['requested_sources'] != ['wikipedia']:
-            raise ValueError()
-        b = r['data']['results']['wikipedia']
-        inner = b.get('response', {})
-        if b['state'] == 'failed' or inner.get('status') == 'failed':
-            return failure(inner or b)
-        partial = (degraded(r) or degraded(b) or b['state'] != 'returned'
-                   or not inner.get('coverage_complete') or any(o['state'] != 'ok' for o in inner.get('outcomes', [])))
-        wiki = inner.get('data', {})
-        rows = wiki.get('candidates', [])
-        row = exact(rows, title)
-        if not row:
-            if rows or partial or not inner.get('no_match'):
-                return dict(status='partial', hits=[], omission='KKM_CANDIDATE' if rows else 'KKM_PARTIAL')
-            return dict(status='complete', hits=[])
-        loc = row['locator']
-        uid = loc['edition_id']
-        if uid == TEST or row.get('language', query['language']) != query['language']:
-            raise ValueError()
-        stores = {o['store'] for o in states(b) if 'store' in o}
-        if 'lookup_id' in wiki:
-            canonical, = row['canonical']
-            confirm = request('wikilookup', dict(action='accept', lookup_id=wiki['lookup_id'], canonical=canonical))
-            if confirm['status'] == 'failed':
-                # Legacy aliases can be indexed but unconfirmable. Never read this locator.
-                if legacy and [e.get('code') for e in confirm.get('errors', [])] == ['invalid_request']:
-                    return dict(status='partial', hits=[], omission='KKM_CANDIDATE', stores=sorted(stores))
-                return failure(confirm)
-            if (confirm['data']['state'] != 'accepted_by_caller' or
-                    confirm['data']['accepted']['locator'] != loc):
+        # Exact spelling only: case-folded titles can identify different articles.
+        identity = (title, query['language'], query['max_editions'])
+        prior = next((v for v in confirmed or () if tuple(v['key']) == identity), None)
+        if prior:
+            loc = prior['locator']
+            row = dict(title=prior['title'])
+            stores = set(prior['stores'])
+            partial = prior['partial']
+        else:
+            r = request('knowledge', dict(query, limit=8, sources=['wikipedia'], interpretation={'mode':'raw'}))
+            if r['status'] == 'failed':
+                return failure(r)
+            if r['data']['schema'] != 'kkm.knowledge/1' or r['data']['requested_sources'] != ['wikipedia']:
                 raise ValueError()
-            partial |= degraded(confirm)
-        elif legacy or wiki.get('state') != 'candidate_pending' or not stores:
-            raise ValueError()
+            b = r['data']['results']['wikipedia']
+            inner = b.get('response', {})
+            if b['state'] == 'failed' or inner.get('status') == 'failed':
+                return failure(inner or b)
+            partial = (degraded(r) or degraded(b) or b['state'] != 'returned'
+                       or not inner.get('coverage_complete') or any(o['state'] != 'ok' for o in inner.get('outcomes', [])))
+            wiki = inner.get('data', {})
+            rows = wiki.get('candidates', [])
+            row = exact(rows, title)
+            if not row:
+                if rows or partial or not inner.get('no_match'):
+                    return dict(status='partial', hits=[], omission='KKM_CANDIDATE' if rows else 'KKM_PARTIAL')
+                return dict(status='complete', hits=[])
+            loc = row['locator']
+            uid = loc['edition_id']
+            if uid == TEST or row.get('language', query['language']) != query['language']:
+                raise ValueError()
+            stores = {o['store'] for o in states(b) if 'store' in o}
+            if 'lookup_id' in wiki:
+                canonical, = row['canonical']
+                confirm = request('wikilookup', dict(action='accept', lookup_id=wiki['lookup_id'], canonical=canonical))
+                if confirm['status'] == 'failed':
+                    # Legacy aliases can be indexed but unconfirmable. Never read this locator.
+                    if legacy and [e.get('code') for e in confirm.get('errors', [])] == ['invalid_request']:
+                        return dict(status='partial', hits=[], omission='KKM_CANDIDATE', stores=sorted(stores))
+                    return failure(confirm)
+                if (confirm['data']['state'] != 'accepted_by_caller' or
+                        confirm['data']['accepted']['locator'] != loc):
+                    raise ValueError()
+                partial |= degraded(confirm)
+            elif legacy or wiki.get('state') != 'candidate_pending' or not stores:
+                raise ValueError()
         r, body = article_body(request, loc)
         if r['status'] == 'failed':
             return failure(r)
@@ -460,22 +469,25 @@ def wiki_read(args, request, native, legacy):
                              locator=address, source_id=loc['edition_id'], scope='kkm/wikipedia', revision=r['revision']))
             details.append(dict(locator=loc, origin=origin, title=data['title'], section=p['section'],
                                 paragraph=p['paragraph'], offset=p['offset'], links=p['links']))
+    if hits and not native and confirmed is not None and not prior and len(confirmed) < 10:
+        confirmed.append(dict(key=identity, locator=loc, title=row['title'],
+                              stores=sorted(stores), partial=partial))
     covered = bool(terms(need) - terms(title)) and matches_need(need, data['fragments'])
     return dict(status='partial' if partial else 'complete', hits=hits, details=details, covered=covered,
                 stores=sorted(stores), omission='KKM_PARTIAL' if partial else None)
 
 
-def wiki_plan(args, request, native, legacy):
+def wiki_plan(args, request, native, legacy, confirmed=None):
     clauses = list(dict.fromkeys(q.strip().replace('_',' ') for q in args['q'].split(';;')))
     if len(clauses) == 1:
-        return wiki_read(dict(args, q=clauses[0]), request, native, legacy)
+        return wiki_read(dict(args, q=clauses[0]), request, native, legacy, confirmed)
     if len(clauses) != 2 or args['limit'] < 2:
         raise ValueError()
     # The request closure enforces one shared deadline across both reads.
     results = []
     for i, q in enumerate(clauses):
         try:
-            results.append(wiki_read(dict(args, q=q, limit=(args['limit']+i)//2), request, native, legacy))
+            results.append(wiki_read(dict(args, q=q, limit=(args['limit']+i)//2), request, native, legacy, confirmed))
         except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException) as exc:
             results.append(dict(status='failed', timeout=isinstance(exc, TimeoutError)))
     if all(r['status']=='failed' for r in results):
@@ -498,10 +510,12 @@ def run(payload):
     deadline = time.monotonic() + timeout / 1000
     # Reuse only the revision of an explicitly trusted legacy deployment within this turn.
     # Locality-aware services always recheck eligibility before sending search terms.
+    confirmed = []
     cached = payload.pop('legacy_health', None)
     if (cached and scope == 'HOST_LAN_VPN' and trusted == endpoint == cached['endpoint']
             and payload.get('op') == 'g11' and not payload['args'].get('inspect')):
         health = cached['health']
+        confirmed = list(cached.get('confirmed', []))
         if 'scope_contract' in health['data'] or 'locality_scope' in health:
             raise ValueError()
     else:
@@ -558,7 +572,8 @@ def run(payload):
     if not legacy and (branch not in data['branches'] or data['eligible'] == 0):
         return dict(status='partial', hits=[], omission='KKM_NOT_IN_SCOPE')
     if branch == 'wikipedia' and args.get('evidence'):
-        out = wiki_plan(args, request, data.get('evidence') == 'kkm.evidence/1', legacy)
+        out = wiki_plan(args, request, data.get('evidence') == 'kkm.evidence/1', legacy,
+                        confirmed if legacy else None)
         stores = set(out.get('stores', []))
     else:
         result = request('knowledge', args, timeout)
@@ -578,6 +593,8 @@ def run(payload):
                 out['legacy_health'] = dict(endpoint=endpoint, health=dict(status=health['status'], revision=revision,
                     data=dict(service=data['service'], catalog=data['catalog'], snapshot_revision=data['snapshot_revision'],
                               backends=[dict(store=b['store']) for b in data['backends']])))
+            if confirmed:
+                out['legacy_health']['confirmed'] = confirmed
         if not ipaddress.ip_address(address[1]).is_loopback:
             out['stores'].append('REMOTE_API')
         if scope == 'HOST_ONLY' and any(s != 'HOST' for s in out['stores']):

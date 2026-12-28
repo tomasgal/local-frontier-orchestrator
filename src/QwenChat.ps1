@@ -297,9 +297,14 @@ function Add-LfoLocalEvidencePolicy([string]$Policy,[string]$RouteMode){
     }
     return $Policy
 }
-function Get-OrchestratorSystemPrompt {
+function Get-OrchestratorSystemPrompt([switch]$LeanRead) {
     $forcedLocal=($env:LFO_RUNTIME_BATCH -ne '1' -and $script:LfoTurnRouteMode -eq 'LOCAL')
     $template=if($forcedLocal){$script:LocalOnlySystemTemplate}else{$script:OrchestratorSystemTemplate}
+    if ($LeanRead) {
+        # Only the note field and its bullets. Keep the following epistemic policy.
+        $template = $template -creplace '(?m)^memory_note:\r?\n(?:- [^\r\n]*\r?\n)+\r?\n',''
+        $template = $template.Replace(' The "-" sentinel belongs only to memory_note.','')
+    }
     $policy = Add-LfoStructuredAnswerPolicy (Expand-RuntimePolicy $template) $env:LFO_RUNTIME_DEVICE
     if($env:LFO_RUNTIME_BATCH -ne '1'){
         if(-not $forcedLocal){

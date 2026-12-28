@@ -34,8 +34,8 @@
         $active = @($registry.active) + @([pscustomobject]@{rule=$admission; regex=(New-LfoP143Regex ('\b(?:' + $admission.pattern + ')\b')); calibration=@()})
         # Cost-only markers share the existing matcher but never change dispatch.
         $workRules=foreach($spec in @(
-            @{group='exact-attribute';flag='A';pattern='maximum speed|top speed|maximalna rychlost|date of birth|datum narodenia|population|pocet obyvatelov'},
-            @{group='joint-reasoning';flag='C';pattern='compare|contrast|analy[sz]e|synthesi[sz]e|reconcile|porovnaj|analyzuj|viacer\w*'}
+            @{group='exact-attribute';flag='A';pattern="$script:LfoSpeedQualifier speed|maximalna rychlost|date of birth|datum narodenia|population|pocet obyvatelov"},
+            @{group='joint-reasoning';flag='C';pattern="$script:LfoCompareVerbs|analy[sz]e|synthesi[sz]e|reconcile|analyzuj|viacer\w*"}
         )){
             $rule=[pscustomobject]@{rule_id=('G23-'+$spec.group);revision=1;phase='PRE';polarity='POSITIVE'
                 evidence_group=$spec.group;semantic_reason=$spec.group;complexity=$spec.flag;external_need='U'

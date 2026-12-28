@@ -1,4 +1,8 @@
 # G11 W1. Adapters are trusted, in-process code registered by the host. Plans and hits are data.
+# Shared lexical fragments only. Each consumer owns its boundaries and decision.
+$script:LfoSpeedQualifier='(?:maximum|top)'
+$script:LfoCompareVerbs='(?:compare|contrast|porovnaj)'
+
 function Test-LfoKnowledgeId($Value) {
     $Value -is [string] -and $Value -cmatch '\A[a-z0-9][a-z0-9_-]{0,63}\z'
 }
@@ -525,7 +529,7 @@ function Invoke-LfoKnowledgePlanning($Turn,[string]$Query,[string]$Policy,[scrip
             # A requested Wikipedia-first search can expand only on a later round.
             $otherBranches=@()
         } elseif ($Adaptive.Round -eq 1 -and !$named.Count -and $descriptions.KKM_EVIDENCE -and $Query.Length -le 120 -and
-            $Query -match '(?i)^\s*(?:where (?:is|was)|kde (?:sa|je|le\u017e\u00ed)|who (?:is|was)|kto (?:je|bol))\b|\b(?:(?:max(?:imum)?|top) speed|coordinates|geographic location)\b') {
+            $Query -match "(?i)^\s*(?:where (?:is|was)|kde (?:sa|je|le\u017e\u00ed)|who (?:is|was)|kto (?:je|bol))\b|\b(?:(?:$script:LfoSpeedQualifier|max) speed|coordinates|geographic location)\b") {
             # Prefer the encyclopedia for direct location, identity and specification questions.
             $otherBranches=@()
         }
@@ -797,9 +801,9 @@ function Get-LfoKkmQuestionCoverage([string]$Query) {
     $q=$Query -replace '[\u2010-\u2015\u2212]','-'
     $compound=$q -match '\b(?:and|also|plus|aj|a)\s+(?:the\s+)?(?:range|height|length|mass|weight|capacity|population|date of birth|dolet|hmotnos\w*|d[l\u013a]\u017ek\w*)\b'
     $comparison=$q -match '\b(?:compar\w*|versus|vs|between|porovnaj|porovnanie|faster|r[y\u00fd]chlej\w*)\b'
-    $speed=$q -match '\b(?:(?:max(?:imum)?|top|highest)\.? (?:flight )?speeds?|maxim[a\u00e1]ln\w* r[y\u00fd]chlos\w*|faster|r[y\u00fd]chlej\w*)\b'
+    $speed=$q -match "\b(?:(?:$script:LfoSpeedQualifier|max|highest)\.? (?:flight )?speeds?|maxim[a\u00e1]ln\w* r[y\u00fd]chlos\w*|faster|r[y\u00fd]chlej\w*)\b"
     if (!$comparison -and !$speed) { return }
-    $q=$q -replace '\b(?:compare|contrast|which|give|tell|please|show|find|is|are|has|had|can|list|provide|determine|aircraft|faster|how|why|kde|zisti|uve[d\u010f]|ko[l\u013e]ko|what|was|were|the|of|top|highest|maximum|max|flight|speeds?|between|versus|vs|and|porovnaj|porovnanie|ak[a\u00e1u\u00fa]|ktor\w*|maxim[a\u00e1]ln\w*|r[y\u00fd]chlos\w*|wikipedia|kiwix|kkm|km|mph|mach|a)\b','|'
+    $q=$q -replace "\b(?:$script:LfoCompareVerbs|which|give|tell|please|show|find|is|are|has|had|can|list|provide|determine|aircraft|faster|how|why|kde|zisti|uve[d\u010f]|ko[l\u013e]ko|what|was|were|the|of|$script:LfoSpeedQualifier|highest|max|flight|speeds?|between|versus|vs|and|porovnanie|ak[a\u00e1u\u00fa]|ktor\w*|maxim[a\u00e1]ln\w*|r[y\u00fd]chlos\w*|wikipedia|kiwix|kkm|km|mph|mach|a)\b","|"
     $names=@([regex]::Matches($q,'(?<![\p{L}\d])(?:\p{Lu}[\p{L}.-]+ +)*(?:\p{L}{1,12}-?\d+[\p{L}\d-]*|\p{Lu}[\p{L}\d-]+)(?![\p{L}\d])') |
         ForEach-Object {$_.Value} | Select-Object -Unique)
     if (!$names.Count -and !$comparison) { return }
