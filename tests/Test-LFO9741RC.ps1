@@ -4,10 +4,10 @@ param([Parameter(Mandatory)][ValidateSet('UMA','GPU')][string]$Profile,
  [Parameter(Mandatory)][string]$Model,
  [ValidateRange(1,10)][int]$Repeats=2,[ValidateRange(4096,65536)][int]$Context=4096,
  [ValidateSet('1x','1.5x','2x','4x','8x')][string]$Multiplier='1x',
- [ValidateRange(0,32768)][int]$MaxTokens=0,[switch]$Baseline,[switch]$LocalControl,[switch]$Research)
+ [ValidateRange(0,32768)][int]$MaxTokens=0,[switch]$Baseline,[switch]$LocalControl,[switch]$Research,[switch]$Consolidated)
 $ErrorActionPreference='Stop'
-$source='ee2a51016010becdcf7f8641d7aee68b5b75a508'
-$digest='2ba1e5070916638d409b665ae1c31506e6d1274a599dc6b8a291d7e22c7af916'
+$source='75541ce3b3b8a776aa4c36b2e5035091ab146318'
+$digest='6d7d4fb50f340d9e3f89234e95a6357d77e1453856578338fa49f7eb769da207'
 $zip=Join-Path $PSScriptRoot 'LFO-9.7.4.1.zip'
 if ($Baseline) {
     $source='60fc0b15c936622064eec283dba7c5236ace733e'
@@ -40,10 +40,22 @@ $env:LFO_RUNTIME_DEVICE=$device
 $env:LFO_L4_ENABLED='0'
 $results=@()
 Write-Output "Isolated DEV results $dir"
+if ($Consolidated -and ($LocalControl -or $Baseline -or $Research -or $Multiplier -ne '1x')) { 'HOLD use standalone RC4 suite'; exit 2 }
+if ($Consolidated) { $rc3=Get-Content -LiteralPath "$PSScriptRoot/RC3-reference.json" -Raw -Encoding UTF8 | ConvertFrom-Json }
+$controlOnly=$LocalControl
 $pairs=if($LocalControl){'00'}else{'00','01','10','11'}
 $question=if($LocalControl){'Reply with the single word ORBIT'}else{'What is the maximum speed of Concorde?'}
-foreach($run in 1..$Repeats){foreach($pair in $pairs){
-    $root=Join-Path $dir "$run-$pair"
+foreach($run in 1..$Repeats){
+$cases=@($pairs)
+if ($Consolidated -and $run -eq 1) {
+    $cases+=@('auto','off')
+    if ($MaxTokens -ne 1024) { $cases+='recovery' }
+}
+foreach($case in $cases){
+    $LocalControl=$controlOnly -or $case -eq 'off'
+    $pair=switch($case){'auto'{'00'} 'off'{'00'} 'recovery'{'11'} default{$case}}
+    $limit=if($case -eq 'auto'){0}elseif($case -eq 'recovery'){1024}else{$MaxTokens}
+    $root=Join-Path $dir "$run-$case"
     [void](New-Item -ItemType Directory -Path "$root/config")
     $env:LFO_INSTALL_ROOT=$root
     $config="$root/config/test.psd1"
@@ -57,20 +69,28 @@ foreach($run in 1..$Repeats){foreach($pair in $pairs){
     $think=$pair[0] -eq '1'
     $stream=$pair[1] -eq '1'
     $settings=@{'Context.Length'=$ctx;'Session.Route'='LOCAL';'Session.Stream'=$(if($stream){'ON'}else{'OFF'});'Session.Think'=$think
-        'Knowledge.Enabled'=$true;'Knowledge.Endpoint'=$ep;'Knowledge.Scope'='HOST_LAN_VPN';'Knowledge.TrustedLegacyEndpoint'=$ep
+        'Knowledge.Enabled'=!$LocalControl;'Knowledge.Endpoint'=$ep;'Knowledge.Scope'='HOST_LAN_VPN';'Knowledge.TrustedLegacyEndpoint'=$ep
         'Knowledge.Wikipedia'=$true;'Knowledge.Kiwix'=$true;'Knowledge.Semantic'=$true;'Knowledge.Calibre'=$true;'Knowledge.Bibliotheca'=$true}
     if ($Research) { $settings['Research.TurnBudget']='300s' }
-    if ($MaxTokens) { $settings['Generation.MaxTokens']=$MaxTokens }
+    if ($case -eq 'auto') { $settings.Remove('Context.Length') }
+    if ($limit) { $settings['Generation.MaxTokens']=$limit }
     if (!$Baseline) { $settings['Generation.ThinkingMultiplier']=$Multiplier }
     $cold=!@((Invoke-RestMethod "$api/ps" -TimeoutSec 5).models | Where-Object name -eq $Model).Count
     @{schemaVersion=1;settings=$settings}|ConvertTo-Json|Set-Content "$root/config/user-settings.json" -Encoding UTF8
     $clock=[Diagnostics.Stopwatch]::StartNew()
-    $log=@('/version',$question,'/exit') | powershell.exe -NoProfile -File "$app/src/QwenChat.ps1" -ConfigPath $config -Model $model -ContextLengthHint $ctx | Out-String -Width 4096
+    $inputs=@('/version',$question,'/exit')
+    if ($case -eq 'off') {
+        $word='ORBIT'+(Get-Random -Minimum 1000 -Maximum 9999)
+        $inputs=@('/version',"My test code is $word. Reply with just the code.",'What was my test code? Reply with just the code.','/exit')
+    }
+    $log=$inputs | powershell.exe -NoProfile -File "$app/src/QwenChat.ps1" -ConfigPath $config -Model $model -ContextLengthHint $ctx | Out-String -Width 4096
     $clock.Stop()
     $code=$LASTEXITCODE
     $log|Set-Content "$root/turn.txt" -Encoding UTF8
     $loaded=@((Invoke-RestMethod "$api/ps" -TimeoutSec 5).models | Where-Object name -eq $model)
-    $trace=Get-ChildItem "$root/data" -Recurse -Filter 'trace-*.jsonl' | Get-Content -Encoding UTF8 | ConvertFrom-Json | Select-Object -Last 1
+    $turns=@(Get-ChildItem "$root/data" -Recurse -Filter 'trace-*.jsonl' | Sort-Object Name | Get-Content -Encoding UTF8 | ConvertFrom-Json)
+    $trace=$turns[-1]
+    $window=if($case -eq 'auto'){[int]$loaded[0].context_length}else{$ctx}
     $phases=@($trace.dev4_phases | Where-Object kind -eq model)
     $gen=$phases | Where-Object phase -eq local_generation | Select-Object -Last 1
     $project=$trace.routing.project_context
@@ -86,11 +106,11 @@ foreach($run in 1..$Repeats){foreach($pair in $pairs){
     }
     $speed='\b(?:2,?179\s*km/h|1,?354\s*mph|1,?177\s*(?:kn|knots))\b'
     $other=($answer -replace $speed,'') -match '\d\s*(?:km/h|mph|kn|mach)|\bmach\s*\d|\b(?:not|never|incorrect|unavailable|unknown)\s+(?:the\s+)?\d'
-    $budget=if($Research){300}elseif($think){180}else{60}
+    $budget=if($Research){300}elseif($think -and !$Baseline){120}elseif($think){180}else{60}
     $mode=$trace.routing.generation
     $checks=[ordered]@{
         process=$code -eq 0
-        model=$trace.model -ceq $model -and $loaded.Count -eq 1 -and $loaded[0].context_length -eq $ctx -and $loaded[0].size_vram -gt 0
+        model=$trace.model -ceq $model -and $loaded.Count -eq 1 -and $loaded[0].context_length -eq $window -and $loaded[0].size_vram -gt 0
         route=$trace.route -ceq 'LOCAL' -and $trace.external_evidence_status -ceq 'NONE'
         modes=if ($Baseline) {$log.Contains("Streaming: $stream") -and $log.Contains("Thinking is now: $think")} else {$mode.thinking -eq $think -and $mode.streaming -eq $stream -and $gen.streamed -eq $stream -and $gen.thinking -eq $think -and $mode.multiplier -ceq $Multiplier}
         complete=$trace.routing.execution.outcome -ceq 'SUCCEEDED' -and $gen.success -and $trace.answer_seconds -gt 0 -and $trace.answer_seconds -le $budget
@@ -99,7 +119,7 @@ foreach($run in 1..$Repeats){foreach($pair in $pairs){
         synthesis=$answer -match $speed -and !$other -and ([string]$trace.final_answer).Contains($answer.Trim())
         lan=$Profile -ne 'GPU' -or 'REMOTE_API' -in $project.adaptive.rounds.stores
         disclosure=$log.Contains('Web none') -and $log.Contains('Independent verification not established')
-        bounds=$gen.prompt_eval_count -gt 0 -and $gen.eval_count -gt 0 -and ($Baseline -or ($gen.eval_count -le $gen.effective_tokens -and $gen.effective_tokens -le $gen.requested_tokens -and ($gen.effective_tokens+$gen.prompt_eval_count) -le $ctx))
+        bounds=$gen.prompt_eval_count -gt 0 -and $gen.eval_count -gt 0 -and ($Baseline -or ($gen.eval_count -le $gen.effective_tokens -and $gen.effective_tokens -le $gen.requested_tokens -and ($gen.effective_tokens+$gen.prompt_eval_count) -le $window))
     }
     if ($Research) {
         $checks.research=$trace.routing.research.seconds -eq 300 -and ($trace.routing.research.targets -join ',') -ceq 'HUMAN,FRONTIER' -and
@@ -111,15 +131,53 @@ foreach($run in 1..$Repeats){foreach($pair in $pairs){
         $checks.synthesis=$answer.Trim() -ceq 'ORBIT' -and $trace.final_answer.Trim() -ceq 'ORBIT'
         $checks.lan=!$project.adaptive.retrieval_rounds
     }
+    if ($case -eq 'auto') {
+        $checks.auto=$window -gt 0 -and $window -le 65536 -and $gen.requested_tokens -eq 32768
+    }
+    if ($case -eq 'off') {
+        $checks.synthesis=$answer.Trim() -ceq $word -and $trace.final_answer.Trim() -ceq $word
+        $checks.memory=$turns.Count -eq 2 -and $turns[0].final_answer.Trim() -ceq $word -and
+            $turns[0].route -ceq 'LOCAL' -and !$turns[0].routing.project_context.selected -and
+            !@($turns[0].dev4_phases | Where-Object phase -eq knowledge_planning).Count
+    }
+    $retried=$gen.attempts.Count -eq 2
+    if ($limit) { $checks.ceiling=$gen.effective_tokens -le $limit }
+    if ($think -and !$Baseline) {
+        $a=$gen.attempts
+        $checks.recovery=$a.Count -in 1,2 -and $a[0].thinking -and $a[-1].failure -eq 'OK' -and
+            (!$retried -or (!$a[1].thinking -and !$gen.final_thinking -and $a[0].failure -ne 'OK' -and
+            $a[1].limit -le [Math]::Ceiling($a[0].limit/3) -and (!$limit -or $a[0].limit+$a[1].limit -le $limit)))
+    }
+    $inputCount=($phases|Measure-Object prompt_eval_count -Sum).Sum
+    $outputCount=($phases|Measure-Object eval_count -Sum).Sum
+    if ($retried) {
+        $inputCount=if ($null -ne $a[0].input) {$inputCount+$a[0].input}
+        $outputCount=if ($null -ne $a[0].generated) {$outputCount+$a[0].generated}
+    }
+    if (!$phases.Count -or @($phases|Where-Object {$null -eq $_.prompt_eval_count}).Count) { $inputCount=$null }
+    if (!$phases.Count -or @($phases|Where-Object {$null -eq $_.eval_count}).Count) { $outputCount=$null }
     $failed=@($checks.Keys|Where-Object {!$checks[$_]})
-    $result=[ordered]@{source=$source;profile=$Profile;local_control=[bool]$LocalControl;research=[bool]$Research;run=$run;pair=$pair;cold=$cold;model=$model;context=$loaded.context_length
+    $result=[ordered]@{scenario=$case;recovered=($retried -and $checks.recovery);input_tokens=$inputCount;output_tokens=$outputCount
+        memory_seed=$(if($case -eq 'off'){@{seconds=$turns[0].answer_seconds;phases=$turns[0].dev4_phases}})
+        source=$source;profile=$Profile;local_control=[bool]$LocalControl;research=[bool]$Research;run=$run;pair=$pair;cold=$cold;model=$model;context=$loaded.context_length
         resident_bytes=$loaded.size;vram_bytes=$loaded.size_vram;phases=$phases;reads=$project.adaptive.retrieval_rounds
         assembly_seconds=$trace.dev4_context.assembly_seconds;seconds=$trace.answer_seconds;cli_seconds=$clock.Elapsed.TotalSeconds
         data_bytes=(Get-ChildItem "$root/data" -Recurse -File|Measure-Object Length -Sum).Sum
         status=$project.status;reason=$trace.routing.execution.reason;failed=$failed;pass=!$failed.Count}
+    if ($Consolidated -and $case -in $pairs) {
+        $prior=@($rc3 | Where-Object { $_.model -ceq $model -and $_.context -eq $ctx -and $_.pair -eq $pair -and $_.run -eq $run -and $_.limit -eq $limit })
+        if ($prior.Count -eq 1) {
+            $ref=$prior[0]
+            $result.rc3=[ordered]@{host='MS1';pass=$ref.pass;cold=$ref.cold;seconds=$ref.seconds;input=$ref.input_reported;output=$ref.output_reported
+                delta_seconds=([double]$result.seconds-$ref.seconds)
+                delta_input=$(if($null -ne $inputCount){$inputCount-$ref.input_reported})
+                delta_output=$(if($null -ne $outputCount){$outputCount-$ref.output_reported})}
+        }
+    }
     $results+=$result
     ConvertTo-Json -InputObject $results -Depth 8|Set-Content "$dir/results.json" -Encoding UTF8
-    "run=$run pair=$pair pass=$($result.pass) checks=$($failed -join ',')"
+    "run=$run case=$case pair=$pair seconds=$($result.seconds) input=$inputCount output=$outputCount recovered=$($result.recovered) pass=$($result.pass) checks=$($failed -join ',')"
 }}
 if (@($results|Where-Object {!$_.pass}).Count){Write-Output 'FAIL inspect named checks and synthetic answers locally'; exit 1}
+if ($Consolidated -and !@($results | Where-Object recovered).Count) { 'HOLD recovery not exercised'; exit 2 }
 'PASS automated checks. Review the synthetic answers and attribution before acceptance.'
