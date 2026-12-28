@@ -1,4 +1,4 @@
-# Windows PowerShell 5.1. Only a pure batch job can opt into regeneration.
+# Windows PowerShell 5.1. Adaptive sampling remains batch-only. Interactive recovery requires explicit authorization.
 function Get-LfoFailure($Response,[int]$Status,[string]$Detail,[string]$Network) {
     if(($Status -ge 400 -and $Status -lt 500 -and $Status -notin 408,429) -or $Detail -match 'auth|integrity|digest|invalid|not found|permission|configuration|checksum'){return 'REJECTED'}
     if($Status -in 200,500 -and $Detail -match '^\s*(prediction aborted,\s*)?token repeat limit reached\s*$'){return 'REPEAT'}
@@ -27,7 +27,7 @@ function Invoke-LfoRecovery {
           $Observed=@{context=0},[int]$Ceiling=0,[string]$Digest,[string]$JobKey,
           [Threading.CancellationToken]$Cancel=[Threading.CancellationToken]::None,
           $History=[Collections.ArrayList]::new(),
-          $Directory=(Join-Path $env:LOCALAPPDATA 'LFO-Recovery\incidents'))
+          $Directory=(Join-Path $env:LOCALAPPDATA 'LFO-Recovery\incidents'),$ThinkingRecovery=$null)
     Set-StrictMode -Off
     $timer=[Diagnostics.Stopwatch]::StartNew()
     $req=ConvertFrom-Json -InputObject $Json -ErrorAction Stop
@@ -35,6 +35,7 @@ function Invoke-LfoRecovery {
     $step=0
     $grown=$false
     $batch=$Phase -ceq 'batch'
+    $resilient=$ThinkingRecovery -and !$batch -and $Phase -cin 'local_generation','frontier_synthesis' -and $req.think -eq $true
     $adaptive=$batch -and $Profile -eq 'Adaptive'
     $id=[guid]::NewGuid().ToString('N')
     for($i=1;$i -le 3;$i++){
@@ -46,12 +47,18 @@ function Invoke-LfoRecovery {
         $original=$raw=$detail=$network=$r=$null
         $status=0
         try{
-            $r=& $Send $Json $remaining $Cancel
+            if ($resilient) {
+                $entry.thinking=$req.think
+                $attemptMs=if ($i -eq 1) { [int][Math]::Floor($remaining*0.75) } else { $remaining }
+                if ($attemptMs -lt 1000) { throw [TimeoutException]::new('Thinking deadline') }
+                $r=& $Send $Json $attemptMs $Cancel
+            } else { $r=& $Send $Json $remaining $Cancel }
             $status=200
             $detail=[string]$r.error
         }catch{
             $original=$_
             $ex=$_.Exception.GetBaseException()
+            if ($resilient -and $ex -is [OperationCanceledException]) { throw }
             $Cancel.ThrowIfCancellationRequested()
             if($ex -is [Net.WebException]){
                 $network=[string]$ex.Status
@@ -73,6 +80,11 @@ function Invoke-LfoRecovery {
             if($raw){try{$parsed=$raw|ConvertFrom-Json -ErrorAction Stop;if($parsed.error){$detail=$parsed.error}}catch{}}
         }
         $kind=Get-LfoFailure $r $status $detail $network
+        if ($resilient -and $r.model -and $r.model -cne $req.model) { $kind='IDENTITY' }
+        if ($resilient -and $kind -eq 'OK') {
+            if ($timer.ElapsedMilliseconds -ge $Seconds*1000) { $kind='DEADLINE' }
+            elseif ($ThinkingRecovery.Validate -and !(& $ThinkingRecovery.Validate $r)) { $kind='INCOMPLETE' }
+        }
         if($batch -and $r -and (!$r.error -or $r.model) -and $r.model -cne $req.model){$kind='IDENTITY'}
         $entry.status=$status
         $entry.network=$network
@@ -93,6 +105,15 @@ function Invoke-LfoRecovery {
         $null=$History.Add($entry)
         $Cancel.ThrowIfCancellationRequested()
         if($kind -eq 'OK'){$entry.decision='VALIDATE';return $r}
+        if ($resilient -and $i -eq 1 -and !$ThinkingRecovery.Used -and
+            $kind -in 'TRANSIENT','INCOMPLETE','LENGTH_LIMIT','REPEAT' -and
+            $ThinkingRecovery.Reserve -gt 0 -and $timer.ElapsedMilliseconds+1000 -lt $Seconds*1000) {
+            $ThinkingRecovery.Used=$true
+            $entry.decision='THINKING_OFF'
+            $req.think=$false
+            $opt.num_predict=[int]$ThinkingRecovery.Reserve
+            Write-Host "[Thinking Recovery: $kind; retry Thinking OFF; effective=$($opt.num_predict)]" -ForegroundColor Yellow
+        }
         if($i -lt 3 -and $batch -and $Profile -ne 'Frozen'){
             if($kind -eq 'TRANSIENT'){$entry.decision='BACKOFF'}
             if($adaptive -and $kind -eq 'REPEAT'){
@@ -118,7 +139,7 @@ function Invoke-LfoRecovery {
         }
         $partial=if($kind -eq 'LENGTH_LIMIT'){$r.message}else{$null}
         Save-LfoIncident $entry $partial $Directory
-        if(!$batch -and $original -and !$status){throw $original}
+        if(!$batch -and $original -and !$status -and $entry.decision -eq 'HOLD'){throw $original}
         if($entry.decision -eq 'HOLD'){throw "HOLD $kind"}
         if($entry.decision -eq 'BACKOFF'){
             $delay=[Math]::Min(250*$i,[int][Math]::Max(0,($Seconds*1000-$timer.ElapsedMilliseconds)))

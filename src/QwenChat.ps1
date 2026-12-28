@@ -123,6 +123,8 @@ if ($script:LfoUserRegistry -and !$P143Session -and !$P144Session -and $env:LFO_
     $cx=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Context.Length'
     $mx=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.MaxTokens'
     $script:LfoResearchBudget=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Research.TurnBudget'
+    $script:LfoThinkingRecovery=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.ThinkingRecovery'
+    $script:LfoThinkingSeconds=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.ThinkingBudgetSec'
     $multiplier=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.ThinkingMultiplier'
     $script:Config.LocalGeneration.ThinkingMultiplier=$multiplier
     $script:Config.SynthesisGeneration.ThinkingMultiplier=$multiplier
@@ -1189,6 +1191,9 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
     while($true){
         if ($lfoTurnDeadline) {
             $left=[int](1000*($lfoTurnDeadline-[Diagnostics.Stopwatch]::GetTimestamp())/[Diagnostics.Stopwatch]::Frequency)
+            if ($firstAttemptDeadline -and $null -eq $firstAnswer) {
+                $left=[Math]::Min($left,[int](1000*($firstAttemptDeadline-[Diagnostics.Stopwatch]::GetTimestamp())/[Diagnostics.Stopwatch]::Frequency))
+            }
             if ($left -le 0) { throw [TimeoutException]::new('Turn deadline') }
             $read=$Reader.ReadLineAsync()
             if (!$read.Wait($left)) { throw [TimeoutException]::new('Turn deadline') }
@@ -1198,7 +1203,10 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
         if([string]::IsNullOrWhiteSpace($line)){continue}
         if ($null -ne $script:LfoP144StreamCapture) { $script:LfoP144StreamCapture.Add($line) }
         $chunk=$line|ConvertFrom-Json -ErrorAction Stop
-        if($chunk.error){throw ('Ollama stream error: '+[string]$chunk.error)}
+        if($chunk.error){
+            if($retryPlan){return $chunk}
+            throw ('Ollama stream error: '+[string]$chunk.error)
+        }
         if($null -eq $firstChunk){$firstChunk=$Clock.Elapsed.TotalSeconds}
         if($null -ne $chunk.message){
             if($null -eq $firstToken -and ($chunk.message.content -or $chunk.message.thinking)){$firstToken=$Clock.Elapsed.TotalSeconds}
@@ -1208,7 +1216,7 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
         $elapsed=$Clock.Elapsed.TotalSeconds
         $stringBoundary = $Preview -and $script:LfoIntegratedRouting -and !$script:LfoStreamShownPrefix -and
             ([string]$chunk.message.content).Contains('"')
-        if($elapsed -ge $nextInspect -or $chunk.done -eq $true -or $stringBoundary){
+        if($elapsed -ge $nextInspect -or $chunk.done -eq $true -or $stringBoundary -or ($firstAttemptDeadline -and !$firstAnswer -and $chunk.message.content)){
             $nextInspect=$elapsed+0.20
             $raw=$content.ToString()
             $answer=Get-LfoPartialJsonAnswer $raw
@@ -1254,6 +1262,7 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
         Close-LfoStreamProgress $progressState
         if($thinkingOpen){Write-Host ''}
     }
+    if($null -eq $final -and $retryPlan){return [pscustomobject]@{done=$false}}
     if($null -eq $final){throw 'Ollama stream ended without a final done chunk; preview was not committed.'}
     $final | Add-Member -NotePropertyName message -NotePropertyValue ([pscustomobject]@{role='assistant';content=$content.ToString();thinking=$thinking.ToString()}) -Force
     $final | Add-Member -NotePropertyName lfo_first_token_seconds -NotePropertyValue $firstToken -Force
@@ -1272,6 +1281,7 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
     $request=[Net.WebRequest]::Create("$BaseUri/api/chat")
     $request.Method='POST';$request.ContentType='application/json; charset=utf-8'
     $request.Timeout=$request.ReadWriteTimeout=1000*(Get-LfoPhaseSeconds 600)
+    if ($firstAttemptDeadline) { $request.Timeout=[Math]::Min([int]$request.Timeout,[int]$remainingMs) }
     $request.AllowAutoRedirect=$false;$request.ContentLength=$bytes.Length
     $http=$null;$reader=$null
     try{
@@ -1282,16 +1292,16 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
         if ($script:LfoReviewTurn -and $script:LfoReviewTurn.mode -cne 'OFF' -and $Phase -cin @('local_generation','answer_recovery','g2_m04_pre','g2_m04_post','g2_p131b_revise','g2_p131b_verify')){
             return Read-LfoChatNdjson $reader $Clock $Phase $false $script:LfoTurnRouteMode $false $false
         }
-        $preview = if ($script:LfoIntegratedRouting) {
+        $preview = if ($retryPlan -and !$retryPlan.Used) { $false } elseif ($script:LfoIntegratedRouting) {
             $Phase -ceq 'local_generation' -and $script:LfoStreamPreviewEligible
         } else { $script:LfoP143Session.p143c.mode -cne 'ACTIVE' }
         # Do not publish answer previews before the explicitly requested context is checked.
         if ($script:LfoCtx1 -and $script:LfoCtx1.Context -gt 0 -and [string]$obj.model -ceq $Model) { $preview=$false }
-        return Read-LfoChatNdjson $reader $Clock $Phase $preview $script:LfoTurnRouteMode ($preview -or $script:LfoIntegratedRouting) ([bool]$script:ThinkEnabled)
+        return Read-LfoChatNdjson $reader $Clock $Phase $preview $script:LfoTurnRouteMode ($preview -or $script:LfoIntegratedRouting) ([bool]$obj.think)
     }finally{
+        $request.Abort()
         if($null -ne $reader){$reader.Dispose()}
         if($null -ne $http){$http.Dispose()}
-        $request.Abort()
     }
 }
 
@@ -1315,7 +1325,7 @@ function Get-LfoPhaseSeconds([int]$Ceiling) {
 function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][int]$TimeoutSec=600) {
     # Before nested PRE, telemetry, replay or any transport.
     Assert-LfoModelRequest $Body
-    $requested=$effective=$null
+    $requested=$effective=$retryPlan=$firstAttemptDeadline=$null
     if ($Phase -cin @('local_generation','answer_recovery','frontier_synthesis') -and $script:Config.LocalGeneration.ThinkingMultiplier) {
         $generation=if ($Phase -ceq 'frontier_synthesis') { $script:Config.SynthesisGeneration } else { $script:Config.LocalGeneration }
         $main=ConvertFrom-Json $Body
@@ -1328,9 +1338,28 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
         $available=$projection.Remaining
         if ($available -lt 1) { throw 'context budget rejected; no generation capacity' }
         $effective=[Math]::Min($effective,[int]$available)
+        if ($main.think -and $script:LfoThinkingRecovery -and $lfoTurnDeadline -and $thinkingTurn -and !$thinkingTurn.Used -and
+            $Phase -cin 'local_generation','frontier_synthesis' -and !$script:LfoImportActive -and
+            !$script:LfoP143Session -and !$script:LfoP144Session -and $effective -ge 4) {
+            $retryPlan=$thinkingTurn
+            $retryPlan.Reserve=[int][Math]::Min((Get-LfoRequestedOutput $generation $false $env:LFO_RUNTIME_DEVICE),[int][Math]::Floor($effective/4))
+            $effective-=$retryPlan.Reserve
+            $retryPlan.Validate={
+                param($reply)
+                $local=$Phase -ceq 'local_generation'
+                $parsed=ConvertFrom-QwenStructuredContent (Get-CleanQwenContent $reply) -ExpectRoute:$local -BoundLocal:($local -and [bool]$script:LfoTurnContext.ProjectEvidence.CompactRead)
+                if (!$parsed.Success) { return $false }
+                if ($parsed.Route -ceq 'LOCAL' -and (Test-QwenInvalidFinalAnswer $parsed.Answer)) {
+                    if (!$local -or !$parsed.MemoryOps.Valid.Count -or $parsed.MemoryOps.Rejected.Count -or !(Test-DeclarativeStateUpdatePrompt $Prompt)) { return $false }
+                }
+                if (!$local -and (Test-UnfinishedSynthesis $reply $parsed.Answer)) { return $false }
+                $retryPlan[$Phase]=$parsed
+                return $true
+            }
+        }
         $main.options.num_predict=$effective
         $Body=ConvertTo-Json $main -Depth 20 -Compress
-        Write-Host "[Budget $Phase requested=$requested effective=$effective context=$($capacity.Tokens)]" -ForegroundColor DarkGray
+        Write-Host "[Budget $Phase requested=$requested effective=$effective context=$($capacity.Tokens) retry=$([int]$retryPlan.Reserve) turn=$($turnSeconds)s]" -ForegroundColor DarkGray
     }
     $callHistory=$null
     $ctx1Check=$null
@@ -1463,9 +1492,15 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
             $response = $replay
         } else {
             $callHistory=[Collections.ArrayList]::new()
-            $response=Invoke-LfoRecovery -History $callHistory -Json $Body -Phase $Phase -Seconds (Get-LfoPhaseSeconds $TimeoutSec) -Send {
+            $response=Invoke-LfoRecovery -ThinkingRecovery $retryPlan -History $callHistory -Json $Body -Phase $Phase -Seconds (Get-LfoPhaseSeconds $TimeoutSec) -Send {
                 param($payload,$remainingMs)
                 if ($lfoTurnDeadline) { $TimeoutSec=Get-LfoPhaseSeconds ([Math]::Min($TimeoutSec,[int][Math]::Ceiling($remainingMs/1000))) }
+                if ($retryPlan) {
+                    $TimeoutSec=[Math]::Max(1,[int][Math]::Floor($remainingMs/1000))
+                    if (!$retryPlan.Used -and $stream) {
+                        $firstAttemptDeadline=[Diagnostics.Stopwatch]::GetTimestamp()+[long]($remainingMs*[Diagnostics.Stopwatch]::Frequency/1000)
+                    }
+                }
                 if($stream){return Invoke-LfoStreamChatApi $Phase $payload $phaseSw}
                 Invoke-RestMethod -Uri "$BaseUri/api/chat" -Method Post -ContentType 'application/json; charset=utf-8' -Body (ConvertTo-LfoModelBytes $payload) -TimeoutSec $TimeoutSec -ErrorAction Stop
             }
@@ -1516,6 +1551,13 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
             $script:LfoTurnPhases[-1] | Add-Member NoteProperty projection_bytes $components
             $script:LfoTurnPhases[-1] | Add-Member NoteProperty requested_tokens $requested
             $script:LfoTurnPhases[-1] | Add-Member NoteProperty effective_tokens $effective
+            if ($retryPlan -and $callHistory.Count) {
+                $lastAttempt=$callHistory[-1]
+                $script:LfoTurnPhases[-1] | Add-Member NoteProperty final_thinking $lastAttempt.thinking
+                $script:LfoTurnPhases[-1] | Add-Member NoteProperty attempts @($callHistory | Select-Object -Property @{n='thinking';e={$_.thinking}},@{n='limit';e={$_.num_predict}},@{n='generated';e={$_.evalCount}},@{n='failure';e={$_.failure}})
+                $script:LfoTurnPhases[-1].effective_tokens=$lastAttempt.num_predict
+                Write-Host "[Thinking final=$($lastAttempt.thinking) success=$success attempts=$($callHistory.Count) reason=$($lastAttempt.failure)]"
+            }
             $script:LfoTurnPhases[-1] | Add-Member NoteProperty thinking ([bool]$main.think)
         }
     }
@@ -2208,7 +2250,7 @@ $recentContext
             Show-QwenThinking $r
             $candidate = Get-CleanQwenContent $r
             Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'synthesis' 'LOCAL' $candidate
-            $structuredSynthesis = ConvertFrom-QwenStructuredContent $candidate
+            $structuredSynthesis = if ($thinkingTurn.frontier_synthesis) { $thinkingTurn.frontier_synthesis } else { ConvertFrom-QwenStructuredContent $candidate }
             $synthesisAnswer = [string]$structuredSynthesis.Answer
             $synthesisReason = if ([string]$r.done_reason -eq 'length') { 'synthesis-generation-limit' }
                 elseif (-not $structuredSynthesis.Success) { 'synthesis-malformed-output' }
@@ -2297,9 +2339,11 @@ function Invoke-Qwen([string]$Prompt) {
     if($env:LFO_RUNTIME_BATCH -ne '1'){Write-Host '[Request received; preparing context and routing]' -ForegroundColor DarkGray}
     $script:LfoDeliveryClock = [Diagnostics.Stopwatch]::StartNew()
     # Dynamic turn scope, shared by local planning, retrieval, remote handoff and synthesis.
+    $thinkingTurn=@{Used=$false}
     $lfoTurnDeadline=if ($script:LfoIntegratedRouting -and !$script:LfoP143Session -and !$script:LfoP144Session -and $env:LFO_RUNTIME_BATCH -ne '1') {
         $turnSeconds=Get-LfoTurnSeconds $Prompt ([bool]$script:ThinkEnabled)
-        if ($script:LfoResearchBudget -ceq '300s') { $turnSeconds=300 }
+        if ($script:ThinkEnabled -and $script:LfoThinkingSeconds) { $turnSeconds=$script:LfoThinkingSeconds }
+        if ($script:LfoResearchBudget -ceq '300s') { $turnSeconds=[Math]::Max(300,[int]$turnSeconds) }
         $lfoSynthesisReserve=[int]($turnSeconds/3)
         [Diagnostics.Stopwatch]::GetTimestamp()+[long]$turnSeconds*[Diagnostics.Stopwatch]::Frequency
     }
@@ -2652,7 +2696,7 @@ function Invoke-Qwen([string]$Prompt) {
         $localRaw = $candidate
         Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'initial' 'LOCAL' $candidate
         $initialRef = if ($script:L0StageSourcesEnabled) { $stageSources[$stageSources.Count - 1].stage_id }
-        $structured = ConvertFrom-QwenStructuredContent $candidate -ExpectRoute -BoundLocal:([bool]$script:LfoTurnContext.ProjectEvidence.CompactRead)
+        $structured = if ($thinkingTurn.local_generation) { $thinkingTurn.local_generation } else { ConvertFrom-QwenStructuredContent $candidate -ExpectRoute -BoundLocal:([bool]$script:LfoTurnContext.ProjectEvidence.CompactRead) }
         if ($p143Turn -and $structured.Success) { $p143Turn.model_route = $structured.Route }
         if ($p143Turn.p143b -and $structured.Success -and $r.done_reason -cne 'length' -and $structured.Route -ceq 'FRONTIER') {
             $p143Turn.p143b.post = Get-LfoP143BPost $script:LfoP143Session.p143b.registry $p143Turn $structured.Answer $initialRef $null $true

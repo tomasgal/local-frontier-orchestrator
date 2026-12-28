@@ -84,6 +84,8 @@ function Get-LfoConfigurationRegistry {
     $r['Generation.MaxTokens'] | Add-Member -NotePropertyName Minimum -NotePropertyValue 16
     $r['Generation.MaxTokens'] | Add-Member -NotePropertyName Maximum -NotePropertyValue 32768
     AddEntry 'Research.TurnBudget' 'Research' 'STANDARD' 'enum' @('STANDARD','300s') 'Restart' 'Opt in to a 300-second cumulative research turn for human and FRONTIER claims. Does not authorize lookup, extra calls, context or a higher output ceiling.'
+    AddEntry 'Generation.ThinkingRecovery' 'Inference' $true 'bool' @() 'Restart' 'Thinking Recovery. Allow one local retry with Thinking OFF. Reserve a quarter of the time and output tokens.'
+    AddEntry 'Generation.ThinkingBudgetSec' 'Inference' 120 'int' @(30,60,90,120,180,300,600) 'Restart' 'Shared Thinking turn budget in seconds, including retrieval and recovery (4 to 600).'
     AddEntry 'Generation.ThinkingMultiplier' 'Inference' '1x' 'enum' @('1x','1.5x','2x','4x','8x') 'Restart' 'Thinking only. Multiply the normal output ceiling for this operation and device. Context and explicit maximum still apply.'
     AddEntry 'Session.Think' 'Inference' $false 'bool' @() 'Live' 'Ollama thinking mode.'
     AddEntry 'Session.Route' 'Routing' 'AUTO' 'enum' @('AUTO','LOCAL','FRONTIER') 'Live' 'Route policy.'
@@ -201,6 +203,7 @@ function ConvertTo-LfoConfigurationValue($Entry,$Value){
         'int' {
             $n=0
             if(-not [int]::TryParse([string]$Value,[ref]$n) -or $n -lt 0 -or $n -gt 10000000){throw 'Integer 0..10000000 required.'}
+            if($Entry.Id -eq 'Generation.ThinkingBudgetSec' -and ($n -lt 4 -or $n -gt 600)){throw 'Thinking budget requires 4 to 600 seconds.'}
             if($Entry.Id -match 'CodexTimeoutSec|HistoryMaxMessages|NumPredict|MaxChars|RecentTurns|MaxItems|ScanMaxTurns|MaxPending|NoteMaxChars|StateMaxChars' -and $n -eq 0){throw 'Positive integer required.'}
             return $n
         }
