@@ -658,6 +658,23 @@ function Invoke-LfoKnowledgePlanning($Turn,[string]$Query,[string]$Policy,[scrip
         }
     }
     if (!$Adaptive -or $Turn.Provider -cne 'kkm') { $messages += @{role='user';content=$Query} }
+    # Retry only a planner-added qualifier, in a normal authorized round.
+    $original=$null
+    if ($Adaptive -and $Turn.Provider -ceq 'kkm' -and $descriptions.KKM_EVIDENCE -and
+        $Adaptive.PreviousResult.missing -and !$Adaptive.PreviousResult.added -and
+        ($Adaptive.PreviousResult.omission -in 'KKM_CANDIDATE','KKM_PARTIAL' -or $Adaptive.PreviousResult.status -eq 'NO_MATCHES') -and
+        $Adaptive.PreviousPlans[-1].capability -ceq 'KKM_EVIDENCE') {
+        $prior=$Adaptive.PreviousPlans[-1].arguments
+        if ($prior.entity -match '^([^();]+?)\s+\([^()]+\)$') {
+            $baseTitle=$Matches[1].Trim().Replace('_',' ')
+            $original=$Adaptive.PreviousResult.missing | Where-Object { $_ -eq $baseTitle -and
+                $Query -notmatch ([regex]::Escape($_)+'\s*\(') } | Select-Object -First 1
+        }
+    }
+    if ($original) {
+        $obj=[pscustomobject]@{capability='KKM_EVIDENCE'}
+        $argsMap=@{entity=$original;need=$prior.need;limit=$prior.limit}
+    } else {
     try {
         if ($Adaptive) { $response = & $Generate $messages $format $Adaptive } else { $response = & $Generate $messages $format }
     } catch {
@@ -692,6 +709,7 @@ function Invoke-LfoKnowledgePlanning($Turn,[string]$Query,[string]$Policy,[scrip
             return $result
         }
     } catch { return $result }
+    }
     if ($structured) {
         $fields = $Turn.Adapter.Operations[$obj.capability].PlanArguments
         if ($argsMap.Count -ne $fields.Count -or @($argsMap.Keys | Where-Object { $_ -cnotin @($fields.Keys) }).Count) { $result.PlannedCapability=$obj.capability; return $result }
