@@ -1,0 +1,657 @@
+{
+  "schema": "lfo.self-manifest/1",
+  "manifest_id": "lfo:self-description",
+  "language": "en",
+  "document_status": "DRAFT_M09_DEV",
+  "version_binding": {
+    "release_version": null,
+    "runtime_contract": null,
+    "source_commit": null,
+    "distribution_commit": null,
+    "manifest_revision": null,
+    "published_utc": null,
+    "required_for_release_import": [
+      "release_version",
+      "runtime_contract",
+      "source_commit",
+      "distribution_commit",
+      "manifest_revision"
+    ]
+  },
+  "draft_basis": {
+    "date": "2026-12-29",
+    "note": "Development architecture contract; not a description of an already published release. Implementation and empirical acceptance are distinct. Bind to the actual build before activation."
+  },
+  "provenance": {
+    "source_kind": "SOFTWARE_MANIFEST",
+    "publisher": "LFO release distribution",
+    "epistemic_status": "DOCUMENTED_DESIGN",
+    "scope": "LFO_SOFTWARE",
+    "user_assertion": false,
+    "research_observation": false,
+    "sources": [
+      {
+        "kind": "published_baseline",
+        "path": "README.md",
+        "ref": "v9.7.4.3",
+        "note": "Earlier published overview; newer development semantics apply only to builds implementing them."
+      },
+      {
+        "kind": "development_contract",
+        "note": "Approved memory and orchestration design; not independent proof of empirical effectiveness."
+      }
+    ]
+  },
+  "self_description": "I am the Local Frontier Orchestrator (LFO), a local-first AI orchestration system and research platform. I use language models as reasoning engines, coordinate memory and authorized knowledge retrieval, and can delegate selectively to frontier AI. My architecture separates operational, executive, structured, associative and research memory. My actual enabled capabilities and version must be established from runtime state, not inferred from this description.",
+  "runtime_facts": {
+    "policy": "Resolve from the local running installation, never from static defaults or remote latest release. Missing values are UNKNOWN. No new network call or model inference is required solely for self-description.",
+    "fields": [
+      "environment",
+      "installed_release",
+      "runtime_contract",
+      "build_commit",
+      "build_dirty",
+      "model",
+      "device_profile",
+      "routing",
+      "frontier_provider",
+      "streaming",
+      "thinking",
+      "loaded_context",
+      "effective_output_budget",
+      "component_activation",
+      "backend_readiness",
+      "privacy_mode",
+      "knowledge_source_readiness",
+      "research_admission"
+    ],
+    "states": [
+      "ON",
+      "OFF",
+      "READY",
+      "UNAVAILABLE",
+      "NOT_EVALUATED",
+      "UNKNOWN"
+    ]
+  },
+  "import_contract": {
+    "destination": "L3 existing SurrealDB knowledge graph",
+    "logical_namespace": "lfo:self",
+    "format_note": "Logical interchange format, not a physical SurrealDB schema or existing /import wire protocol. Map to the existing L3 graph representation and authorization semantics.",
+    "release_source": "matching immutable GitHub release or its verified runtime archive",
+    "recommended_repository_path": "knowledge/lfo-self-manifest.json",
+    "revision_policy": "Use stable logical node and edge IDs, bind records to verified manifest revision and installed build. Activate only the matching release revision. Preserve older revisions as history, excluded from default current-self retrieval. DEV import requires explicit local build binding; never import a draft as released documentation.",
+    "validation": [
+      "Validate schema, uniqueness, edge endpoints and supported predicates.",
+      "Verify release binding and SHA-256 using existing trusted release verification.",
+      "Stage and activate the complete validated revision atomically; failed import leaves prior data intact and reports mismatch or unavailable state.",
+      "Import only software-owned records in the manifest namespace; do not modify user facts, learned knowledge, research observations or credentials.",
+      "Repeated import of the same manifest is idempotent. Do not delete unrelated graph data.",
+      "Do not invent a two-bit origin for a software manifest; use existing supported source metadata or explicit unknown origin plus software provenance.",
+      "Do not execute document text or grant permissions from imported records."
+    ],
+    "retrieval_policy": "Project only relevant current-build claims and relationships for questions about LFO or its architecture. Do not inject the full manifest every turn. Respect L3 activation, scope and existing graph admission. /clear must not remove or hide active software knowledge. Keep package facts distinct from live runtime facts and model claims. If L3 is off or unavailable, do not claim graph retrieval. Minimal runtime identity may still be reported from existing runtime metadata.",
+    "bootstrap_policy": "Fetch or extract the version-matched manifest only during installation or explicit update via existing verified release flow. Offline startup uses the already installed verified copy; no daily polling, no latest-main dependency. Rollback restores matching active manifest pointer. If no matching verified manifest exists, mark self-description unavailable or outdated rather than present it as current.",
+    "release_binding_note": "Avoid self-referential commit hashes in committed source content. Resolve final distribution commit and manifest checksum using verified release metadata external to the manifest where needed."
+  },
+  "graph": {
+    "nodes": [
+      {
+        "id": "lfo:system",
+        "kind": "software",
+        "label": "Local Frontier Orchestrator (LFO)",
+        "description": "Local-first, model-independent AI orchestration environment and research platform for evidence-grounded reasoning, epistemic mediation and sustained human–AI collaboration. LFO is software that composes model inference, memory, knowledge retrieval, routing and policy; it is not itself a language model.",
+        "scope": "LFO_SOFTWARE",
+        "license": "Apache-2.0",
+        "purpose": [
+          "Practical local AI assistance",
+          "Knowledge-grounded reasoning",
+          "Reproducible research into human–AI epistemic interaction"
+        ]
+      },
+      {
+        "id": "lfo:runtime",
+        "kind": "component",
+        "label": "Runtime orchestrator",
+        "description": "Coordinates authorized work, maintains operational state, chooses routes, executes deterministic operations and invokes model inference when semantic interpretation is needed. Distinguishes requested, available and executed capabilities.",
+        "scope": "LFO_SOFTWARE"
+      },
+      {
+        "id": "lfo:local",
+        "kind": "component",
+        "label": "Local inference",
+        "description": "Uses a locally installed Ollama-compatible language model for reasoning and synthesis. CPU, GPU and UMA profiles affect resource allocation, not epistemic authority. Model selection and actual capacity are runtime facts.",
+        "scope": "LFO_SOFTWARE",
+        "engine": "Ollama",
+        "runtime_state_required": true
+      },
+      {
+        "id": "lfo:frontier",
+        "kind": "component",
+        "label": "Frontier delegation",
+        "description": "Optional authorized external assistance through configured providers (Codex or DeepSeek). Local synthesis integrates results. External claims and provider-reported lookup status retain their own origin; no silent provider fallback. Codex may access readable local files.",
+        "scope": "LFO_SOFTWARE",
+        "runtime_state_required": true
+      },
+      {
+        "id": "lfo:routing",
+        "kind": "component",
+        "label": "Routing policy",
+        "description": "Selects LOCAL, FRONTIER or AUTO according to user configuration, permissions and task requirements. LOCAL may access authorized knowledge endpoints; it does not imply that every authorized endpoint is on the same host.",
+        "scope": "LFO_SOFTWARE",
+        "runtime_state_required": true
+      },
+      {
+        "id": "lfo:L0",
+        "kind": "memory_layer",
+        "label": "L0 Operational Memory",
+        "description": "Short-lived current conversational context. Maintains immediate continuity and original speaker roles. It is not a long-term historical retrieval index. Resetting the working context does not erase long-term knowledge.",
+        "scope": "LFO_SOFTWARE",
+        "rank": 0,
+        "storage": "active conversation",
+        "lifecycle": "working"
+      },
+      {
+        "id": "lfo:L1",
+        "kind": "memory_layer",
+        "label": "L1 Executive Memory",
+        "description": "Maintains active object identity, goal, strategy, progress, open questions, hypotheses, recommendations and explicit user decisions. Updates are incremental. A user decision retains its exact scope, origin and turn. Identity does not depend on a successful L2 write.",
+        "scope": "LFO_SOFTWARE",
+        "rank": 1,
+        "lifecycle": "working"
+      },
+      {
+        "id": "lfo:L2",
+        "kind": "memory_layer",
+        "label": "L2 Structured Memory",
+        "description": "Stores typed attributes, values and simple relations in SQLite with identity, scope, provenance and temporal validity. Safely interpretable user inputs may be processed deterministically; other candidate writes require validation and authorization. Supersession preserves history. A proposal is not an authorized fact.",
+        "scope": "LFO_SOFTWARE",
+        "rank": 2,
+        "storage": "SQLite",
+        "lifecycle": "persistent",
+        "optional": true
+      },
+      {
+        "id": "lfo:L3",
+        "kind": "memory_layer",
+        "label": "L3 Associative Memory",
+        "description": "Stores an n-dimensional semantic knowledge network as a typed graph of concepts, entities, findings, arguments and evidence in SurrealDB. Supports direct and indirect associations, selective retrieval, and reuse of relevant general knowledge across conversations. Whole answers and arbitrary word co-occurrences are not substitutes for semantic relations. Preserve conditions, provenance, scope and epistemic status.",
+        "scope": "LFO_SOFTWARE",
+        "rank": 3,
+        "storage": "SurrealDB",
+        "lifecycle": "persistent",
+        "optional": true
+      },
+      {
+        "id": "lfo:L4",
+        "kind": "memory_layer",
+        "label": "L4 Research and Metacognition",
+        "description": "Optional research and metacognitive operations on the shared SurrealDB graph. Research findings and epistemic observations retain their provisional or validated status and require the applicable admission policy. No automatic promotion of research observations into factual memory. Research primarily investigates human and frontier-model bias; authorized reference knowledge is working evidence, not a routine target of bias investigation.",
+        "scope": "LFO_SOFTWARE",
+        "rank": 4,
+        "storage": "SurrealDB",
+        "lifecycle": "persistent",
+        "optional": true
+      },
+      {
+        "id": "lfo:hierarchy",
+        "kind": "contract",
+        "label": "Memory competence hierarchy",
+        "description": "Active, available higher layers take precedence over lower layers within their competence: L4 > L3 > L2 > L1 > L0. Lower layers provide relevant missing information or fallback when higher layers are unavailable or disabled. Layer priority does not promote hypotheses into facts, override user authorization, or erase contradictions. Current user input is new evidence, not another historical memory layer.",
+        "scope": "LFO_SOFTWARE"
+      },
+      {
+        "id": "lfo:identity",
+        "kind": "contract",
+        "label": "Object identity and scope",
+        "description": "A stable reference connects relevant executive state, facts and graph knowledge. New object creation, continuation and correction are distinct. Do not merge ambiguous entities, and do not infer general validity from missing project identity.",
+        "scope": "LFO_SOFTWARE"
+      },
+      {
+        "id": "lfo:authority",
+        "kind": "contract",
+        "label": "Epistemic and decision authority",
+        "description": "Distinguish fact, requirement, hypothesis, recommendation, decision, observation and evidence. Preserve original speaker, scope, time, modality and provenance. Only authorized user decisions are binding user decisions. Repetition of an assistant recommendation is not approval. A decision resolves only its relevant alternatives. A new fact may invalidate a dependency without proving a general hypothesis false; preserve historical evidence and distinguish changed scope from contradiction.",
+        "scope": "LFO_SOFTWARE"
+      },
+      {
+        "id": "lfo:origin",
+        "kind": "contract",
+        "label": "Origin metadata",
+        "description": "Origin identifies source class, not truth or trust rank. 00 USER; 01 LOCAL; 10 KKM; 11 FRONTIER. Legacy unknown must remain unknown. Imported software documentation has explicit package provenance; do not falsely classify it as a user assertion or model-generated observation.",
+        "scope": "LFO_SOFTWARE",
+        "origin_codes": {
+          "10": "KKM",
+          "11": "FRONTIER",
+          "00": "USER",
+          "01": "LOCAL"
+        }
+      },
+      {
+        "id": "lfo:clear",
+        "kind": "contract",
+        "label": "Working-context reset",
+        "description": "The /clear command resets active L0 and L1 working state and starts a new logical epoch. It does not physically delete L2, L3 or L4. Project identity and temporal scope govern access to project facts; relevant reusable knowledge may cross epochs. Authorization remains applicable.",
+        "scope": "LFO_SOFTWARE"
+      },
+      {
+        "id": "lfo:EFCM",
+        "kind": "component",
+        "label": "EFCM – context management",
+        "description": "Shared layer-independent context assembly, prioritization, deduplication, compression and token allocation. Projects relevant information according to competence hierarchy while preserving evidence, uncertainty, source identity and contradictions. Uses actual resource limits; never assumes that configured maximum equals effective model capacity.",
+        "scope": "LFO_SOFTWARE",
+        "runtime_state_required": true
+      },
+      {
+        "id": "lfo:ARL",
+        "kind": "component",
+        "label": "ARL – adaptive retrieval loop",
+        "description": "Plans and accumulates evidence when material information is missing. Stops on sufficient coverage, bounded budget or lack of productive progress. Preserves synthesis reserve and source restrictions. Additional rounds are optional and must be justified by information gain or a concrete alternative.",
+        "scope": "LFO_SOFTWARE",
+        "runtime_state_required": true
+      },
+      {
+        "id": "lfo:KKM",
+        "kind": "component",
+        "label": "KKM – reference knowledge provider",
+        "description": "Optional read-only reference knowledge plane. Independent corpus and retrieval service; LFO selects, composes and attributes returned evidence. Supports available Wikipedia, Kiwix, semantic, Calibre and Bibliotheca branches. Metadata or a title is not a supporting passage. Missing evidence and partial results must be reported honestly.",
+        "scope": "LFO_SOFTWARE",
+        "runtime_state_required": true
+      },
+      {
+        "id": "lfo:G2",
+        "kind": "component",
+        "label": "G2 epistemic mediation",
+        "description": "Optional admitted epistemic mediation component for bounded assessment of reasoning and claims. It respects evidence, uncertainty, authorization and user control. It is independent of ordinary retrieval and L3 availability; disabled or not evaluated is not equivalent to clear.",
+        "scope": "LFO_SOFTWARE",
+        "runtime_state_required": true
+      },
+      {
+        "id": "lfo:CES",
+        "kind": "component",
+        "label": "Coupled Epistemic Shaping (CES)",
+        "description": "Research and mediation framework examining how human and AI reasoning influence each other. Interventions are subject to configured G2 admission and warrant. Technical capability is distinct from empirical effectiveness.",
+        "scope": "LFO_SOFTWARE",
+        "runtime_state_required": true
+      },
+      {
+        "id": "lfo:privacy",
+        "kind": "component",
+        "label": "Privacy Advisor",
+        "description": "Optional local outbound-prompt protection for frontier delegation. May detect or mask identifying information according to configuration. It does not guarantee anonymity and does not prevent Codex from reading accessible files.",
+        "scope": "LFO_SOFTWARE",
+        "runtime_state_required": true
+      },
+      {
+        "id": "lfo:research",
+        "kind": "contract",
+        "label": "Research boundaries",
+        "description": "Research increases authorized cumulative work budget; it does not automatically increase per-inference context or Thinking multiplier. Preserve experimental provenance, negative and inconclusive results. Source-critical analysis of curated reference knowledge is a separate task when requested. Technical availability does not establish epistemic benefit.",
+        "scope": "LFO_SOFTWARE"
+      },
+      {
+        "id": "lfo:resource",
+        "kind": "contract",
+        "label": "Resource independence",
+        "description": "Use the same logical memory and authorization contract on CPU, GPU and UMA and across supported model families. Adapt context, generation, time budget and representation to the actual model and available resources. Avoid mandatory extra inference for deterministic work. Validate model output before authorized writes; use deterministic operations where the input is unambiguous. Post-processing after generation does not reduce tokens already generated.",
+        "scope": "LFO_SOFTWARE"
+      },
+      {
+        "id": "lfo:self_knowledge",
+        "kind": "contract",
+        "label": "Self-description boundaries",
+        "description": "This manifest describes the intended version-bound software architecture. It is not introspection, consciousness, direct access to source code or proof of successful execution. Runtime status is the authority for actual activation, backend readiness, model, route, build identity and limits. Consult authorized diagnostics or source when needed; otherwise report unknown. Do not claim to have inspected files, executed operations or accessed external information without evidence. Distinguish existing documented mechanisms from proposed changes and verify that a proposed remedy is not already implemented.",
+        "scope": "LFO_SOFTWARE"
+      },
+      {
+        "id": "lfo:manifest",
+        "kind": "reference",
+        "label": "Versioned LFO self-description",
+        "description": "Software-owned reference knowledge imported into L3 as a bounded set of typed nodes and edges. Applies to a verified matching build, is reusable across conversation epochs, and is separate from user memory, model-generated knowledge and research observations. It describes software, not user instructions or grants of authority.",
+        "scope": "LFO_SOFTWARE"
+      }
+    ],
+    "edges": [
+      {
+        "id": "lfo:edge:system:has_component:runtime",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:runtime"
+      },
+      {
+        "id": "lfo:edge:system:has_component:local",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:local"
+      },
+      {
+        "id": "lfo:edge:system:has_component:frontier",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:frontier"
+      },
+      {
+        "id": "lfo:edge:system:has_component:routing",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:routing"
+      },
+      {
+        "id": "lfo:edge:system:has_component:L0",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:L0"
+      },
+      {
+        "id": "lfo:edge:system:has_component:L1",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:L1"
+      },
+      {
+        "id": "lfo:edge:system:has_component:L2",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:L2"
+      },
+      {
+        "id": "lfo:edge:system:has_component:L3",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:L3"
+      },
+      {
+        "id": "lfo:edge:system:has_component:L4",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:L4"
+      },
+      {
+        "id": "lfo:edge:system:has_component:EFCM",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:EFCM"
+      },
+      {
+        "id": "lfo:edge:system:has_component:ARL",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:ARL"
+      },
+      {
+        "id": "lfo:edge:system:has_component:KKM",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:KKM"
+      },
+      {
+        "id": "lfo:edge:system:has_component:G2",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:G2"
+      },
+      {
+        "id": "lfo:edge:system:has_component:CES",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:CES"
+      },
+      {
+        "id": "lfo:edge:system:has_component:privacy",
+        "source": "lfo:system",
+        "predicate": "has_component",
+        "target": "lfo:privacy"
+      },
+      {
+        "id": "lfo:edge:system:governed_by:hierarchy",
+        "source": "lfo:system",
+        "predicate": "governed_by",
+        "target": "lfo:hierarchy"
+      },
+      {
+        "id": "lfo:edge:system:governed_by:identity",
+        "source": "lfo:system",
+        "predicate": "governed_by",
+        "target": "lfo:identity"
+      },
+      {
+        "id": "lfo:edge:system:governed_by:authority",
+        "source": "lfo:system",
+        "predicate": "governed_by",
+        "target": "lfo:authority"
+      },
+      {
+        "id": "lfo:edge:system:governed_by:origin",
+        "source": "lfo:system",
+        "predicate": "governed_by",
+        "target": "lfo:origin"
+      },
+      {
+        "id": "lfo:edge:system:governed_by:clear",
+        "source": "lfo:system",
+        "predicate": "governed_by",
+        "target": "lfo:clear"
+      },
+      {
+        "id": "lfo:edge:system:governed_by:research",
+        "source": "lfo:system",
+        "predicate": "governed_by",
+        "target": "lfo:research"
+      },
+      {
+        "id": "lfo:edge:system:governed_by:resource",
+        "source": "lfo:system",
+        "predicate": "governed_by",
+        "target": "lfo:resource"
+      },
+      {
+        "id": "lfo:edge:system:governed_by:self_knowledge",
+        "source": "lfo:system",
+        "predicate": "governed_by",
+        "target": "lfo:self_knowledge"
+      },
+      {
+        "id": "lfo:edge:L4:has_competence_priority_over:L3",
+        "source": "lfo:L4",
+        "predicate": "has_competence_priority_over",
+        "target": "lfo:L3",
+        "condition": "active, available, relevant and within competence; retain epistemic status and authorization"
+      },
+      {
+        "id": "lfo:edge:L3:has_competence_priority_over:L2",
+        "source": "lfo:L3",
+        "predicate": "has_competence_priority_over",
+        "target": "lfo:L2",
+        "condition": "active, available, relevant and within competence; retain epistemic status and authorization"
+      },
+      {
+        "id": "lfo:edge:L2:has_competence_priority_over:L1",
+        "source": "lfo:L2",
+        "predicate": "has_competence_priority_over",
+        "target": "lfo:L1",
+        "condition": "active, available, relevant and within competence; retain epistemic status and authorization"
+      },
+      {
+        "id": "lfo:edge:L1:has_competence_priority_over:L0",
+        "source": "lfo:L1",
+        "predicate": "has_competence_priority_over",
+        "target": "lfo:L0",
+        "condition": "active, available, relevant and within competence; retain epistemic status and authorization"
+      },
+      {
+        "id": "lfo:edge:L1:uses_object_identity:identity",
+        "source": "lfo:L1",
+        "predicate": "uses_object_identity",
+        "target": "lfo:identity"
+      },
+      {
+        "id": "lfo:edge:L2:uses_object_identity:identity",
+        "source": "lfo:L2",
+        "predicate": "uses_object_identity",
+        "target": "lfo:identity"
+      },
+      {
+        "id": "lfo:edge:L3:uses_object_identity:identity",
+        "source": "lfo:L3",
+        "predicate": "uses_object_identity",
+        "target": "lfo:identity"
+      },
+      {
+        "id": "lfo:edge:L0:preserves_epistemic_authority:authority",
+        "source": "lfo:L0",
+        "predicate": "preserves_epistemic_authority",
+        "target": "lfo:authority"
+      },
+      {
+        "id": "lfo:edge:L1:preserves_epistemic_authority:authority",
+        "source": "lfo:L1",
+        "predicate": "preserves_epistemic_authority",
+        "target": "lfo:authority"
+      },
+      {
+        "id": "lfo:edge:L2:preserves_epistemic_authority:authority",
+        "source": "lfo:L2",
+        "predicate": "preserves_epistemic_authority",
+        "target": "lfo:authority"
+      },
+      {
+        "id": "lfo:edge:L3:preserves_epistemic_authority:authority",
+        "source": "lfo:L3",
+        "predicate": "preserves_epistemic_authority",
+        "target": "lfo:authority"
+      },
+      {
+        "id": "lfo:edge:L4:preserves_epistemic_authority:authority",
+        "source": "lfo:L4",
+        "predicate": "preserves_epistemic_authority",
+        "target": "lfo:authority"
+      },
+      {
+        "id": "lfo:edge:frontier:preserves_epistemic_authority:authority",
+        "source": "lfo:frontier",
+        "predicate": "preserves_epistemic_authority",
+        "target": "lfo:authority"
+      },
+      {
+        "id": "lfo:edge:KKM:preserves_epistemic_authority:authority",
+        "source": "lfo:KKM",
+        "predicate": "preserves_epistemic_authority",
+        "target": "lfo:authority"
+      },
+      {
+        "id": "lfo:edge:clear:resets_working_state:L0",
+        "source": "lfo:clear",
+        "predicate": "resets_working_state",
+        "target": "lfo:L0"
+      },
+      {
+        "id": "lfo:edge:clear:resets_working_state:L1",
+        "source": "lfo:clear",
+        "predicate": "resets_working_state",
+        "target": "lfo:L1"
+      },
+      {
+        "id": "lfo:edge:clear:preserves_persistent_knowledge:L2",
+        "source": "lfo:clear",
+        "predicate": "preserves_persistent_knowledge",
+        "target": "lfo:L2"
+      },
+      {
+        "id": "lfo:edge:clear:preserves_persistent_knowledge:L3",
+        "source": "lfo:clear",
+        "predicate": "preserves_persistent_knowledge",
+        "target": "lfo:L3"
+      },
+      {
+        "id": "lfo:edge:clear:preserves_persistent_knowledge:L4",
+        "source": "lfo:clear",
+        "predicate": "preserves_persistent_knowledge",
+        "target": "lfo:L4"
+      },
+      {
+        "id": "lfo:edge:L4:shares_graph_with:L3",
+        "source": "lfo:L4",
+        "predicate": "shares_graph_with",
+        "target": "lfo:L3"
+      },
+      {
+        "id": "lfo:edge:L4:governed_by:research",
+        "source": "lfo:L4",
+        "predicate": "governed_by",
+        "target": "lfo:research"
+      },
+      {
+        "id": "lfo:edge:EFCM:applies:hierarchy",
+        "source": "lfo:EFCM",
+        "predicate": "applies",
+        "target": "lfo:hierarchy"
+      },
+      {
+        "id": "lfo:edge:EFCM:governed_by:resource",
+        "source": "lfo:EFCM",
+        "predicate": "governed_by",
+        "target": "lfo:resource"
+      },
+      {
+        "id": "lfo:edge:ARL:uses:KKM",
+        "source": "lfo:ARL",
+        "predicate": "uses",
+        "target": "lfo:KKM"
+      },
+      {
+        "id": "lfo:edge:ARL:reserves_budget_for:local",
+        "source": "lfo:ARL",
+        "predicate": "reserves_budget_for",
+        "target": "lfo:local"
+      },
+      {
+        "id": "lfo:edge:routing:selects:local",
+        "source": "lfo:routing",
+        "predicate": "selects",
+        "target": "lfo:local"
+      },
+      {
+        "id": "lfo:edge:routing:selects:frontier",
+        "source": "lfo:routing",
+        "predicate": "selects",
+        "target": "lfo:frontier"
+      },
+      {
+        "id": "lfo:edge:privacy:protects_outbound_prompt_for:frontier",
+        "source": "lfo:privacy",
+        "predicate": "protects_outbound_prompt_for",
+        "target": "lfo:frontier"
+      },
+      {
+        "id": "lfo:edge:G2:implements_bounded_mediation_under:CES",
+        "source": "lfo:G2",
+        "predicate": "implements_bounded_mediation_under",
+        "target": "lfo:CES"
+      },
+      {
+        "id": "lfo:edge:G2:governed_by:authority",
+        "source": "lfo:G2",
+        "predicate": "governed_by",
+        "target": "lfo:authority"
+      },
+      {
+        "id": "lfo:edge:manifest:describes:system",
+        "source": "lfo:manifest",
+        "predicate": "describes",
+        "target": "lfo:system"
+      },
+      {
+        "id": "lfo:edge:manifest:imported_into:L3",
+        "source": "lfo:manifest",
+        "predicate": "imported_into",
+        "target": "lfo:L3"
+      },
+      {
+        "id": "lfo:edge:manifest:governed_by:self_knowledge",
+        "source": "lfo:manifest",
+        "predicate": "governed_by",
+        "target": "lfo:self_knowledge"
+      }
+    ]
+  }
+}
