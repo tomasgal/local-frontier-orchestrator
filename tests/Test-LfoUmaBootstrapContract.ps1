@@ -206,7 +206,7 @@ try{
     $reader=New-Object IO.StringReader($chunks[0]);$rejected=$false
     try{Read-LfoChatNdjson $reader ([Diagnostics.Stopwatch]::StartNew()) 'local_generation' $false 'AUTO' $false|Out-Null}catch{$rejected=$true}finally{$reader.Dispose()}
     if(-not $rejected){throw 'Missing final stream chunk accepted'}
-    # CR overwrite and exact one-newline cleanup, no wait needed.
+    # CR overwrite and in-place cleanup, no wait needed.
     $statusState=@{Open=$false;Width=0}
     $statusRecords=@(& {
         Write-LfoStreamProgress $statusState 5
@@ -218,7 +218,7 @@ try{
     foreach($record in $statusRecords[0..1]){
         if($record -isnot [Management.Automation.InformationRecord] -or -not $record.MessageData.NoNewLine -or -not ([string]$record.MessageData).StartsWith([string][char]13)){throw 'Stream heartbeat did not overwrite current line'}
     }
-    if(([string]$statusRecords[0].MessageData) -notmatch '5s;' -or ([string]$statusRecords[1].MessageData) -notmatch '10s;' -or $statusRecords[2].MessageData.NoNewLine -or $statusState.Open){throw 'Stream heartbeat timing or close incorrect'}
+    if(([string]$statusRecords[0].MessageData) -notmatch '5s;' -or ([string]$statusRecords[1].MessageData) -notmatch '10s;' -or -not $statusRecords[2].MessageData.NoNewLine -or $statusState.Open){throw 'Stream heartbeat timing or close incorrect'}
     # Verify the real preview closes an open progress line before rendering.
     . (Join-Path $root 'src/LfoEvidenceProvenance.ps1')
     function Write-LfoMarkdown([string]$Text){Write-Host $Text}
@@ -226,7 +226,7 @@ try{
     $statusState=@{Open=$true;Width=50}
     $previewRecords=@(Write-LfoStreamPreview ('First'+$nl+$nl+'Next') $statusState 6>&1)
     $info=@($previewRecords|Where-Object {$_ -is [Management.Automation.InformationRecord]})
-    if($statusState.Open -or $info.Count -lt 3 -or ([string]$info[0].MessageData) -ne '' -or ([string]$info[1].MessageData) -notmatch 'provisional answer'){throw 'Preview did not close heartbeat before rendering'}
+    if($statusState.Open -or $info.Count -lt 3 -or ([string]$info[0].MessageData).Trim() -ne '' -or ([string]$info[1].MessageData) -notmatch 'provisional answer'){throw 'Preview did not close heartbeat before rendering'}
     $script:LfoStreamShownPrefix=''
     # Use one pre-aged stopwatch for success, failure and thinking cleanup.
     # No model or network call, and only one five-second wait.
@@ -236,13 +236,13 @@ try{
     $reader=New-Object IO.StringReader(($chunks -join $nl))
     try{$captured=@(Read-LfoChatNdjson $reader $aged 'local_generation' $false 'AUTO' $true 6>&1)}finally{$reader.Dispose()}
     $info=@($captured|Where-Object {$_ -is [Management.Automation.InformationRecord]})
-    if($info.Count -ne 2 -or -not $info[0].MessageData.NoNewLine -or $info[1].MessageData.NoNewLine){throw 'Done chunk did not close heartbeat'}
+    if($info.Count -ne 2 -or -not $info[0].MessageData.NoNewLine -or -not $info[1].MessageData.NoNewLine){throw 'Done chunk did not close heartbeat'}
     $reader=New-Object IO.StringReader($chunks[0])
     try{
         $captured=@(& {try{Read-LfoChatNdjson $reader $aged 'local_generation' $false 'AUTO' $true}catch{Write-Host 'caught-stream-error'}} 6>&1)
     }finally{$reader.Dispose()}
     $info=@($captured|Where-Object {$_ -is [Management.Automation.InformationRecord]})
-    if($info.Count -ne 3 -or -not $info[0].MessageData.NoNewLine -or $info[1].MessageData.NoNewLine -or ([string]$info[2].MessageData) -ne 'caught-stream-error'){throw 'Interrupted stream left heartbeat open'}
+    if($info.Count -ne 3 -or -not $info[0].MessageData.NoNewLine -or -not $info[1].MessageData.NoNewLine -or ([string]$info[2].MessageData) -ne 'caught-stream-error'){throw 'Interrupted stream left heartbeat open'}
     $lateThinking=@(
         (@{message=@{content='';thinking=''};done=$false}|ConvertTo-Json -Depth 8 -Compress),
         (@{message=@{content='{"answer":"Done","route":"LOCAL"}';thinking='Late reasoning'};done=$true;done_reason='stop'}|ConvertTo-Json -Depth 8 -Compress)
@@ -250,7 +250,7 @@ try{
     $reader=New-Object IO.StringReader(($lateThinking -join $nl))
     try{$captured=@(Read-LfoChatNdjson $reader $aged 'local_generation' $false 'AUTO' $true $true 6>&1)}finally{$reader.Dispose()}
     $info=@($captured|Where-Object {$_ -is [Management.Automation.InformationRecord]})
-    if($info.Count -lt 5 -or -not $info[0].MessageData.NoNewLine -or $info[1].MessageData.NoNewLine -or ([string]$info[1].MessageData) -ne ''){throw 'Thinking did not close heartbeat before rendering'}
+    if($info.Count -lt 5 -or -not $info[0].MessageData.NoNewLine -or -not $info[1].MessageData.NoNewLine -or ([string]$info[1].MessageData).Trim() -ne ''){throw 'Thinking did not close heartbeat before rendering'}
     Write-Host 'PASS: stream heartbeat overwrites one line and closes before preview, thinking, completion or failure.'
     # AUTO may display the answer before the route field arrives, even if
     # the final route is FRONTIER. No memory side channel is displayed.
@@ -293,24 +293,26 @@ try{
     if(@($captured|Where-Object {$_ -is [Management.Automation.InformationRecord]}).Count -ne 0){throw 'Disabled thinking leaked to console'}
     $fake=[pscustomobject]@{Waits=(New-Object 'System.Collections.Generic.List[int]')}
     $fake|Add-Member ScriptMethod WaitForExit {param([int]$Milliseconds);[void]$this.Waits.Add($Milliseconds);return $true}
-    if(-not (Wait-LfoCodexExit $fake 30 $true) -or $fake.Waits[0] -gt 5000){throw 'Interactive Codex wait interval incorrect'}
+    if(-not (Wait-LfoCodexExit $fake 30 $true) -or $fake.Waits[0] -gt 100){throw 'Interactive Codex wait interval incorrect'}
     $fake.Waits.Clear()
     if(-not (Wait-LfoCodexExit $fake 30 $false) -or $fake.Waits[0] -ne 30000){throw 'Benchmark Codex wait changed'}
     # A fake process returns immediately after one unsuccessful wait.
-    # This exercises overwrite and newline cleanup without sleeping five seconds.
+    # This exercises one spinner frame and cleanup without sleeping.
     $fakeHeartbeat=[pscustomobject]@{Calls=0}
     $fakeHeartbeat|Add-Member ScriptMethod WaitForExit {param([int]$Milliseconds);$this.Calls++;return ($this.Calls -gt 1)}
     $heartbeatOutput=@(Wait-LfoCodexExit $fakeHeartbeat 30 $true 6>&1)
     $heartbeatRecords=@($heartbeatOutput|Where-Object {$_ -is [Management.Automation.InformationRecord]})
-    if($heartbeatRecords.Count -ne 2){throw 'Codex heartbeat did not produce status and final newline'}
+    if($heartbeatRecords.Count -ne 2){throw 'Expected one Codex spinner frame and cleanup'}
     $heartbeatMessage=$heartbeatRecords[0].MessageData
     if(-not ([string]$heartbeatMessage).StartsWith([string][char]13) -or -not $heartbeatMessage.NoNewLine){throw 'Codex heartbeat did not overwrite current line'}
-    if($heartbeatRecords[1].MessageData.NoNewLine){throw 'Codex heartbeat left terminal line open'}
+    if(([string]$heartbeatMessage) -notlike '*Waiting for frontier*0s'){throw 'Missing frontier elapsed time'}
+    $clear=$heartbeatRecords[1].MessageData
+    if(!$clear.NoNewLine -or [string]$clear -notmatch '^\r +\r$'){throw 'Codex spinner did not clear the line'}
     # Every documented command has a valid form; every invalid slash entry
     # stays in the local UI. Optional arguments preserve their defaults.
-    $validCommands=@('/help','/help think','/help /route','/think on','/THINK OFF','/route auto','/route local','/route frontier','/stream on','/stream off','/analyze','/analyze 001','/analyze 100','/files','/files x','/import prompt file.txt','/export','/export answer.md','/export-log','/paste','/clear','/exit')
+    $validCommands=@('/cl','/ex','/re','/help ex','/help','/help think','/help /route','/think on','/THINK OFF','/route auto','/route local','/route frontier','/stream on','/stream off','/analyze','/analyze 001','/analyze 100','/files','/files x','/import prompt file.txt','/export','/export answer.md','/export-log','/paste','/clear','/exit')
     foreach($cmd in $validCommands){if((Get-LfoSlashCommandState $cmd) -ne 'VALID'){throw "Valid command rejected: $cmd"}}
-    $invalidCommands=@('/think','/think maybe','/route','/route web','/stream','/stream yes','/analyze 0','/analyze 101','/analyze x','/import',('/files x'+$nl+'y'),'/export-log x','/paste x','/clear x','/exit x','/help two words')
+    $invalidCommands=@('/cl now','/ex now','/re now','/think','/think maybe','/route','/route web','/stream','/stream yes','/analyze 0','/analyze 101','/analyze x','/import',('/files x'+$nl+'y'),'/export-log x','/paste x','/clear x','/exit x','/help two words')
     foreach($cmd in $invalidCommands){if((Get-LfoSlashCommandState $cmd) -ne 'USAGE'){throw "Invalid command bypassed help: $cmd"}}
     foreach($cmd in @('/th','/thnik','/unknown','/')){if((Get-LfoSlashCommandState $cmd) -ne 'UNKNOWN'){throw "Unknown slash command accepted: $cmd"}}
     if((Get-LfoSlashCommandState 'Explain /think on') -ne 'PROMPT'){throw 'Ordinary prompt mistaken for command'}
@@ -333,6 +335,7 @@ try{
     $oldBatch=$env:LFO_RUNTIME_BATCH
     $oldDevice=$env:LFO_RUNTIME_DEVICE
     $oldRoute=$script:LfoTurnRouteMode
+    function Test-LfoCompactEvidenceRead { return $false }
     function Test-LfoDev5CompactReadEligible { return $script:testCompact }
     function Get-LfoStructuredMemoryOperationSchema([int]$MaxOps) { return @{type='array'} }
     $script:MemoryNoteMaxChars=40

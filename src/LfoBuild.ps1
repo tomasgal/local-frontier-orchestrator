@@ -59,7 +59,7 @@
     }
     $published=$installed=$distribution=$tag='unknown'
     $candidate=[string]$State.CandidateVersion
-    if ($bound -and $contract -and ($candidate -ceq $contract -or ($contract -ceq 'v9.7.4' -and $candidate -ceq 'v9.7.4.1')) -and $State.ReleaseSource -ceq $record -and
+    if ($bound -and $contract -and ($candidate -ceq $contract -or ($contract -ceq 'v9.7.4' -and $candidate -cin @('v9.7.4.1','v9.7.4.4'))) -and $State.ReleaseSource -ceq $record -and
         $record -cmatch '^[a-f0-9]{40}$' -and !(Test-Path -LiteralPath (Join-Path $Root '.git'))) {
         $release="$candidate RC"
         $installed=Get-LfoUtcStamp $State.InstalledAt
@@ -79,9 +79,71 @@
     }
 }
 
+function Show-LfoHeader([string]$Environment) {
+    $title='Local  Frontier  Orchestrator'
+    $dev=$Environment -eq 'DEV'
+    $color=if ($dev) { 'Blue' } else { 'Cyan' }
+    $width=0
+    try { $width=[Math]::Min(96,$Host.UI.RawUI.WindowSize.Width-1) } catch {}
+    if ($width -lt 79 -or [Console]::IsOutputRedirected -or $env:LFO_CONFIG_ASCII -eq '1') {
+        if ($width -gt 0 -and $width -lt 34) { Write-Host 'LFO' -ForegroundColor $color }
+        else { Write-Host "$title (LFO)" -ForegroundColor $color }
+        return
+    }
+    $logo=@(
+        '████        ███████████     ▄████████▄'
+        '████        ███████████    ████████████'
+        '████        ████           ████    ████'
+        '████        ████           ████    ████'
+        '████        █████████      ████    ████'
+        '████        █████████      ████    ████'
+        '████        ████           ████    ████'
+        '████        ████           ████    ████'
+        '██████████  ████           ████████████'
+        '██████████  ████            ▀████████▀'
+        ('     '+$title)
+    )
+    $net=@(
+        '         ╭───●───╮ ╭───●───╮'
+        '     ╭───●       ●─●       ●───╮'
+        '  ╭──●   ╰───●───┤ ├───●───╯   ●──╮'
+        '  │  ╰───●   │   │ │   │   ●───╯  │'
+        '╭─●      ├───●───●─●───●───┤      ●─╮'
+        '●    ●───╯   │   │ │   │   ╰───●    ●'
+        '╰─●──┤   ╭───●───┤ ├───●───╮   ├──●─╯'
+        '  │  ╰───●       ●─●       ●───╯  │'
+        '  ╰──●───┴───●───┤ ├───●───┴───●──╯'
+        '     ╰───────┴───╯ ╰───┴───────╯'
+        '             ╰────●────╯'
+    )
+    $left='166;255;222','139;252;216','109;248;213','78;240;210','58;232;209','26;211;206','12;195;204','12;185;202','10;180;200','10;175;198','50;146;151'
+    $right='66;236;220','53;224;228','40;212;236','47;197;246','54;182;255','65;168;255','76;154;255','91;145;255','98;141;255','102;138;255','105;136;255'
+    if ($dev) {
+        $left='185;231;255','159;220;255','132;209;255','105;197;255','82;185;255','65;171;255','54;158;255','49;145;255','49;132;255','54;121;250','83;125;177'
+        $right='110;214;255','89;202;255','72;190;255','60;178;255','53;166;255','50;155;255','53;144;255','61;135;255','70;128;255','80;121;255','91;115;255'
+    }
+    $ansi=$Host.UI.SupportsVirtualTerminal -and !(Test-Path Env:NO_COLOR)
+    $esc=[char]27
+    for ($i=0;$i -lt $logo.Count;$i++) {
+        $line=$logo[$i].PadRight($width-37)
+        if ($ansi) {
+            Write-Host "$esc[38;2;$($left[$i])m$line$esc[38;2;$($right[$i])m$($net[$i])$esc[0m"
+        } else {
+            $shade=if ($i -lt $logo.Count-1) { $color } elseif ($dev) { 'DarkBlue' } else { 'DarkCyan' }
+            Write-Host $line -ForegroundColor $shade -NoNewline
+            Write-Host $net[$i] -ForegroundColor $color
+        }
+    }
+}
+
 function Show-LfoStartupBuild($Build) {
+    Show-LfoHeader $Build.Environment
+    Write-Host ''
     $id=if($Build.Source -cmatch '^([a-f0-9]{12})[a-f0-9]{28}$'){$Matches[1]}else{$Build.Source}
-    Write-Host ("Environment:       "+$Build.Environment)
+    $envColor=if ($Build.Environment -eq 'DEV') { 'Blue' } else { 'White' }
+    Write-Host 'Environment:       ' -ForegroundColor White -NoNewline
+    Write-Host $Build.Environment -ForegroundColor $envColor -NoNewline
+    Write-Host ('@'+[Environment]::MachineName) -ForegroundColor White
     Write-Host ("Runtime contract:  "+$Build.Contract)
     Write-Host ("Installed release: "+$Build.InstalledRelease+" | Published UTC "+$Build.ReleasePublishedUtc)
     Write-Host ("Build:             $id ("+$Build.Worktree+")") -ForegroundColor Yellow
@@ -102,6 +164,11 @@ function Set-LfoReleaseIdentity($State,[string]$Tag,[string]$Source,$PublishedUt
         $Tag -cnotmatch '^v\d+\.\d+\.\d+(?:\.\d+)?$' -or $Source -cnotmatch '^[a-f0-9]{40}$' -or
         $State.SourceCommit -cne $Source -or $stamp -eq 'unknown' -or
         ($DistributionCommit -and $DistributionCommit -cnotmatch '^[a-f0-9]{40}$')) { throw 'Invalid release identity.' }
+    # During bootstrap this module runs from the verified runtime archive.
+    $manifest=Join-Path $PSScriptRoot '../knowledge/lfo-self-manifest.json'
+    if (Test-Path -LiteralPath $manifest -PathType Leaf) {
+        $State | Add-Member -Force NoteProperty SelfManifestSHA256 (Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash
+    }
     $State | Add-Member -Force -NotePropertyMembers @{ReleaseVersion=$Tag;ReleaseTag=$Tag;ReleaseSource=$Source
         ReleaseRuntimeContract=$State.LFO.RuntimeContract;ReleasePublishedUtc=$stamp;DistributionCommit=$DistributionCommit}
 }

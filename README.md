@@ -1,5 +1,7 @@
 # Local Frontier Orchestrator (LFO)
 
+**Candidate v9.7.4.4** · [Changes, profile commands and rollback](docs/RELEASE-v9.7.4.4.md). The published installation below remains pinned to v9.7.4.3 until release approval.
+
 [Release notes and rollback](docs/RELEASE-v9.7.4.3.md) · [Optional offline knowledge](docs/OFFLINE-KNOWLEDGE-SETUP.md)
 
 **Local-first AI orchestration and an open-source research platform for epistemic mediation, human–AI interaction, and evidence-grounded reasoning.**

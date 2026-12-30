@@ -3,11 +3,9 @@
     Model = 'qwen3.5:4b-q4_K_M'
     BaseUri = 'http://127.0.0.1:11434'
     CodexTimeoutSec = 300
-    HistoryMaxMessages = 12
-
-    # P144 candidates. BASELINE retains the existing context policy.
     RuntimeVersion = 'v9.7.4'
-    Metacognitive = @{ PreMode = 'OBSERVE'; PostMode = 'OBSERVE'; ContextPolicy = 'BASELINE'; ContextCompression = $false }
+    Metacognitive = @{ PreMode = 'OBSERVE'; PostMode = 'OBSERVE' }
+    EFCM = @{ Policy='AUTO'; Compression=$true; Intensity='MEDIUM'; Deduplication=$true; Utilization='AUTO' }
 
     # Existing R1 service and current-user credential; no automatic DB bootstrap.
     # Interactive activation is per project and explicit. Enabled is retained for isolated legacy tooling.
@@ -20,36 +18,16 @@
         L0StageSourcesEnabled = $true
         DataDirectory = '%LOCALAPPDATA%\LocalFrontierOrchestrator'
 
-        # Shared semantics; host launchers may override capacity parameters.
-        RecentTurns = 4
-        ContextMaxChars = 600
-        RecentContextMaxChars = 6000
-        RetrievalMaxChars = 2500
-        RetrievalMaxItems = 3
-        RetrievalScanMaxTurns = 500
-
-        # v9.3 pressure-triggered compaction: only non-empty, non-duplicate
-        # micro-notes fill the pending buffer. Compact when either threshold
-        # is reached. Exact data remains authoritative in raw JSONL logs.
-        CompactionMaxPendingNotes = 4
-        CompactionMaxPendingChars = 108
-        NoteMaxChars = 40
-        StateMaxChars = 160
-        NoteNumPredict = 32
-        CompactionNumPredict = 96
-        NoteInputUserMaxChars = 800
-        NoteInputAssistantMaxChars = 250
-        Temperature = 0.05
-
-        # v9.4 L2 structured factual state. L0/L1 remain authoritative for
-        # evidence and conversational continuity.
+        SurrealEnabled = $false
+        L3ReadEnabled = $false
+        L3IndexEnabled = $false
+        ResearchEnabled = $false
+        StructuredWriteEnabled = $true
         StructuredEnabled = $true
 
         # Dev4 read path is opt-in until isolated extraction/semantic validation.
         # Applies only to current L2 facts in this conversation epoch.
         StructuredReadEnabled = $false
-        StructuredReadMaxItems = 6
-        StructuredReadMaxChars = 800
     }
 
     # Research exception (v9.6.4): full-text traces and memory snapshots are retained
@@ -63,6 +41,7 @@
 
     # Bounded adaptive knowledge retrieval; 1 preserves single-operation mode.
     AdaptiveRetrieval = @{
+        Enabled = $true
         MaxRounds = 10
     }
 
@@ -72,28 +51,6 @@
         UmaNumPredictNormal = 4096
         UmaNumPredictThink  = 8192
         Temperature      = 0.10
-
-        # Dev5 candidate A: omit memory_note/memory_ops from the local output
-        # schema only when a read-only LOCAL turn received current L2 facts.
-        # Opt-in experiment, not a release default. Compare with dev4.
-        CompactReadSchemaEnabled = $false
-
-        # Dev5 candidate B: independently opt-in to omit the redundant full
-        # L2 WRITE extraction policy on A-eligible read-only LOCAL turns.
-        # Requires candidate A; all read/write persistence guards remain.
-        LeanReadPolicyEnabled = $false
-
-        # Dev5 candidate C (lower-trust data placement, not a security proof):
-        # when A+B already apply, move retrieved L2 records out of the
-        # high-priority system text into a separate quoted user-role message,
-        # immediately before the actual current user prompt. Opt-in only.
-        LowerTrustL2EvidenceEnabled = $false
-
-        # Dev5 experimental mixed question + explicit current-user RAM update.
-        # Pure current-turn quote/span parser authorizes at most one typed op;
-        # model-generated L2 ops remain guarded. Requires A+B L2 read path.
-        # OFF by default until TEMP-only integration and LIVE acceptance.
-        MixedUserEvidenceWriteEnabled = $false
     }
 
     SynthesisGeneration = @{

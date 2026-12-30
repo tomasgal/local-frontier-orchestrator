@@ -1,4 +1,7 @@
-﻿# Host controls the role and transport. All message content, even interpolated
+﻿# Shared by the interactive runtime and the configuration registry.
+$script:LfoDefaultTurnSeconds=90
+
+# Host controls the role and transport. All message content, even interpolated
 # system context, is opaque data for this check. Never rewrite a source span.
 function Read-LfoUtf8Text([string]$Path) {
     $bytes=[IO.File]::ReadAllBytes($Path)

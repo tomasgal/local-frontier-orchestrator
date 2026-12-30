@@ -4,11 +4,6 @@ param(
     [Nullable[int]]$CodexTimeoutSec,
     [string]$ConfigPath,
     [Nullable[int]]$ContextLengthHint,
-    [Nullable[int]]$MemoryRecentTurns,
-    [Nullable[int]]$MemoryContextMaxChars,
-    [Nullable[int]]$MemoryRecentContextMaxChars,
-    [Nullable[int]]$MemoryRetrievalMaxChars,
-    [Nullable[int]]$MemoryRetrievalMaxItems,
     $P143Session,
     $P144Session,
     [string]$ProjectConfig,
@@ -125,6 +120,7 @@ if ($script:LfoUserRegistry -and !$P143Session -and !$P144Session -and $env:LFO_
     $mx=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.MaxTokens'
     $script:LfoResearchBudget=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Research.TurnBudget'
     $script:LfoThinkingRecovery=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.ThinkingRecovery'
+    $script:LfoStandardSeconds=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.TurnBudgetSec'
     $script:LfoThinkingSeconds=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.ThinkingBudgetSec'
     $multiplier=Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings 'Generation.ThinkingMultiplier'
     $script:Config.LocalGeneration.ThinkingMultiplier=$multiplier
@@ -134,7 +130,7 @@ if ($script:LfoUserRegistry -and !$P143Session -and !$P144Session -and $env:LFO_
         $script:LfoCtx1=[pscustomobject]@{Context=0;Output=0;Supported=0}
         if ($cx -is [int]) {
             $script:LfoCtx1.Context=$cx
-            try { $show=Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/show') -Method Post -ContentType 'application/json' -Body (ConvertTo-Json -InputObject @{model=$Model} -Compress) -TimeoutSec 5 }
+            try { $show=Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/show') -Method Post -ContentType 'application/json' -Body (ConvertTo-Json -InputObject @{model=$Model} -Compress) -TimeoutSec 15 }
             catch { throw 'CTX1: cannot verify model context metadata; use AUTO or restore the local backend.' }
             $script:LfoCtx1.Supported=Get-LfoCtx1SupportedContext $show.model_info
             $null=New-LfoCtx1Capacity $cx $script:LfoCtx1.Supported 0
@@ -189,8 +185,7 @@ if ($script:LfoIntegratedRouting) {
         . (Join-Path $PSScriptRoot "$name.ps1")
     }
     if ($script:Config.Metacognitive.PreMode -cnotin @('OFF','OBSERVE','ACTIVE') -or
-        $script:Config.Metacognitive.PostMode -cnotin @('OFF','OBSERVE','ACTIVE') -or
-        $script:Config.Metacognitive.ContextPolicy -cnotin @('BASELINE','FULL','COMPACT','VALIDATED','SEPARATED')) {
+        $script:Config.Metacognitive.PostMode -cnotin @('OFF','OBSERVE','ACTIVE')) {
         throw 'Invalid metacognitive routing or context policy configuration.'
     }
 }
@@ -252,27 +247,23 @@ if (-not (Test-Path -LiteralPath $memoryModule)) {
 }
 . $memoryModule
 
-# L3 modules are loaded unconditionally but remain inert unless Memory.L3ReadEnabled is true.
-foreach ($l3ModuleName in @('LfoL3Store.ps1','LfoL3Planner.ps1','LfoL3Runtime.ps1','LfoL3Indexer.ps1')) {
-    $l3Module = Join-Path $PSScriptRoot $l3ModuleName
-    if (-not (Test-Path -LiteralPath $l3Module)) { throw "L3 module not found: $l3Module" }
-    . $l3Module
+$script:LfoFunctionalMemory = $script:LfoIntegratedRouting -and !$script:LfoP143Session -and !$script:LfoP144Session -and $env:LFO_RUNTIME_BATCH -ne '1'
+if (!$script:LfoFunctionalMemory) {
+    foreach ($l3ModuleName in @('LfoL3Store.ps1','LfoL3Planner.ps1','LfoL3Runtime.ps1','LfoL3Indexer.ps1')) {
+        $l3Module = Join-Path $PSScriptRoot $l3ModuleName
+        if (-not (Test-Path -LiteralPath $l3Module)) { throw "L3 module not found: $l3Module" }
+        . $l3Module
+    }
 }
 
 $ThinkEnabled = [bool]$Think
 if(-not $PSBoundParameters.ContainsKey('Think') -and $script:LfoUserSettings.ContainsKey('Session.Think')){$ThinkEnabled=[bool]$script:LfoUserSettings['Session.Think']}
 $script:ThinkEnabled = $ThinkEnabled
-Initialize-QwenMemoryConfiguration `
-    $ContextLengthHint `
-    $MemoryRecentTurns `
-    $MemoryContextMaxChars `
-    $MemoryRecentContextMaxChars `
-    $MemoryRetrievalMaxChars `
-    $MemoryRetrievalMaxItems
+$script:LfoKkmOffline=$false
+Initialize-QwenMemoryConfiguration $ContextLengthHint
 
 if ($env:LFO_STARTUP_BUILD_SHOWN -eq '1') {
     if ($script:MemoryEnabled) { Write-Host ("Memory store:      {0}" -f $script:DataRoot) }
-    Write-Host ''
 }
 if ($startupContextMessage) { Write-Host $startupContextMessage -ForegroundColor DarkGray }
 
@@ -304,9 +295,15 @@ function Add-LfoLocalEvidencePolicy([string]$Policy,[string]$RouteMode){
     }
     return $Policy
 }
-function Get-OrchestratorSystemPrompt([switch]$LeanRead) {
+function Get-OrchestratorSystemPrompt([switch]$LeanRead,[switch]$BoundLocal) {
     $forcedLocal=($env:LFO_RUNTIME_BATCH -ne '1' -and $script:LfoTurnRouteMode -eq 'LOCAL')
     $template=if($forcedLocal){$script:LocalOnlySystemTemplate}else{$script:OrchestratorSystemTemplate}
+    if ($forcedLocal -and $BoundLocal) {
+        $template=$template -creplace '(?m)^route:\r?\n- Always output LOCAL\.\r?\n\r?\n',''
+    }
+    if ($script:LfoFunctionalMemory -and !$LeanRead) {
+        $template=[regex]::Replace($template,'(?m)^memory_note:\r?\n(?:- [^\r\n]*\r?\n)+',"memory_note:`n- Default '-' (also FRONTIER). Only changed fields, LABEL: short delta. Never restate prior fields, facts or the answer. GOAL, STRATEGY, PROGRESS, OBJECTS (names only), REQUEST, PROPOSAL, HYPOTHESIS, OPEN, NEXT, REPEAT, DRIFT. SHIFT replaces an active GOAL only when the user changes tasks. Use DECISION: exact user clause only for explicit choices embedded in complex statements. Never invent attribute labels. Simple explicit decisions are captured automatically. Preserve open choices in every field and the answer. Conditional questions and recommendations are not decisions. Omit unrelated prior caveats.`n")
+    }
     if ($LeanRead) {
         # Only the note field and its bullets. Keep the following epistemic policy.
         $template = $template -creplace '(?m)^memory_note:\r?\n(?:- [^\r\n]*\r?\n)+\r?\n',''
@@ -394,6 +391,101 @@ function Get-LfoProviderFailureReason([string]$ProviderPhase, [Exception]$Except
     return "$ProviderPhase-request-failed"
 }
 
+function Get-LfoResidentMainModel {
+    $running=Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/ps') -TimeoutSec 3 -ErrorAction Stop
+    if ($running.error) { throw $running.error }
+    if ($running.models -isnot [array]) { throw 'Invalid Ollama /api/ps response.' }
+    $name=if (($Model -split '/')[-1] -match ':') { $Model } else { $Model+':latest' }
+    $running.models | Where-Object { $_.name -cin $Model,$name -or $_.model -cin $Model,$name } | Select-Object -First 1
+}
+
+function Initialize-LfoMainModel {
+    $client=$content=$response=$null
+    $width=0
+    $boosted=@{}
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    try {
+        $resident=Get-LfoResidentMainModel
+        $requested=[int]$script:LfoCtx1.Context
+        if (!$requested) { $requested=[int]$script:ContextLengthHint }
+        if ($resident -and $requested -gt 0 -and $requested -eq $resident.context_length) {
+            $tag=(Invoke-RestMethod -Uri "$BaseUri/api/tags" -TimeoutSec 5).models | Where-Object { $_.name -ceq $resident.name } | Select-Object -First 1
+            if (!$tag.digest -or $resident.digest -cne $tag.digest) { $resident=$null }
+        } else { $resident=$null }
+        if ($resident) {
+            if ([int]$resident.context_length -le 0) { throw 'Resident model has no reported context length.' }
+            Write-Host ("Model resident reuse ($($timer.ElapsedMilliseconds) ms) | Context: "+$resident.context_length) -ForegroundColor Cyan
+            return
+        }
+
+        # Resolve the same cold capacity as the first turn, outside its deadline.
+        $capacity=Get-LfoRuntimeContextCapacity -ColdStart
+        $ttl='60m'
+        $body=@{model=$Model;prompt='';stream=$false;keep_alive=$ttl}
+        if ($capacity.Tokens -gt 0) { $body.options=@{num_ctx=[int]$capacity.Tokens} }
+        Add-Type -AssemblyName System.Net.Http
+        $handler=[Net.Http.HttpClientHandler]::new()
+        $handler.AllowAutoRedirect=$false
+        $client=[Net.Http.HttpClient]::new($handler)
+        $client.Timeout=[TimeSpan]::FromSeconds(90)
+        $content=[Net.Http.StringContent]::new(($body|ConvertTo-Json -Compress),[Text.Encoding]::UTF8,'application/json')
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        $load=$client.PostAsync(($BaseUri.TrimEnd('/')+'/api/generate'),$content)
+        if ($script:LfoPendingManifest) { & $script:LfoPendingManifest;$script:LfoPendingManifest=$null }
+        $indicator=@{Width=0;Open=$false}
+        $i=0
+        while (!$load.IsCompleted) {
+            if ($i % 10 -eq 0 -and $env:LFO_DEV_SERVER_PID) {
+                try {
+                    $server=Get-Process -Id ([int]$env:LFO_DEV_SERVER_PID) -ErrorAction Stop
+                    if ($server.Path -ieq $installedState.Ollama.Executable -and $BaseUri -eq $installedState.Ollama.BaseUri) {
+                        $runner=Join-Path (Split-Path -Parent $server.Path) 'lib\ollama\llama-server.exe'
+                        $children=Get-CimInstance Win32_Process -Filter "ParentProcessId=$($server.Id)" | Where-Object {
+                            $_.ExecutablePath -ieq $runner -or ($_.ExecutablePath -ieq $server.Path -and $_.CommandLine -match '\brunner\b') }
+                        foreach ($proc in @($server)+@(foreach ($child in $children) { Get-Process -Id $child.ProcessId })) {
+                            if (!$boosted.ContainsKey($proc.Id) -and $proc.Path -in $server.Path,$runner -and $proc.PriorityClass -notin 'High','RealTime') {
+                                $boosted[$proc.Id]=@{Process=$proc;Priority=$proc.PriorityClass}
+                                $proc.PriorityClass='High'
+                            }
+                        }
+                    }
+                } catch { Write-Verbose 'Load priority unavailable' }
+            }
+            Write-LfoStreamProgress $indicator $clock.Elapsed.TotalSeconds -Starting
+            $width=$indicator.Width
+            $i++
+            [void]([IAsyncResult]$load).AsyncWaitHandle.WaitOne(100)
+        }
+        $response=$load.GetAwaiter().GetResult()
+        $clock.Stop()
+        $raw=$response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        $result=if ($raw.TrimStart().StartsWith('{')) { ConvertFrom-Json -InputObject $raw -ErrorAction Stop }
+        if ($result.error) { throw $result.error }
+        if (!$response.IsSuccessStatusCode) { throw "Ollama HTTP $([int]$response.StatusCode) $($response.ReasonPhrase)" }
+        if ($result.done -ne $true -or $result.eval_count -gt 0 -or $result.response) { throw 'Unexpected Ollama load response.' }
+        $resident=Get-LfoResidentMainModel
+        if (!$resident) { throw 'Model absent from /api/ps after loading.' }
+        $actual=[int]$resident.context_length
+        if ($actual -le 0) { throw 'Ollama did not report the loaded context length.' }
+        if ($requested -and $actual -ne $requested) { throw "Requested context $requested, Ollama reports $actual." }
+        $seconds=$clock.Elapsed.TotalSeconds.ToString('F2',[cultureinfo]::InvariantCulture)
+        Write-Host ([char]13+("Cold load + runner warm-up total ${seconds}s | Context: $actual").PadRight($width)) -ForegroundColor Cyan
+    } catch {
+        $cause=$_.Exception.GetBaseException()
+        $reason=if ($cause -is [OperationCanceledException]) { 'Ollama load timed out after 90s.' } else { $cause.Message }
+        $reason=ConvertTo-LfoSafeConsoleText ($reason -replace '\s+',' ')
+        Write-Host ([char]13+("[Model initialization failed: $reason]").PadRight($width)) -ForegroundColor Yellow
+    } finally {
+        foreach ($saved in $boosted.Values) {
+            try { if (!$saved.Process.HasExited) { $saved.Process.PriorityClass=$saved.Priority } }
+            catch { Write-Warning 'Could not restore Ollama load priority.' }
+        }
+        if ($response) { $response.Dispose() }
+        if ($content) { $content.Dispose() }
+        if ($client) { $client.Dispose() }
+    }
+}
+
 function Test-Ollama {
     try {
         $v = Invoke-RestMethod -Uri "$BaseUri/api/version" -Method Get -TimeoutSec 3
@@ -402,11 +494,19 @@ function Test-Ollama {
     } catch {
         if ($env:LFO_RUNTIME_BATCH -eq '1') { throw }
         Add-LfoRuntimeDiagnostic 'startup' (Get-LfoProviderFailureReason 'ollama-startup' $_.Exception) $_
-        Write-Host 'Ollama is unavailable. Local requests can be retried when it responds.' -ForegroundColor Yellow
+        Write-Host ("Ollama is unavailable: "+(ConvertTo-LfoSafeConsoleText $_.Exception.Message)+". Local requests can be retried when it responds.") -ForegroundColor Yellow
+        return
+    }
+    if ($env:LFO_RUNTIME_BATCH -ne '1' -and $env:LFO_INTERACTIVE_RESTART -eq '1') {
+        Initialize-LfoMainModel
     }
 }
 
 function Trim-Messages {
+    if ($script:LfoFunctionalMemory) {
+        $script:Messages=@(Get-LfoSessionWindow $script:Messages $script:LfoM03Capacity)
+        return
+    }
     $maxMessages = [int]$script:Config.HistoryMaxMessages
     if ($maxMessages -lt 2) { $maxMessages = 12 }
 
@@ -527,24 +627,16 @@ function Wait-LfoCodexExit($Process,[int]$TimeoutSeconds,[bool]$Progress){
     if(-not $Progress){return $Process.WaitForExit($TimeoutSeconds*1000)}
     $clock=[Diagnostics.Stopwatch]::StartNew()
     $deadline=[long]$TimeoutSeconds*1000
-    $shown=$false;$statusWidth=0
+    $indicator=@{Open=$false;Width=0}
     try {
-        while($clock.ElapsedMilliseconds -lt $deadline){
-            $wait=[int][Math]::Min(5000,($deadline-$clock.ElapsedMilliseconds))
-            if($wait -le 0){break}
-            if($Process.WaitForExit($wait)){return $true}
-            if($clock.ElapsedMilliseconds -lt $deadline){
-                $status=("[ask_codex: {0:0}s; awaiting frontier result]" -f $clock.Elapsed.TotalSeconds)
-                $statusWidth=[Math]::Max($statusWidth,$status.Length)
-                # CR works without cursor APIs or ANSI support on a VT/SSH terminal.
-                Write-Host (([string][char]13)+$status.PadRight($statusWidth)) -ForegroundColor DarkCyan -NoNewline
-                $shown=$true
-            }
+        while ($clock.ElapsedMilliseconds -lt $deadline) {
+            $wait=[int][Math]::Min(100L,$deadline-$clock.ElapsedMilliseconds)
+            if ($wait -le 0) { break }
+            if ($Process.WaitForExit($wait)) { return $true }
+            Write-LfoStreamProgress $indicator $clock.Elapsed.TotalSeconds -Frontier
         }
         return $Process.WaitForExit(0)
-    } finally {
-        if($shown){Write-Host ''}
-    }
+    } finally { Close-LfoStreamProgress $indicator }
 }
 
 function Get-LfoFrontierSelection {
@@ -637,7 +729,7 @@ function Invoke-CodexReadOnly([string]$Prompt,[hashtable]$Usage) {
         $p.StandardInput.BaseStream.Flush()
         $p.StandardInput.Close()
 
-        if (-not (Wait-LfoCodexExit $p $CodexTimeoutSec ($script:LfoStreamEnabled -and $env:LFO_RUNTIME_BATCH -ne '1'))) {
+        if (-not (Wait-LfoCodexExit $p $CodexTimeoutSec ($script:LfoStreamEnabled -and $env:LFO_RUNTIME_BATCH -ne '1' -and ![Console]::IsOutputRedirected))) {
             try { & taskkill.exe /PID $p.Id /T /F 2>$null | Out-Null } catch { }
             throw [TimeoutException]::new("codex exec exceeded the ${CodexTimeoutSec}s timeout.")
         }
@@ -842,6 +934,7 @@ function Split-LfoImportPrompts([string]$Text,[int]$MaxEntryBytes=32768){
 }
 
 function Write-LfoMarkdown([AllowEmptyString()][string]$Text){
+    $lfoAnswerRendering=$true
     $safe=ConvertTo-LfoSafeConsoleText $Text
     if((Test-Path Env:NO_COLOR) -or $env:LFO_MARKDOWN_PLAIN -eq '1'){Write-Host $safe;return}
     $fence='';$fenceLength=0
@@ -876,26 +969,23 @@ function Write-LfoMarkdown([AllowEmptyString()][string]$Text){
 # Read capacity from the actual loaded alias when Ollama reports it. Do not
 # change num_ctx or load a model just to estimate capacity. Replays use their
 # pinned settings; an unavailable live observation is only a profile hint.
-function Get-LfoRuntimeContextCapacity {
+function Get-LfoRuntimeContextCapacity([switch]$ColdStart) {
     $hint=[int]$script:ContextLengthHint
     if($script:LfoP144Session -and $script:LfoP144Session.responses){return (New-LfoContextCapacity $hint ([int]$script:LfoP144Session.settings.num_ctx))}
     $observed=0
-    try {
-        $running=Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/ps') -TimeoutSec 3 -ErrorAction Stop
-        $row=@($running.models | Where-Object {[string]$_.name -ceq $Model -or [string]$_.model -ceq $Model} | Select-Object -First 1)
-        if($row.Count){$observed=[int]$row[0].context_length}
-    } catch { $observed=0 }
+    if (!$ColdStart) {
+        try { $observed=[int](Get-LfoResidentMainModel).context_length } catch { $observed=0 }
+    }
     if ($script:LfoCtx1 -and $script:LfoCtx1.Context -gt 0) { return (New-LfoCtx1Capacity $script:LfoCtx1.Context $script:LfoCtx1.Supported $observed) }
-    if ($script:Config.LocalGeneration.ThinkingMultiplier -and $script:LfoUserSettings['Knowledge.Enabled']) {
-        if (!$script:LfoKkmContextLimit -or $script:LfoKkmContextModel -cne $Model) {
+    if ($script:Config.LocalGeneration.ThinkingMultiplier -and !$observed -and !$hint) {
+        if ($script:LfoContextModel -cne $Model) {
+            $script:LfoContextModel=$Model
             try {
-                $show=Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/show') -Method Post -ContentType 'application/json' -Body (ConvertTo-Json -InputObject @{model=$Model} -Compress) -TimeoutSec 5
-                $script:LfoKkmContextLimit=Get-LfoCtx1SupportedContext $show.model_info
-                $script:LfoKkmContextModel=$Model
-            } catch { $script:LfoKkmContextLimit=0 }
+                $show=Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/show') -Method Post -ContentType 'application/json' -Body (ConvertTo-Json -InputObject @{model=$Model} -Compress) -TimeoutSec 15
+                $script:LfoContextLimit=Get-LfoCtx1SupportedContext $show.model_info
+            } catch { $script:LfoContextLimit=0 }
         }
-        if ($script:LfoKkmContextLimit -gt 0) { $hint=[Math]::Min(65536,[int]$script:LfoKkmContextLimit) }
-        elseif ($observed -gt 0) { $hint=65536 }
+        if ($script:LfoContextLimit -gt 0) { $hint=[Math]::Min(65536,[int]$script:LfoContextLimit) }
     }
     return (New-LfoContextCapacity $hint $observed)
 }
@@ -936,7 +1026,7 @@ function Get-QwenLocalOutputFormat {
             additionalProperties = $false
         }
     }
-    return @{
+    $schema=@{
         type = 'object'
         properties = @{
             route = @{
@@ -949,14 +1039,23 @@ function Get-QwenLocalOutputFormat {
             }
             memory_note = @{
                 type = 'string'
-                maxLength = $script:MemoryNoteMaxChars
-                description = 'New durable delta from the current user turn only; max 40 chars; use - when empty. Use CORR only for an explicit correction/replacement of an earlier value, never for a first mention; include target/key plus the new value.'
+                description = 'Changed workflow fields as LABEL: text. Use - if unchanged.'
             }
             memory_ops = Get-LfoStructuredMemoryOperationSchema 6
         }
         required = @('route', 'answer', 'memory_note', 'memory_ops')
         additionalProperties = $false
     }
+    if ($script:LfoFunctionalMemory -and $script:LfoTurnRouteMode -eq 'LOCAL' -and !$script:LfoImportActive -and
+        ($script:LfoTurnContext.Stats.ReadOnlyRequest -or !$script:L2WriteEnabled)) {
+        $schema.properties.Remove('memory_ops')
+        $schema.required=@('route','answer','memory_note')
+    } elseif ($script:LfoTurnContext.SemanticDelta) {
+        $schema.properties.Remove('memory_ops')
+        $schema.properties.delta=Get-LfoSemanticDeltaSchema
+        $schema.required=@('route','answer','memory_note','delta')
+    }
+    return $schema
 }
 
 function Get-QwenSynthesisOutputFormat {
@@ -969,8 +1068,7 @@ function Get-QwenSynthesisOutputFormat {
             }
             memory_note = @{
                 type = 'string'
-                maxLength = $script:MemoryNoteMaxChars
-                description = 'New durable conversational delta; max 40 chars; use - when empty. L1 remains primarily about the user request; L2 memory_ops separately captures durable factual state accepted during synthesis.'
+                description = 'Use - for no executive change. Store facts only through memory_ops.'
             }
             memory_ops = Get-LfoStructuredMemoryOperationSchema 6
         }
@@ -980,7 +1078,8 @@ function Get-QwenSynthesisOutputFormat {
 }
 
 function Test-QwenInvalidFinalAnswer([AllowNull()][string]$Answer) {
-    return ([string]::IsNullOrWhiteSpace($Answer) -or $Answer.Trim() -eq '-')
+    if ([string]::IsNullOrWhiteSpace($Answer) -or $Answer.Trim() -eq '-') { return $true }
+    return $Answer -match '\u201e[^\u201c\u201d"\u201e\r\n\u0060]{1,240}\z' -and $Answer -notmatch '\u0060\u0060\u0060'
 }
 
 function Get-QwenAnswerRecoveryOutputFormat {
@@ -1041,11 +1140,15 @@ function ConvertFrom-QwenStructuredContent(
         $obj = $Content | ConvertFrom-Json -ErrorAction Stop
         $names = @($obj.PSObject.Properties.Name)
         if ($BoundLocal) {
-            if (!$ExpectRoute -or $names.Count -ne 1 -or $names[0] -cne 'answer') { throw 'Expected answer only.' }
+            $required=$script:LfoTurnContext.LocalFields
+            if (!$required) { $required=@('answer') }
+            if (!$ExpectRoute -or $names.Count -ne $required.Count -or
+                @($names | Where-Object { $_ -cnotin $required }).Count) { throw 'Unexpected fields for bound LOCAL response.' }
             $obj | Add-Member NoteProperty route LOCAL
             $names+= 'route'
         }
         $allowed = @('answer', 'memory_note', 'memory_ops')
+        if ($BoundLocal -and $script:LfoTurnContext.SemanticDelta) { $allowed+='delta' }
         if ($ExpectRoute) { $allowed += 'route' }
         if ($ExpectRoute -and $script:LfoP143Session.p143b.variant -ceq 'RATIONALE') {
             $allowed += @('routing_reason', 'routing_rationale')
@@ -1058,6 +1161,9 @@ function ConvertFrom-QwenStructuredContent(
         # The existing compact LOCAL format omits both memory fields.
         $hasNote = 'memory_note' -cin $names
         $hasOps = 'memory_ops' -cin $names
+        if ($BoundLocal -and $hasNote -and !$hasOps -and 'memory_ops' -notin $required) {
+            $obj | Add-Member NoteProperty memory_ops @()
+        }
         if (($hasNote -or $hasOps -or -not $ExpectRoute) -and
             ($obj.memory_note -isnot [string] -or $obj.memory_ops -isnot [System.Collections.IList])) {
             throw 'Expected a string memory_note and an array of memory_ops.'
@@ -1066,6 +1172,10 @@ function ConvertFrom-QwenStructuredContent(
         $rawNote = [string]$obj.memory_note
         $note = Clean-MicroText $rawNote $script:MemoryNoteMaxChars
         $ops = ConvertFrom-LfoStructuredMemoryOps $obj.memory_ops 6
+        if ($BoundLocal -and $script:LfoTurnContext.SemanticDelta) {
+            if ($obj.delta -isnot [System.Collections.IList] -or $obj.delta.Count -gt 6) { throw 'Invalid semantic delta' }
+            $ops | Add-Member NoteProperty Delta $obj.delta
+        }
 
         $route = if ($ExpectRoute) { ([string]$obj.route).ToUpperInvariant() } else { 'LOCAL' }
         if ($ExpectRoute -and ('route' -cnotin $names -or $obj.route -isnot [string] -or $route -notin @('LOCAL', 'FRONTIER'))) {
@@ -1134,15 +1244,18 @@ function Get-LfoStreamBlockBoundary([string]$Text){
     return $boundary
 }
 # Single-line progress uses CR, without terminal-specific cursor APIs.
-function Write-LfoStreamProgress($State,[double]$Elapsed){
-    $status=("[stream: {0:0}s; awaiting complete answer block]" -f $Elapsed)
+function Write-LfoStreamProgress($State,[double]$Elapsed,[switch]$Starting,[switch]$Frontier){
+    $frame='|/-\'[([int][math]::Floor($Elapsed*10)%4)]
+    $status=if ($Starting) { "Starting model . . . $frame $($Elapsed.ToString('F2',[cultureinfo]::InvariantCulture))s" }
+        elseif ($Frontier) { "Waiting for frontier . . . $frame $([math]::Floor($Elapsed))s" }
+        else { "[stream: {0:0}s; {1}]" -f $Elapsed,$frame }
     $State.Width=[Math]::Max([int]$State.Width,$status.Length)
     Write-Host (([string][char]13)+$status.PadRight($State.Width)) -ForegroundColor DarkGray -NoNewline
     $State.Open=$true
 }
 function Close-LfoStreamProgress($State){
     if($null -ne $State -and $State.Open){
-        Write-Host ''
+        Write-Host ([string][char]13+' '*$State.Width+[char]13) -NoNewline
         $State.Open=$false
         $State.Width=0
     }
@@ -1207,19 +1320,26 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
     $thinking=New-Object Text.StringBuilder
     $final=$null;$firstChunk=$null;$firstAnswer=$null;$firstVisible=$null
     $firstToken=$null
-    $nextInspect=0.0;$nextProgress=5.0
+    $nextInspect=0.0;$nextProgress=0.3
     $thinkingPrinted=0;$thinkingOpen=$false;$firstThinking=$null
     $progressState=@{Open=$false;Width=0}
     try{
     while($true){
-        if ($lfoTurnDeadline) {
-            $left=[int](1000*($lfoTurnDeadline-[Diagnostics.Stopwatch]::GetTimestamp())/[Diagnostics.Stopwatch]::Frequency)
+        if ($lfoTurnDeadline -or $Progress) {
+            $left=if (!$lfoTurnDeadline) {[int]::MaxValue} else {[int](1000*($lfoTurnDeadline-[Diagnostics.Stopwatch]::GetTimestamp())/[Diagnostics.Stopwatch]::Frequency)}
             if ($firstAttemptDeadline -and $null -eq $firstAnswer) {
                 $left=[Math]::Min($left,[int](1000*($firstAttemptDeadline-[Diagnostics.Stopwatch]::GetTimestamp())/[Diagnostics.Stopwatch]::Frequency))
             }
             if ($left -le 0) { throw [TimeoutException]::new('Turn deadline') }
             $read=$Reader.ReadLineAsync()
-            if (!$read.Wait($left)) { throw [TimeoutException]::new('Turn deadline') }
+            while (!$read.Wait([Math]::Min(100,$left))) {
+                $left-=100
+                if ($left -le 0) { throw [TimeoutException]::new('Turn deadline') }
+                if ($Progress -and !$thinkingOpen -and $null -eq $firstVisible -and $Clock.Elapsed.TotalSeconds -ge $nextProgress) {
+                    Write-LfoStreamProgress $progressState $Clock.Elapsed.TotalSeconds
+                    $nextProgress=$Clock.Elapsed.TotalSeconds+0.1
+                }
+            }
             $line=$read.Result
         } else { $line=$Reader.ReadLine() }
         if ($null -eq $line) { break }
@@ -1276,7 +1396,7 @@ function Read-LfoChatNdjson([IO.TextReader]$Reader,[Diagnostics.Stopwatch]$Clock
             }
             if($Progress -and $elapsed -ge $nextProgress -and $null -eq $firstVisible -and -not $thinkingOpen -and $chunk.done -ne $true){
                 Write-LfoStreamProgress $progressState $elapsed
-                $nextProgress=$elapsed+5
+                $nextProgress=$elapsed+0.1
             }
         }
         if($chunk.done -eq $true){$final=$chunk;break}
@@ -1320,7 +1440,7 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
         } else { $script:LfoP143Session.p143c.mode -cne 'ACTIVE' }
         # Do not publish answer previews before the explicitly requested context is checked.
         if ($script:LfoCtx1 -and $script:LfoCtx1.Context -gt 0 -and [string]$obj.model -ceq $Model) { $preview=$false }
-        return Read-LfoChatNdjson $reader $Clock $Phase $preview $script:LfoTurnRouteMode ($preview -or $script:LfoIntegratedRouting) ([bool]$obj.think)
+        return Read-LfoChatNdjson $reader $Clock $Phase $preview $script:LfoTurnRouteMode (($preview -or $script:LfoIntegratedRouting) -and ![Console]::IsOutputRedirected) ([bool]$obj.think)
     }finally{
         $request.Abort()
         if($null -ne $reader){$reader.Dispose()}
@@ -1330,7 +1450,8 @@ function Invoke-LfoStreamChatApi([string]$Phase,[string]$Body,[Diagnostics.Stopw
 
 function Get-LfoTurnSeconds([string]$Prompt,[bool]$Thinking) {
     if ($Thinking -or $Prompt.Length -gt 220 -or $Prompt -match '(?i)\b(compare|contrast|analy[sz]e|research|synthesi[sz]e|porovnaj|analyzuj|presk\u00famaj|semantic|bibliotheca|viacer\w*)\b|\?.+\?') { return 180 }
-    return 60
+    if ($script:LfoStandardSeconds) { return [int]$script:LfoStandardSeconds }
+    return $script:LfoDefaultTurnSeconds
 }
 
 function Test-LfoSelfContainedTurn([string]$Text) {
@@ -1375,7 +1496,7 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
             $retryPlan.Validate={
                 param($reply)
                 $local=$Phase -ceq 'local_generation'
-                $parsed=ConvertFrom-QwenStructuredContent (Get-CleanQwenContent $reply) -ExpectRoute:$local -BoundLocal:($local -and [bool]$script:LfoTurnContext.ProjectEvidence.CompactRead)
+                $parsed=ConvertFrom-QwenStructuredContent (Get-CleanQwenContent $reply) -ExpectRoute:$local -BoundLocal:($local -and [bool]$script:LfoTurnContext.BoundLocal)
                 if (!$parsed.Success) { return $false }
                 if ($parsed.Route -ceq 'LOCAL' -and (Test-QwenInvalidFinalAnswer $parsed.Answer)) {
                     if (!$local -or !$parsed.MemoryOps.Valid.Count -or $parsed.MemoryOps.Rejected.Count -or !(Test-DeclarativeStateUpdatePrompt $Prompt)) { return $false }
@@ -1392,8 +1513,8 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
     $ctx1Check=$null
     $selection=$script:LfoCtx1
     if (($main -or $Phase -ceq 'knowledge_planning') -and $script:Config.LocalGeneration.ThinkingMultiplier -and
-        $script:LfoUserSettings['Knowledge.Enabled'] -and !$selection.Context -and $script:LfoM03Capacity.Tokens -gt 0 -and
-        ($script:LfoKkmContextLimit -or $script:LfoM03Capacity.Verified)) {
+        !$selection.Context -and $script:LfoM03Capacity.Tokens -gt 0 -and
+        ($script:LfoContextLimit -or $script:LfoM03Capacity.Verified)) {
         $selection=@{Context=$script:LfoM03Capacity.Tokens;Output=$selection.Output}
     }
     if ($selection -and $Phase -cin @('knowledge_planning','local_generation','answer_recovery','frontier_synthesis','g2_revision_1','g2_revision_2')) {
@@ -1505,7 +1626,7 @@ function Invoke-LfoChatApi([string]$Phase, [string]$Body,[ValidateRange(1,600)][
                 $budget=Measure-LfoContextBudget $req.messages $req.format $req.options.num_predict $cap
                 if(!$budget.Fits){throw 'CONTEXT_BUDGET'}
             }
-            $req | Add-Member -NotePropertyName keep_alive -NotePropertyValue $(if($turn.unload_after -ceq 'ROLE'){0}else{$turn.keep_alive}) -Force
+            $req | Add-Member -NotePropertyName keep_alive -NotePropertyValue $(if($turn.unload_after -ceq 'ROLE'){0}elseif($req.model -ceq $Model){'60m'}else{$turn.keep_alive}) -Force
             $req.stream=$true
             $Body=$req|ConvertTo-Json -Depth 20 -Compress
             if($p144Call){$p144Call.request_json=$Body}
@@ -1634,14 +1755,15 @@ function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[ob
                 if (!$budget.Fits) { throw 'ARL_CONTEXT_BUDGET' }
             }
         }
-        $body = @{model=$Model;messages=$messages;format=$format;think=$false;stream=$false;keep_alive='5m'
+        $body = @{model=$Model;messages=$messages;format=$format;think=$false;stream=$false;keep_alive='60m'
             options=@{num_predict=512;temperature=0.0}}
         if ($adaptive -and $adaptive.PlanningBudget) { $adaptive.PlanningBudget.api_attempted=$true }
-        $retry=$Turn.Provider -ceq 'kkm' -and $adaptive.Round -eq 1 -and $lfoTurnDeadline -and !$script:LfoP143Session -and !$script:LfoP144Session
+        $firstPlan=$Turn.Provider -ceq 'kkm' -and $adaptive.Round -eq 1 -and $lfoTurnDeadline -and !$script:LfoP143Session -and !$script:LfoP144Session
         # Only the first nonresident request gets startup headroom. Charge all
         # elapsed time except the backend's measured, bounded load duration.
         $startup=0
-        if ($retry -and !$script:LfoM03Capacity.Verified) {
+        $retry=$firstPlan -and $remaining -ge 4 -and !$planningTurn.CancellationToken.IsCancellationRequested
+        if (!$script:LfoFunctionalMemory -and $firstPlan -and !$script:LfoM03Capacity.Verified) {
             $startup=90
             $timeout=[Math]::Min(600,$timeout+$startup)
             $lfoTurnDeadline=$lfoTurnDeadline+[long]$startup*[Diagnostics.Stopwatch]::Frequency
@@ -1662,13 +1784,49 @@ function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[ob
         }
         return $response
     }
-    $history = @(Get-LfoKgPlanningHistory $script:Messages $Query $Policy)
+    $context=$script:LfoTurnContext
+    $recent=if ($context -and $context.Query -ceq $Query -and !$script:LfoP143Session -and !$script:LfoP144Session) {
+        $context.RecentMessages
+    } else { $script:Messages }
+    # Absence of a pronoun does not rule out an implicit follow-up.
+    $history=@(Get-LfoKgPlanningHistory $recent $Query $Policy)
+    if ($context.Query -ceq $Query -and $context.RecentRepeats.Count -and $history.Count) {
+        $MemoryRecords=@(foreach ($record in $MemoryRecords) {
+            $pair=$context.RecentRepeats[$record.SourceRef]
+            if (!$pair -or $record.SourceLayer -cne 'L0' -or $record.Text -cne $pair.Text -or $history.archive_ref -cnotcontains $record.SourceRef) { $record }
+            else {
+                # Keep source identity and trust classification in the ARL manifest.
+                $ref=$record.PSObject.Copy()
+                $ref.Text=$pair.Ref
+                $ref
+            }
+        })
+    }
+    if ($script:LfoFunctionalMemory -and $Policy -ne 'EVIDENCE_ONLY' -and $context.L1CoreText) {
+        $MemoryRecords+=@(@{SourceLayer='L1';SourceRef='executive';Text=$context.L1CoreText;Origin=1})
+    }
+    if (($script:Config.AdaptiveRetrieval -and $script:Config.AdaptiveRetrieval.Enabled -eq $false) -or !(Get-Command Invoke-LfoAdaptiveRetrieval -ErrorAction Ignore)) {
+        return Invoke-LfoKnowledgePlanning $Turn $Query $Policy $generate -History $history
+    }
     $max=Get-LfoAdaptiveMaxRounds $script:Config.AdaptiveRetrieval
     if ($Turn.Provider -ceq 'kkm') {
         $max=[Math]::Min(10,[int]$max)
+    }
+    if ($Turn.Provider -ceq 'kkm' -or $script:LfoFunctionalMemory) {
         if ($lfoTurnDeadline) {
             # Keep part of the shared allowance for synthesis from already admitted evidence.
             $reserve=$lfoSynthesisReserve
+            if ($script:LfoFunctionalMemory) {
+                $sample=$script:LfoSynthesisSample
+                $chars=$context.Stats.recent_messages_chars+$context.Stats.l3_packet_chars+$context.Stats.l1_core_chars+$context.Stats.l2_read_chars
+                $estimate=if ($sample -and $sample.input_chars -gt 0) {
+                    $decode=[double]$sample.decode_seconds
+                    $prefill=[Math]::Max(0.0,$sample.wall_seconds-$decode)
+                    $decode+$prefill*[Math]::Max(1.0,($chars+4096.0)/$sample.input_chars)
+                } else { $standardSeconds/2 }
+                $reserve=[Math]::Min([double]$standardSeconds,[Math]::Ceiling([Math]::Max($standardSeconds/2.0,1.2*$estimate)))
+                $context.Stats | Add-Member NoteProperty synthesis_reserve_seconds $reserve -Force
+            }
             $Turn | Add-Member NoteProperty DeadlineTicks ($lfoTurnDeadline-[long]$reserve*[Diagnostics.Stopwatch]::Frequency)
         }
     }
@@ -1682,7 +1840,7 @@ function Invoke-LfoProjectKnowledgePlan($Turn,[string]$Query,[string]$Policy,[ob
 function Get-LfoGenerationBudget($Generation,[bool]$Thinking,[string]$Device,[int]$Context,[object[]]$Messages,$Format){
     if ($Generation.ThinkingMultiplier) {
         $target=Get-LfoContextOutputReserve $Generation $Thinking $Device $null
-        if ($script:LfoUserSettings['Knowledge.Enabled'] -and $script:LfoM03Capacity.Tokens) { $Context=$script:LfoM03Capacity.Tokens }
+        if ($script:LfoM03Capacity.Tokens) { $Context=$script:LfoM03Capacity.Tokens }
         if ($Context -le 0) { return $target }
         return (Resolve-LfoContextOutput $Messages $Format $target (Get-LfoContextOutputMinimum $Generation $Thinking $target) (New-LfoContextCapacity $Context 0)).OutputTokens
     }
@@ -1745,6 +1903,21 @@ function New-QwenLocalRequest(
         $integratedPlacement = $MemoryPlacement -cne 'Default'
         if ($script:LfoTurnContext) { $script:LfoTurnContext.ContextPlacement = $MemoryPlacement }
     }
+    # Decide placement with the original routing contract. Only the live,
+    # host-bound LOCAL wire format may omit the singleton route.
+    if ($script:LfoTurnContext) {
+        $bound=($format.required -join ',') -ceq 'answer' -or
+            ($script:LfoIntegratedRouting -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and
+             $MemoryPlacement -in 'Default','Separated','C' -and !$script:LfoImportActive -and
+             !$script:LfoP143Session -and !$script:LfoP144Session -and $env:LFO_RUNTIME_BATCH -ne '1' -and
+             ($format.properties.route.enum -join ',') -ceq 'LOCAL' -and $format.properties.memory_note)
+        if ($bound) {
+            $format.properties.Remove('route')
+            $format.required=@($format.required | Where-Object { $_ -cne 'route' })
+        }
+        $script:LfoTurnContext | Add-Member NoteProperty BoundLocal ([bool]$bound) -Force
+        $script:LfoTurnContext | Add-Member NoteProperty LocalFields $format.required -Force
+    }
     $messageArgs = @{ MemoryPlacement = $MemoryPlacement; Format = $format }
     if ($integratedPlacement) { $messageArgs.IntegratedPlacement = $true }
     if ($PSBoundParameters.ContainsKey('ContextAudit')) { $messageArgs.ContextAudit = $ContextAudit }
@@ -1758,7 +1931,7 @@ function New-QwenLocalRequest(
         messages   = $messages
         think      = $script:ThinkEnabled
         stream     = $false
-        keep_alive = '5m'
+        keep_alive='60m'
         format     = $format
         # Hardware/runtime placement (GPU/CPU, context length, threads) belongs
         # to the selected Ollama model profile. Keep only per-request generation
@@ -1770,7 +1943,10 @@ function New-QwenLocalRequest(
     }
 
     if ($script:LfoIntegratedRouting) {
-        if (!(Test-LfoCompactEvidenceRead)) { $bodyObj.messages[0].content += "`n`nAcknowledge user facts without claiming that you saved, updated or deleted anything. Memory fields are proposals. The runtime reports confirmed storage separately." }
+        if ($format.properties.memory_note) { $bodyObj.messages[0].content += "`n`nAcknowledge user facts without claiming that you saved, updated or deleted anything. Memory fields are proposals. The runtime reports confirmed storage separately." }
+        if ($script:LfoFunctionalMemory -and $script:LfoTurnContext.ProjectEvidence.Adaptive.retrieval_rounds -gt 0) {
+            $bodyObj.messages[0].content += ' The local reference lookup was performed against a stored corpus. It is not a live external lookup.'
+        }
         if ($script:LfoTurnSourceClarification) {
             $bodyObj.messages[0].content += "`n`nAn identified request needs a missing source or reference. Complete the separable work from the available inputs and ask the user for the missing item."
         }
@@ -1783,17 +1959,51 @@ function New-QwenLocalRequest(
         $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity
     }
     $evidence=$script:LfoTurnContext.ProjectEvidence
-    if (Test-LfoCompactEvidenceRead) {
-        $evidence | Add-Member NoteProperty CompactRead $true -Force
-    }
     if (!$script:LfoM03Capacity -or !$script:LfoM03Capacity.Tokens -or $script:LfoP143Session -or $script:LfoP144Session) {
         $bodyObj.options.num_predict = Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $bodyObj.messages $bodyObj.format
     }
     if ($script:LfoM03Capacity -and $script:LfoM03Capacity.Tokens -gt 0 -and !$script:LfoP143Session -and !$script:LfoP144Session) {
         $target=Get-LfoContextOutputReserve $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:LfoM03Capacity
         $minimum=Get-LfoContextOutputMinimum $script:Config.LocalGeneration $script:ThinkEnabled $target
-        $allocation=Resolve-LfoEvidenceAllocation $evidence $bodyObj.messages $format $target $minimum $script:LfoM03Capacity {param($base,$ev) if($ev){Add-LfoProjectEvidenceMessages $base $ev $script:LfoProject}else{$base}} -RecentMessages @($script:LfoTurnContext.RecentMessages)
+        $allocation=Resolve-LfoEvidenceAllocation $evidence $bodyObj.messages $format $target $minimum $script:LfoM03Capacity {
+            param($base,$ev)
+            # Rebuild from the full base after each trim. If the allocator
+            # removes a recent pair, its selected L0 excerpt remains available.
+            $view=$base
+            if ($script:LfoFunctionalMemory -and $script:Config.EFCM.Deduplication -and $script:LfoTurnContext) {
+                # A trimmed source must never leave a dangling reference.
+                $ctx=$script:LfoTurnContext
+                if ($ctx.Graph.Count) { Get-LfoReferenceProjection $ctx $base $ev }
+                $updated=@(Get-LfoContextMessages $ctx $base)
+                $view=@(foreach ($part in $base) {
+                    if ($part.OptionalContext -in 'research','provisional','executive','recorded') {
+                        $updated | Where-Object { $_.OptionalContext -eq $part.OptionalContext }
+                    } else { $part }
+                })
+            }
+            if ($script:LfoTurnContext.RecentRepeats.Count) {
+                $view=$base.Clone()
+                $view[0]=$base[0].Clone()
+                $old='RELEVANT OLD DATA:'+[Environment]::NewLine+$script:LfoTurnContext.RetrievedOldData
+                $projected=$old
+                foreach ($match in $script:LfoTurnContext.RecentRepeats.Values) {
+                    if ($base -contains $match.User -and $base -contains $match.Answer) {
+                        $projected=$projected.Replace($match.Text,$match.Ref)
+                    }
+                }
+                $view[0].content=$view[0].content.Replace($old,$projected)
+            }
+            if ($ev) { Add-LfoProjectEvidenceMessages $view $ev $script:LfoProject } else { $view }
+        } -RecentMessages @($script:LfoTurnContext.RecentMessages)
         $bodyObj.messages=@($allocation.Messages)
+        if ($script:LfoFunctionalMemory -and $script:LfoTurnContext) {
+            $admitted=@($bodyObj.messages | ForEach-Object { $_.OptionalContext })
+            $script:LfoTurnContext.MemorySources=@($script:LfoTurnContext.MemorySources | Where-Object {
+                ($_.SourceLayer -eq 'L4' -and 'research' -in $admitted) -or
+                ($_.SourceLayer -eq 'L3' -and 'provisional' -in $admitted) -or
+                ($_.SourceLayer -eq 'L2' -and 'recorded' -in $admitted)
+            })
+        }
         $bodyObj.options.num_predict=[int]$allocation.Budget.OutputTokens
         if($script:LfoTurnContext.Stats){$script:LfoTurnContext.Stats | Add-Member -NotePropertyName context_allocation -NotePropertyValue $allocation.Budget -Force}
     } elseif ($evidence) {
@@ -1925,7 +2135,7 @@ function Invoke-QwenAnswerRecovery([string]$Prompt) {
         messages   = $messages
         think      = $script:ThinkEnabled
         stream     = $false
-        keep_alive = '5m'
+        keep_alive='60m'
         format     = (Get-QwenAnswerRecoveryOutputFormat)
         options    = @{
             num_predict = 1 # resolved after request construction
@@ -1956,7 +2166,7 @@ function Invoke-LfoG2CorrectiveRequest {
     $messages=@(@{role='system';content=$systemText})+$recent
     if ($script:LfoTurnContext.ProjectEvidence) { $messages=@(Add-LfoProjectEvidenceMessages $messages $script:LfoTurnContext.ProjectEvidence $script:LfoProject) }
     $messages+=@{role='user';content=($payload|ConvertTo-Json -Depth 5 -Compress)}
-    $bodyObj=@{model=$Model;messages=$messages;think=$script:ThinkEnabled;stream=$false;keep_alive='5m';format=(Get-QwenAnswerRecoveryOutputFormat);options=@{num_predict=1;temperature=[double]$script:Config.LocalGeneration.Temperature}}
+    $bodyObj=@{model=$Model;messages=$messages;think=$script:ThinkEnabled;stream=$false;keep_alive='60m';format=(Get-QwenAnswerRecoveryOutputFormat);options=@{num_predict=1;temperature=[double]$script:Config.LocalGeneration.Temperature}}
     $bodyObj.options.num_predict=Get-LfoGenerationBudget $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:ContextLengthHint $messages $bodyObj.format
     if ($script:LfoM03Capacity -and $script:LfoM03Capacity.Tokens -gt 0 -and !$script:LfoP143Session -and !$script:LfoP144Session) {
         $target=Get-LfoContextOutputReserve $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $script:LfoM03Capacity
@@ -2009,7 +2219,7 @@ $FrontierResult
         )
         think      = $script:ThinkEnabled
         stream     = $false
-        keep_alive = '5m'
+        keep_alive='60m'
         format     = (Get-QwenSynthesisOutputFormat)
         options    = @{
             num_predict = 1 # resolved after request construction
@@ -2377,7 +2587,7 @@ function Invoke-Qwen([string]$Prompt) {
         try{Assert-LfoContentBoundary $Prompt 'input'}
         catch [InvalidOperationException]{
             if($env:LFO_RUNTIME_BATCH -eq '1' -or $KnowledgeQuestionFromEnvironment -or $script:LfoImportActive -or $script:LfoP144Session -or $script:LfoP143Session){throw}
-            Write-Warning $_.Exception.Message
+            Write-Host ('WARNING: '+$_.Exception.Message) -ForegroundColor Yellow
             return
         }
     }
@@ -2394,7 +2604,7 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoImportBudgetFailure=$null
     $script:LfoM03Capacity=$null
     $script:LfoM03CapacityRefreshed=$false
-    if ($script:LfoCtx1 -or $script:Config.LocalGeneration.ThinkingMultiplier -or $script:LfoImportActive -or ($script:LfoProject -and $script:LfoProject.Provider)) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
+    if ($script:LfoFunctionalMemory -or $script:LfoCtx1 -or $script:Config.LocalGeneration.ThinkingMultiplier -or $script:LfoImportActive -or ($script:LfoProject -and $script:LfoProject.Provider)) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
     if($env:LFO_RUNTIME_BATCH -ne '1'){Write-Host '[Request received; preparing context and routing]' -ForegroundColor DarkGray}
     $script:LfoDeliveryClock = [Diagnostics.Stopwatch]::StartNew()
     # Dynamic turn scope, shared by local planning, retrieval, remote handoff and synthesis.
@@ -2411,6 +2621,7 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoStreamPreviewEligible = $false
     $script:LfoTurnSourceClarification = $null
     $script:LfoStreamShownPrefix=''
+    $script:LfoTurnContext = $null
     $script:LfoTurnRouteMode=if($env:LFO_RUNTIME_BATCH -eq '1'){'AUTO'}elseif ($script:LfoIntegratedRouting) {$script:LfoRouteMode}else{Get-LfoRequestedRouteMode $Prompt $script:LfoRouteMode}
     if ($script:LfoProject) { $script:LfoTurnRouteMode = 'LOCAL' }
     $activeP143C = $script:LfoP143Session.p143c.mode -ceq 'ACTIVE'
@@ -2499,12 +2710,11 @@ function Invoke-Qwen([string]$Prompt) {
 
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     Start-LfoTurnTelemetry
-    $script:LfoTurnContext = $null
     # A per-turn binding must not alter project storage, route policy or FRONTIER payloads.
     $kkmTurn=$null
     $standalone=$script:LfoIntegratedRouting -and !$script:LfoProject -and !$script:LfoImportActive -and
         !$script:LfoP143Session -and !$script:LfoP144Session -and $env:LFO_RUNTIME_BATCH -ne '1' -and (Test-LfoSelfContainedTurn $Prompt)
-    if ($script:LfoIntegratedRouting -and $script:LfoUserRegistry -and !$script:LfoP143Session -and !$script:LfoP144Session -and
+    if (!$script:LfoKkmOffline -and $script:LfoIntegratedRouting -and $script:LfoUserRegistry -and !$script:LfoP143Session -and !$script:LfoP144Session -and
         !$script:LfoImportActive -and (!$script:LfoProject -or $script:LfoProject.Provider -ceq 'kkm') -and
         !$standalone -and !($activeMetaPre -and $metaTurn.pre.external_need -ceq 'A' -and !$metaTurn.pre.scan_truncated) -and
         $original.decision.selected_route -ceq 'LOCAL' -and $metaAuthority.kind -notin @('DENIED_PROMPT_PROHIBITION','SCOPED_PROHIBITION') -and
@@ -2516,10 +2726,21 @@ function Invoke-Qwen([string]$Prompt) {
                 if ($metaTurn.work) { $kkmTurn | Add-Member NoteProperty Work $metaTurn.work }
                 if (!$script:LfoM03Capacity) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
             }
-        } catch { $kkmTurn=$null; Write-Host '[Knowledge unavailable. Check /config > Knowledge Retrieval.]' -ForegroundColor Yellow }
+        } catch { $kkmTurn=$null; Write-Host '[Knowledge unavailable for this turn.]' -ForegroundColor Yellow }
     }
     Start-LfoTurnContext $Prompt $kkmTurn ($standalone -and !$recentContext -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and
         !(Test-ExplicitMemoryIntentPrompt $Prompt) -and !(Test-ExplicitCorrectionPrompt $Prompt))
+    if ($kkmTurn -and ($script:LfoTurnContext.ProjectEvidence.Status -in 'UNAVAILABLE','TIMEOUT' -or
+        $script:LfoTurnContext.ProjectEvidence.Adaptive.stop_reason -in 'UNAVAILABLE','TIMEOUT')) {
+        # A failed operation or exhausted turn deadline says nothing about other branches.
+        if ($script:LfoTurnContext.ProjectEvidence.FailureCode -ceq 'KKM_ENDPOINT_UNAVAILABLE') {
+            $script:LfoKkmOffline=$true
+        }
+        if (!$script:LfoTurnContext.ProjectEvidence.Items.Count -and $script:LfoProject.Policy -ne 'EVIDENCE_ONLY') {
+            $script:LfoTurnContext.ProjectEvidence=$null
+            $kkmTurn=$null
+        }
+    }
     if ($kkmTurn.LoadTicks) { $lfoTurnDeadline+=$kkmTurn.LoadTicks }
     $knowledgeProject=if ($kkmTurn) { [pscustomobject]@{Id=$kkmTurn.ProjectId;Provider='kkm';Corpus='kkm';Policy=$script:LfoTurnContext.ProjectEvidence.Policy} } else { $script:LfoProject }
     if ($script:LfoImportActive) {
@@ -2621,6 +2842,7 @@ function Invoke-Qwen([string]$Prompt) {
     $handoff = $null
     $externalEvidenceStatus='NONE'
     $finalContent = $null
+    $deltaCount=0
     $localRaw = $null
     $inlineMemoryNote = $null
     $inlineMemoryOps = [pscustomobject]@{
@@ -2705,7 +2927,7 @@ function Invoke-Qwen([string]$Prompt) {
                     $proposalTransport=$null
                     if($script:LfoG2P120ProposalEnabled){$proposalTransport={
                         param($System,$Data)
-                        $body=@{model=$Model;messages=@(@{role='system';content=$System},@{role='user';content=$Data});think=$false;stream=$false;format='json';keep_alive='5m';options=@{num_predict=512;temperature=0;seed=93}}|ConvertTo-Json -Depth 12 -Compress
+                        $body=@{model=$Model;messages=@(@{role='system';content=$System},@{role='user';content=$Data});think=$false;stream=$false;format='json';keep_alive='60m';options=@{num_predict=512;temperature=0;seed=93}}|ConvertTo-Json -Depth 12 -Compress
                         $v=Invoke-LfoChatApi -Phase 'g2_p120_proposal' -Body $body
                         [pscustomobject]@{raw=[string]$v.message.content;complete=($v.done -eq $true -and $v.done_reason -ceq 'stop' -and (!$script:LfoG2InstalledRequested -or $v.model -ceq $Model))}
                     }}
@@ -2722,7 +2944,7 @@ function Invoke-Qwen([string]$Prompt) {
                 if($packet){
                     $raw='';$complete=$false
                     $reviewModel=if($script:LfoG2InstalledRequested){$script:LfoG2Reviewer}else{$Model}
-                    $body=@{model=$reviewModel;messages=@(@{role='system';content=(Get-LfoG2P122BSystem)},@{role='user';content=$packet.payload_json});think=$false;stream=$false;format='json';keep_alive='5m';options=@{num_predict=1536;temperature=0;seed=105}}|ConvertTo-Json -Depth 20 -Compress
+                    $body=@{model=$reviewModel;messages=@(@{role='system';content=(Get-LfoG2P122BSystem)},@{role='user';content=$packet.payload_json});think=$false;stream=$false;format='json';keep_alive=$(if ($reviewModel -eq $Model) {'60m'} else {'5m'});options=@{num_predict=1536;temperature=0;seed=105}}|ConvertTo-Json -Depth 20 -Compress
                     try{$v=Invoke-LfoChatApi -Phase 'g2_p122b_review' -Body $body;$raw=[string]$v.message.content;$complete=($v.done -eq $true -and $v.done_reason -ceq 'stop' -and (!$script:LfoG2InstalledRequested -or $v.model -ceq $reviewModel))}catch{}
                     $hybrid=Complete-LfoG2P122BReview $packet $raw $complete
                     $script:LfoG2P120Pre|Add-Member -NotePropertyName hybrid -NotePropertyValue $hybrid
@@ -2760,7 +2982,8 @@ function Invoke-Qwen([string]$Prompt) {
         $localRaw = $candidate
         Add-LfoL0StageSource $stageSources 'LOCAL' 'LOCAL_RESPONSE' 'initial' 'LOCAL' $candidate
         $initialRef = if ($script:L0StageSourcesEnabled) { $stageSources[$stageSources.Count - 1].stage_id }
-        $structured = if ($thinkingTurn.local_generation) { $thinkingTurn.local_generation } else { ConvertFrom-QwenStructuredContent $candidate -ExpectRoute -BoundLocal:([bool]$script:LfoTurnContext.ProjectEvidence.CompactRead) }
+        $structured = if ($thinkingTurn.local_generation) { $thinkingTurn.local_generation } else { ConvertFrom-QwenStructuredContent $candidate -ExpectRoute -BoundLocal:([bool]$script:LfoTurnContext.BoundLocal) }
+        $deltaCount=[int]$structured.MemoryOps.Delta.Count
         if ($p143Turn -and $structured.Success) { $p143Turn.model_route = $structured.Route }
         if ($p143Turn.p143b -and $structured.Success -and $r.done_reason -cne 'length' -and $structured.Route -ceq 'FRONTIER') {
             $p143Turn.p143b.post = Get-LfoP143BPost $script:LfoP143Session.p143b.registry $p143Turn $structured.Answer $initialRef $null $true
@@ -2771,7 +2994,7 @@ function Invoke-Qwen([string]$Prompt) {
             $p143Turn.p143c.post = Get-LfoP143CPost $script:LfoP143Session.p143c.registry $p143Turn $structured.Route $structured.Answer $initialRef $complete
         }
         if ($script:LfoIntegratedRouting -and $metaTurn) {
-            if ($structured.Success) { $metaTurn.model_route = $structured.Route }
+            if ($structured.Success -and !$script:LfoTurnContext.BoundLocal) { $metaTurn.model_route = $structured.Route }
             if ($metaTurn.post_mode -cne 'OFF') {
                 $complete = $structured.Success -and $r.done -eq $true -and $r.done_reason -ceq 'stop'
                 if ($complete -and $metaTurn.pre_mode -ceq 'OFF') {
@@ -2882,14 +3105,14 @@ function Invoke-Qwen([string]$Prompt) {
                 $inlineMemoryNote = $structured.MemoryNote
                 $inlineMemoryOps = $structured.MemoryOps
                 if (Test-QwenInvalidFinalAnswer $finalContent) {
-                    $cleanDeclarativeL2 = (Test-DeclarativeStateUpdatePrompt $Prompt) -and
+                    $cleanDeclarativeL2 = ([string]::IsNullOrWhiteSpace($finalContent) -or $finalContent.Trim() -eq '-') -and (Test-DeclarativeStateUpdatePrompt $Prompt) -and
                         @($inlineMemoryOps.Valid).Count -gt 0 -and
                         @($inlineMemoryOps.Rejected).Count -eq 0
 
                     $answerRecoveryUsed = $true
                     $execution.outcome = 'RECOVERED'
                     $execution.cause_category = 'OUTPUT_CONTRACT'
-                    $execution.reason = if ($finalContent -eq '-') { 'local-sentinel' } else { 'local-empty' }
+                    $execution.reason = if ($finalContent -eq '-') { 'local-sentinel' } elseif (([string]$finalContent).Trim()) { 'local-incomplete' } else { 'local-empty' }
                     Add-LfoRuntimeDiagnostic 'initial' $execution.reason $null $runtimeErrors
                     if ($cleanDeclarativeL2) {
                         $answerRecoveryReason = 'local-declarative-ack'
@@ -2900,9 +3123,12 @@ function Invoke-Qwen([string]$Prompt) {
                         Write-Host ("[{0} answer invalid; using deterministic declarative acknowledgement.]" -f (Get-LfoLocalModelLabel $Model)) -ForegroundColor DarkGray
                     } else {
                         $answerRecoveryReason = $execution.reason
-                        # An answer-only retry supersedes this envelope, including its memory fields.
+                        # Answer recovery cannot author facts. Preserve only a
+                        # complete original delta for the normal admission gate.
                         $inlineMemoryNote = $null
-                        $inlineMemoryOps = [pscustomobject]@{Valid=@();Rejected=@()}
+                        if (!$script:LfoTurnContext.SemanticDelta -or !$r.done -or $r.done_reason -cne 'stop') {
+                            $inlineMemoryOps = [pscustomobject]@{Valid=@();Rejected=@()}
+                        }
                         $answerRecoverySuccess = $false
                         Write-Host ("[{0} answer invalid; trying one LOCAL answer-only recovery.]" -f (Get-LfoLocalModelLabel $Model)) -ForegroundColor Yellow
                         try {
@@ -3034,7 +3260,7 @@ function Invoke-Qwen([string]$Prompt) {
     # Explicit storage requests are a wrapper-level invariant. Normal implicit
     # memory remains single-pass; only an explicit request with an empty note
     # gets one bounded memory-only extraction retry.
-    if ($execution.outcome -in @('SUCCEEDED','RECOVERED') -and !$script:LfoP144Session.provider -and
+    if (!$script:LfoFunctionalMemory -and $execution.outcome -in @('SUCCEEDED','RECOVERED') -and !$script:LfoP144Session.provider -and
         (!$script:LfoIntegratedRouting -or !$metaTurn.post_applied) -and $script:MemoryEnabled -and $explicitMemoryIntent -and
         ($null -eq $inlineMemoryNote -or
             [string]::IsNullOrWhiteSpace([string]$inlineMemoryNote.Text))) {
@@ -3233,6 +3459,7 @@ function Invoke-Qwen([string]$Prompt) {
     }
     # Deterministic KG delivery is applied after model/G2 processing, before
     # the final stage is persisted/exported. No provisional text can bypass it.
+    $operationalAnswer=$contextAnswer
     $kgDelivery=$null
     if ($route -ceq 'LOCAL' -and (Test-LfoKgDeliveryRequired $projectEvidence)) {
         $kgDelivery=New-LfoKgDelivery $projectEvidence $knowledgeProject $contextAnswer -SynthesisFailed:($execution.outcome -ceq 'FAILED')
@@ -3246,6 +3473,14 @@ function Invoke-Qwen([string]$Prompt) {
             $inlineMemoryOps=[pscustomobject]@{Valid=@();Rejected=@()}
             $memoryNoteSource=if($projectEvidence.ContextBudgetBlocked){'kg-context-budget-blocked'}else{'kg-retrieval-empty'}
         }
+    }
+    if ($script:LfoFunctionalMemory -and $kgDelivery) {
+        $refs=@($projectEvidence.Items | ForEach-Object { $_.provenance.locator })
+        $operationalAnswer=if ($execution.outcome -ceq 'FAILED') {'Synthesis failed.'}
+            elseif ($kgDelivery.SuppressModel) {'No supported synthesis.'}
+            else { Remove-LfoMemoryCompletionClaim $operationalAnswer $explicitMemoryIntent }
+        $operationalAnswer+=" [retrieval $($projectEvidence.Status) $($refs -join ',')]"
+        $script:LfoTurnContext.Stats | Add-Member NoteProperty history_chars_saved ([Math]::Max(0,$finalContent.Length-$operationalAnswer.Length)) -Force
     }
     $sw.Stop()
 
@@ -3268,6 +3503,10 @@ function Invoke-Qwen([string]$Prompt) {
     }
 
     $answerTotals=Get-LfoAnswerGenerationTotals @(Get-LfoTurnPhases)
+    if ($script:LfoFunctionalMemory) {
+        $sample=Get-LfoTurnPhases | Where-Object { $_.phase -eq 'local_generation' -and $_.success -and $_.eval_count } | Select-Object -Last 1
+        if ($sample) { $script:LfoSynthesisSample=$sample }
+    }
     if($env:LFO_RUNTIME_BATCH -ne '1' -and $answerTotals.calls -gt 1){
         $promptDisplay=if($null -eq $answerTotals.prompt_tokens){'n/a'}else{$answerTotals.prompt_tokens}
         $generatedDisplay=if($null -eq $answerTotals.generated_tokens){'n/a'}else{$answerTotals.generated_tokens}
@@ -3345,6 +3584,7 @@ function Invoke-Qwen([string]$Prompt) {
         $persistOptions = @{}
         if ($script:LfoIntegratedRouting) {
             $persistOptions.Receipt = [ordered]@{}
+            $persistOptions.DeltaCount=$deltaCount
             $persistOptions.SuppressWrites = ($execution.outcome -cnotin @('SUCCEEDED','RECOVERED') -or [bool]$script:LfoP144Session.provider -or [bool]$metaTurn.post_applied -or [bool]$kgDelivery.SuppressModel)
         }
         Persist-TurnAndMemory @persistOptions `
@@ -3376,8 +3616,11 @@ function Invoke-Qwen([string]$Prompt) {
             $receipt = $persistOptions.Receipt
             $finalContent = [string]$receipt.answer
             $contextAnswer = [string]$receipt.context_answer
+            if ($script:LfoFunctionalMemory -and $kgDelivery) { $contextAnswer=$operationalAnswer }
             Write-Host ''
-            Write-LfoFinalAnswer $finalContent
+            Write-LfoFinalAnswer $receipt.context_answer
+            if ($receipt.storage_message) { Write-Host $receipt.storage_message -ForegroundColor DarkCyan }
+            if ($runtimeAnnotation) { Write-Host $runtimeAnnotation -ForegroundColor DarkGray }
             $script:LfoLastExportAnswer = $finalContent
             $label = Get-LfoHistoricalTurnLabel ([pscustomobject]@{route=$route;external_evidence_status=$externalEvidenceStatus})
             $kgLabel=Get-LfoKgTurnLabel $script:LfoProject
@@ -3414,7 +3657,20 @@ function Invoke-Qwen([string]$Prompt) {
 Initialize-LfoProjectStorage $script:DataRoot $script:LfoProject
 Initialize-PersistentMemory
 $script:LfoMetaRegistry = $null
-if ($script:LfoIntegratedRouting -and $script:MemoryEnabled -and $script:L0StageSourcesEnabled -and
+$script:LfoSqliteOffline=$false
+if ($script:LfoFunctionalMemory -and $script:StructuredMemoryEnabled) {
+    try {
+        $probe=if ($script:L2WriteEnabled) { Open-LfoMemoryStore $script:StructuredMemoryPath }
+            else { Open-LfoMemoryReadOnly $script:StructuredMemoryPath }
+        if (!$probe) { throw 'SQLite unavailable' }
+        Close-LfoSqliteDatabase $probe
+    } catch {
+        $script:LfoSqliteOffline=$true
+        $script:StructuredMemoryEnabled=$false
+        $script:L2ReadEnabled=$false
+    }
+}
+if ($script:LfoIntegratedRouting -and  $script:StructuredMemoryEnabled -and (!$script:LfoFunctionalMemory -or $script:L2WriteEnabled) -and $script:L0StageSourcesEnabled -and
     ($script:Config.Metacognitive.PreMode -cne 'OFF' -or $script:Config.Metacognitive.PostMode -cne 'OFF')) {
     try {
         $script:LfoMetaRegistry = Initialize-LfoMetacognitiveRegistry $script:StructuredMemoryPath (Split-Path -Parent $PSScriptRoot)
@@ -3425,6 +3681,7 @@ if ($script:LfoIntegratedRouting -and $script:MemoryEnabled -and $script:L0Stage
 $script:LfoL4PostL0=$null
 $script:LfoL4Loaded=$false
 $script:LfoL4Recording=$null
+$script:LfoGraph=$null
 try {
     . (Join-Path $PSScriptRoot 'LfoL4Runtime.ps1')
     $l4Settings=@{}
@@ -3432,6 +3689,9 @@ try {
     if ($ProjectL4) {
         $l4Settings = Get-LfoProjectL4Settings $script:Config $installedState
         $l4Activation = 'PROJECT'
+    } elseif ($script:LfoFunctionalMemory -and ($script:L3ReadEnabled -or $script:L3IndexEnabled)) {
+        $l4Settings=Get-LfoProjectL4Settings $script:Config $installedState
+        $l4Activation=if ($script:LfoProject) { 'PROJECT' } else { 'GRAPH' }
     } elseif (!$script:LfoProject -and !$env:LFO_INSTALL_ROOT -and $env:LFO_L4_ENABLED -ceq '1') {
         # Preserve explicitly isolated experiment entry points.
         if ($env:LFO_RUNTIME_BATCH -ceq '1') { $l4Activation = 'LEGACY' }
@@ -3442,8 +3702,29 @@ try {
     }
     $l4State=Initialize-LfoL4Recording -LogDirectory $script:LogDir -ProvenanceEnabled $script:L0StageSourcesEnabled -Settings $l4Settings -Activation $l4Activation -ProjectId $script:LfoProject.Id
     $script:LfoL4Loaded=$true
-    Write-Host ('[L4 recording: '+$l4State.Status+'; analysis: /analyze]')
-    if($l4State.Status -ceq 'CONFIGURED'){
+    if ($script:LfoFunctionalMemory -and $l4State.Status -ceq 'CONFIGURED') {
+        try {
+            $probe='SELECT observation_id FROM observations WHERE source.store_id=$store AND source.epoch=$epoch LIMIT 1;'
+            # Upgraded v9.7.4.3 stores lack both graph tables. Only initialize with L3 write admission.
+            if ($script:L3IndexEnabled) {
+                $probe='DEFINE TABLE IF NOT EXISTS contributions SCHEMALESS PERMISSIONS NONE; DEFINE TABLE IF NOT EXISTS associations TYPE RELATION IN contributions OUT contributions ENFORCED SCHEMALESS PERMISSIONS NONE;' + $probe
+            }
+            $null=Invoke-LfoEpistemicQuery $l4State.Connection $probe @{store=$l4State.StoreId;epoch=[int]$script:RuntimeState.epoch}
+        } catch { $l4State.Status='UNAVAILABLE' }
+    }
+    $script:LfoGraph=$l4State
+    if ($script:LfoFunctionalMemory -and $script:L3ReadEnabled -and $l4State.Status -eq 'CONFIGURED' -and $installedState) {
+        $script:LfoPendingManifest={
+        try { Initialize-LfoSelfManifest $installedState $l4State ([bool]$script:L3IndexEnabled) }
+        catch { Write-Warning ('L3 self manifest unavailable: '+$_.Exception.Message) }
+        }
+    }
+    if (!$ProjectL4 -and $l4Activation -in 'GRAPH','PROJECT') {
+        # The L3 connection grants no observation, analysis or G2 authority.
+        $script:LfoL4Recording=[pscustomobject]@{Status='DISABLED';Connection=$null}
+        $script:LfoL4Loaded=$false
+    }
+    if ($script:LfoL4Recording.Status -ceq 'CONFIGURED') {
         $script:LfoL4PostL0={
             param($Row,$SourceFile)
             $result=Invoke-LfoL4RecordTurn -Row $Row -SourceFile $SourceFile
@@ -3503,7 +3784,6 @@ try {
             }catch{Write-Host '[G2 compute ledger failed; chat continues.]' -ForegroundColor Yellow}
         }
     }
-    Write-Host ('[G2 controller mode='+$script:LfoG2Controller.Mode+'; policy='+$script:LfoG2Controller.InterventionPolicy+'; /epistemic status]')
 } catch {Write-Host '[G2 unavailable; chat continues.]' -ForegroundColor Yellow}
 $script:LfoG2P131BEnabled=$false
 $script:LfoG2P128Enabled=$false
@@ -3529,7 +3809,7 @@ if($script:LfoG2InstalledRequested){
         }
         if($installedState.LFO.G2RuntimeEnabled -isnot [bool]){throw 'Missing or invalid G2RuntimeEnabled'}
         if(!$installedState.LFO.G2RuntimeEnabled){
-            Write-Host '[G2 installed runtime disabled by configuration.]'
+            # Installation admission stays closed regardless of the user mode.
         }else{
             if(!(Test-LfoG2InstalledAdmission $installedState $runtimeInstallRoot $app $admissionRoot $ConfigPath $env:LFO_RUNTIME_BATCH)){throw 'Installed G2 path binding mismatch'}
             if(!$script:LfoG2Controller -or !$script:MemoryEnabled -or !$script:L0StageSourcesEnabled){throw 'G2 requires durable L0 provenance'}
@@ -3638,7 +3918,6 @@ $script:PolicyFingerprint = Get-PolicyFingerprint
 
 if ($script:LfoP143Session -or $script:LfoP144Session) { return }
 Write-Host ""
-Test-Ollama
 Write-Host ""
 $buildState=if($installedState){$installedState}else{@{LFO=@{RuntimeContract=$script:Config.RuntimeVersion}}}
 if($env:LFO_STARTUP_BUILD_SHOWN -ne '1'){
@@ -3646,17 +3925,116 @@ if($env:LFO_STARTUP_BUILD_SHOWN -ne '1'){
     if ($script:MemoryEnabled) { Write-Host ("Memory store:      {0}" -f $script:DataRoot) }
 }
 Show-LfoPrivacyStatus $script:LfoUserSettings -Startup
-Write-Host "LFO local chat. Commands: /help, /config, /model, /route, /think on, /think off, /clear, /restart, /exit, /paste, /stream, /kg, /version, /files, /import, /export, /export-log, /epistemic, /analyze"
-Write-Host ("Streaming: {0}; routing mode: {1}. /stream on|off; /route auto|local|frontier" -f $script:LfoStreamEnabled,$script:LfoRouteMode)
-Write-Host ("Frontier provider: {0} (read-only, max 1 call per user turn)" -f (Get-LfoFrontierSelection).Provider)
-Write-Host "Routing: hard freshness/web gate + local model ROUTE: LOCAL/FRONTIER (no Ollama tools)"
-Write-Host ("Thinking is now: {0} (controlled by the Ollama API think parameter)" -f $ThinkEnabled)
-if ($script:MemoryEnabled) {
-    Write-Host ("Persistent memory: ON; recent turns={0}; compact at pending>={1} notes or >={2} chars; note<={3} chars; state<={4} chars" -f `
-        $script:MemoryRecentTurns, $script:MemoryCompactionMaxPendingNotes, $script:MemoryCompactionMaxPendingChars, $script:MemoryNoteMaxChars, $script:MemoryStateMaxChars)
-    Write-Host ("Exact-data retrieval: max {0} items / {1} chars" -f `
-        $script:MemoryRetrievalMaxItems, $script:MemoryRetrievalMaxChars)
+Write-Host "LFO local chat. Commands: /help, /config, /model, /route, /think on, /think off, /clear (/cl), /restart (/re), /exit (/ex), /paste, /stream, /kg, /version, /files, /import, /export, /export-log, /epistemic, /analyze"
+function Show-LfoComponents {
+    function Flag($active) { if ($active) { 'ON' } else { 'OFF' } }
+    function Row($label,$value,[switch]$Last,[switch]$Nested) {
+        $bar=[char]0x2502
+        $joint=if ($Last) { [char]0x2514 } else { [char]0x251c }
+        $stem=if ($Nested) { "$bar  " } else { '' }
+        if ($env:LFO_CONFIG_ASCII -eq '1') {
+            $prefix=if ($Nested) { '|  +- ' } else { '+- ' }
+        } else { $prefix=$stem+$joint+[char]0x2500+' ' }
+        $color=switch -Regex ($value) {
+            '^OFF' {'DarkGray';break}
+            '^UNAVAILABLE' {'Red';break}
+            '^DEGRADED' {'Yellow';break}
+            '^READ-ONLY' {'Cyan';break}
+            '^(READY|ON)' {'Green';break}
+            default {'White'}
+        }
+        Write-Host (($prefix+$label+' ').PadRight(29,'.')+' ') -NoNewline -ForegroundColor Gray
+        Write-Host $value -ForegroundColor $color
+    }
+    function AccessState($active,$ready,$read,$write) {
+        if (!$active -or (!$read -and !$write)) { return 'OFF' }
+        if (!$ready) { return 'UNAVAILABLE' }
+        if (!$write) { return 'READ-ONLY' }
+        if (!$read) { return 'READY [write only]' }
+        'READY [read/write]'
+    }
+    $m=$script:Config.Memory
+    $ef=$script:Config.EFCM
+    $graphReady=$script:LfoGraph.Status -eq 'CONFIGURED' -and !$script:LfoGraph.Connection.Offline
+    $l4=if ($script:LfoL4Recording.Status -eq 'CONFIGURED' -and $graphReady) {'READY'}
+        elseif ($ProjectL4 -or $m.ResearchEnabled) {'UNAVAILABLE [project admission required]'} else {'OFF'}
+    $kkm=if ($script:LfoKkmOffline) {'UNAVAILABLE'} elseif ($script:LfoKkmReady) {'READY [read-only]'} else {'OFF'}
+    $arl=if ($script:Config.AdaptiveRetrieval.Enabled -eq $false) {'OFF'}
+        elseif (!(Get-Command Invoke-LfoAdaptiveRetrieval -ErrorAction Ignore)) {'UNAVAILABLE'}
+        else { "ON [$(Get-LfoAdaptiveMaxRounds $script:Config.AdaptiveRetrieval) rounds]" }
+    $g2=if ($script:LfoG2Controller.Mode -eq 'OFF') {'OFF'}
+        elseif (!$script:LfoG2Controller -or ($script:LfoG2InstalledRequested -and !$deterministicAdmitted)) {'UNAVAILABLE [not admitted]'}
+        else { "READY [$($script:LfoG2Controller.Mode)]" }
+    Write-Host 'Runtime' -ForegroundColor Cyan
+    Row Streaming (Flag $script:LfoStreamEnabled)
+    Row Thinking (Flag $script:ThinkEnabled)
+    Row Routing $script:LfoRouteMode
+    Row Frontier "$((Get-LfoFrontierSelection).Provider) [read-only, max 1 call/turn]"
+    $capacity=Get-LfoRuntimeContextCapacity
+    $out=Get-LfoContextOutputReserve $script:Config.LocalGeneration $script:ThinkEnabled $env:LFO_RUNTIME_DEVICE $capacity
+    $identity=Get-LfoBuild $buildState (Split-Path -Parent $PSScriptRoot)
+    $script:LfoRuntimeFacts=@{model=$Model;runtime_contract=$identity.Contract;installed_release=$identity.InstalledRelease
+        environment=$identity.Environment;build_commit=$identity.Source;worktree=$identity.Worktree
+        context=$capacity.Tokens;output_max=$out;streaming=$script:LfoStreamEnabled;thinking=$script:ThinkEnabled;routing=$script:LfoRouteMode
+        L0='READY';L1=[bool]$script:MemoryEnabled;L2=(AccessState $m.StructuredEnabled (!$script:LfoSqliteOffline) $script:L2ReadEnabled $script:L2WriteEnabled)
+        L3=(AccessState $m.SurrealEnabled $graphReady $script:L3ReadEnabled $script:L3IndexEnabled);L4=$l4;KKM=$kkm;ARL=$arl;G2=$g2;EFCM=$ef.Policy}
+    Row 'Context / output max' "$($capacity.Tokens) / $out [$($capacity.Source)]" -Last
+    Write-Host 'Memory & Knowledge' -ForegroundColor Cyan
+    Row 'L0 Operational' READY
+    Row 'L1 Executive' $(if ($script:MemoryEnabled) {'READY'} else {'OFF'})
+    Row 'L2 SQLite' (AccessState ($m.Enabled -and $m.StructuredEnabled) (!$script:LfoSqliteOffline) $m.StructuredReadEnabled $script:L2WriteEnabled)
+    Row 'L3 SurrealDB' (AccessState $m.SurrealEnabled $graphReady $script:L3ReadEnabled $script:L3IndexEnabled)
+    Row 'L4 Research' $l4
+    Row 'KKM Reference' $kkm -Last
+    Write-Host 'Orchestration' -ForegroundColor Cyan
+    Row EFCM $(if (!$capacity.Verified) { "DEGRADED [$($ef.Policy), capacity unverified]" } else { $ef.Policy })
+    Row Compression $(if ($ef.Compression) { "ON [$($ef.Intensity)]" } else {'OFF'}) -Nested
+    Row Deduplication (Flag $ef.Deduplication) -Nested
+    Row Utilization $(if ($ef.Utilization -is [int]) { "$($ef.Utilization)%" } else {'AUTO'}) -Nested -Last
+    Row ARL $arl
+    Row 'G2/CES' $g2 -Last
 }
+function Update-LfoKkmAvailability {
+    $script:LfoKkmReady=$false
+    $script:LfoKkmOffline=$false
+    if ($script:LfoFunctionalMemory -and $script:LfoUserRegistry -and (!$script:LfoProject -or $script:LfoProject.Provider -ceq 'kkm')) {
+        try {
+            if (New-LfoConfiguredKkmTurn $script:LfoUserRegistry $script:LfoUserSettings $script:LfoProject $script:LfoKnowledgeRegistry.kkm.HostSettings) {
+                $health=Test-LfoKkmConnection $script:LfoUserRegistry $script:LfoUserSettings
+                $script:LfoKkmReady=$health -like 'Connected.*' -and $health -notlike '*blocked*'
+                $script:LfoKkmOffline=!$script:LfoKkmReady
+            }
+        } catch { $script:LfoKkmOffline=$true }
+    }
+    if ($cx -ne 'AUTO') { return }
+    if (!$script:LfoKkmReady) {
+        if ($script:LfoCtx1.Automatic) { $script:LfoCtx1=$null }
+        return
+    }
+    try {
+        $show=Invoke-RestMethod -Uri ($BaseUri.TrimEnd('/')+'/api/show') -Method Post -ContentType 'application/json' -Body (ConvertTo-Json -InputObject @{model=$Model} -Compress) -TimeoutSec 15
+        $supported=Get-LfoCtx1SupportedContext $show.model_info
+        if ($supported -ge 256) {
+            $script:LfoCtx1=[pscustomobject]@{Context=[Math]::Min(65536,[int]$supported);Output=[int]$script:Config.LocalGeneration.Ctx1MaxTokens;Supported=$supported;Automatic=$true}
+        }
+        else { throw 'Missing or invalid model context length' }
+    } catch {
+        if ($script:LfoCtx1.Automatic) { $script:LfoCtx1=$null }
+        $script:LfoContextModel=$Model
+        $script:LfoContextLimit=0
+        Write-Warning ("AUTO /api/show (15 s) failed: "+$_.Exception.Message+". Using installed context profile.")
+    }
+}
+Update-LfoKkmAvailability
+Test-Ollama
+if ($script:LfoPendingManifest) { & $script:LfoPendingManifest;$script:LfoPendingManifest=$null }
+if ($script:LfoCtx1.Automatic) {
+    $observed=try { [int](Get-LfoResidentMainModel).context_length } catch { 0 }
+    if ($observed -gt 0 -and $observed -lt $script:LfoCtx1.Context) { $script:LfoCtx1.Context=$observed }
+}
+
+Show-LfoComponents
+if ($env:LFO_DEV_START_TICKS) { Write-Host ("Ready in {0:N2}s" -f (([datetime]::UtcNow.Ticks-[long]$env:LFO_DEV_START_TICKS)/1e7)) }
 Write-Host ""
 
 $transferRoot=if($env:LFO_INSTALL_ROOT){$env:LFO_INSTALL_ROOT}else{Join-Path $env:LOCALAPPDATA 'LFO'}
@@ -3668,6 +4046,7 @@ $script:LfoImportQueue=$null
 # Invalid commands must not reach routing, inference, memory or Codex.
 function Open-LfoChatConfiguration([string]$Section){
     if(-not $script:LfoUserRegistry){Write-Host '[Configuration unavailable without installed state.]';return}
+    Show-LfoComponents
     if($env:LFO_EPISTEMIC_PROFILE){Write-Host '[Explicit research profile in use: persistent configuration menu disabled.]';return}
     # A running DEV session can outlive a commit or a worktree edit.
     Update-LfoBuildSettings $script:LfoUserRegistry $installedState
@@ -3683,7 +4062,11 @@ function Open-LfoChatConfiguration([string]$Section){
     }
     $new=Show-LfoConfigurationTui $script:LfoUserRegistry $current $script:LfoUserSettingsPath -Section $Section -Session -Ascii:($env:LFO_CONFIG_ASCII -eq '1')
     if($null -eq $new){return}
+    $changed=@($script:LfoUserRegistry.Keys | Where-Object {
+        $_ -like 'Knowledge.*' -and (Get-LfoConfigurationValue $script:LfoUserRegistry $new $_) -cne (Get-LfoConfigurationValue $script:LfoUserRegistry $script:LfoUserSettings $_)
+    })
     $script:LfoUserSettings=$new
+    if ($changed.Count) { Update-LfoKkmAvailability }
     Show-LfoPrivacyStatus $new
     $script:ThinkEnabled=Get-LfoConfigurationValue $script:LfoUserRegistry $new 'Session.Think'
     $script:LfoRouteMode=Get-LfoConfigurationValue $script:LfoUserRegistry $new 'Session.Route'
@@ -3713,8 +4096,11 @@ function Get-LfoSlashCommands {
         '/export-log'=@{Usage='/export-log';Pattern='\A/export-log\z'}
         '/paste'=@{Usage='/paste';Pattern='\A/paste\z'}
         '/clear'=@{Usage='/clear';Pattern='\A/clear\z'}
+        '/cl'=@{Usage='/cl -> /clear';Pattern='\A/cl\z'}
         '/restart'=@{Usage='/restart';Pattern='\A/restart\z'}
+        '/re'=@{Usage='/re -> /restart';Pattern='\A/re\z'}
         '/exit'=@{Usage='/exit';Pattern='\A/exit\z'}
+        '/ex'=@{Usage='/ex -> /exit';Pattern='\A/ex\z'}
     }
 }
 function Get-LfoSlashCommandState([string]$Prompt){
@@ -3755,9 +4141,53 @@ function Show-LfoSlashHelp([string]$Command,[switch]$ExplicitHelp){
     Write-Host 'Use /help to list available commands.' -ForegroundColor Cyan
 }
 
+# Install only in this chat script, after startup. Markdown and the editor
+# own their layout. The column persists across coloured spans and stream chunks.
+function Write-LfoConsole {
+    param([Parameter(Position=0)]$Object,[ConsoleColor]$ForegroundColor,[switch]$NoNewline)
+    if ($lfoAnswerRendering) {
+        Microsoft.PowerShell.Utility\Write-Host @PSBoundParameters
+        return
+    }
+    $width=100
+    try { $width=[Math]::Max(6,$Host.UI.RawUI.WindowSize.Width-1) } catch {}
+    $out=[Text.StringBuilder]::new()
+    $text=([string]$Object).Replace([Environment]::NewLine,[string][char]10).Replace([string][char]9,'    ')
+    $chars=[Globalization.StringInfo]::GetTextElementEnumerator($text)
+    while ($chars.MoveNext()) {
+        $g=$chars.GetTextElement()
+        if ($g -eq [string][char]13 -or $g -eq [string][char]10) {
+            $script:LfoStatusColumn=0
+        } else {
+            if (!$script:LfoStatusColumn -and $g -eq ' ') { continue }
+            $cells=if ($g.Length -eq 1 -and [int][char]$g -lt 768) { 1 } else { Get-LfoVisibleWidth $g }
+            if ($script:LfoStatusColumn+$cells -gt $width) {
+                [void]$out.AppendLine()
+                $script:LfoStatusColumn=0
+                if ($g -eq ' ') { continue }
+            }
+            if (!$script:LfoStatusColumn) { [void]$out.Append('  ');$script:LfoStatusColumn=2 }
+            $script:LfoStatusColumn+=$cells
+        }
+        [void]$out.Append($g)
+    }
+    # The progress renderer clears its previous frame with CR + spaces + CR.
+    if ($text.Length -gt 2 -and $text.Trim().Length -eq 0 -and $text[0] -eq [char]13) {
+        $PSBoundParameters.Object=[string][char]13+(' '*[Math]::Min($width,$text.Length))+[char]13
+    } else { $PSBoundParameters.Object=$out.ToString() }
+    if (!$NoNewline) { $script:LfoStatusColumn=0 }
+    Microsoft.PowerShell.Utility\Write-Host @PSBoundParameters
+}
+
+if ($env:LFO_RUNTIME_BATCH -ne '1' -and !$script:LfoP143Session -and !$script:LfoP144Session) {
+    $script:LfoStatusColumn=0
+    Set-Alias -Scope Script -Name Write-Host -Value Write-LfoConsole
+}
 try {
 if ($KnowledgeQuestionFromEnvironment) { Invoke-Qwen $knowledgeQuestion; return }
 
+# PSReadLine also calls prompt when redrawing an edited line.
+function script:prompt { 'LFO: ' }
 while ($true) {
     $script:LfoImportActive=$false
     if($script:LfoImportQueue -and $script:LfoImportQueue.Count -gt 0){
@@ -3765,12 +4195,47 @@ while ($true) {
         $prompt=$script:LfoImportQueue.Dequeue()
         $script:LfoImportIndex++
         Write-Host ("[import {0}/{1}]" -f $script:LfoImportIndex,$script:LfoImportTotal) -ForegroundColor Cyan
-        Write-Host ('LFO: '+(ConvertTo-LfoSafeConsoleText $prompt)) -ForegroundColor DarkGray
+        Microsoft.PowerShell.Utility\Write-Host ((prompt)+(ConvertTo-LfoSafeConsoleText $prompt)) -ForegroundColor DarkGray
     }else{
         $script:LfoImportQueue=$null
-        $prompt = Read-Host "LFO"
+        if ($Host.Name -eq 'ConsoleHost' -and ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected -and
+            !(Test-Path Function:Read-Host) -and (Get-Module -ListAvailable PSReadLine)) {
+            if ($null -eq $script:LfoLineEditor) {
+                Import-Module PSReadLine
+                # QwenChat runs in a dedicated child. Keep the console's input colour.
+                $plain=@{}
+                foreach ($token in 'Default','Comment','Keyword','String','Operator','Variable','Command','Parameter','Type','Number','Member','Error') {
+                    $plain[$token]=[Console]::ForegroundColor
+                }
+                Set-PSReadLineOption -HistorySaveStyle SaveNothing -Colors $plain
+                [Microsoft.PowerShell.PSConsoleReadLine]::ClearHistory($null,$null)
+                $script:LfoLineEditor=[Collections.Generic.List[string]]::new()
+                Set-PSReadLineKeyHandler -Chord UpArrow,DownArrow -ScriptBlock {
+                    param($key,$arg)
+                    $history=$script:LfoLineEditor
+                    if (!$history.Count) {return}
+                    $line='';$cursor=0
+                    [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$line,[ref]$cursor)
+                    if ($script:LfoHistoryIndex -eq $history.Count) {
+                        if ($key.Key -eq 'DownArrow') {return}
+                        $script:LfoDraft=$line
+                        $script:LfoDraftCursor=$cursor
+                    }
+                    $step=if ($key.Key -eq 'UpArrow') {-1} else {1}
+                    $script:LfoHistoryIndex=[Math]::Max(0,[Math]::Min($history.Count,$script:LfoHistoryIndex+$step))
+                    $draft=$script:LfoHistoryIndex -eq $history.Count
+                    $value=if ($draft) {$script:LfoDraft} else {$history[$script:LfoHistoryIndex]}
+                    [Microsoft.PowerShell.PSConsoleReadLine]::Replace(0,$line.Length,[string]$value)
+                    if ($draft) {[Microsoft.PowerShell.PSConsoleReadLine]::SetCursorPosition($script:LfoDraftCursor)}
+                }
+            }
+            $script:LfoHistoryIndex=$script:LfoLineEditor.Count
+            Microsoft.PowerShell.Utility\Write-Host (prompt) -NoNewline
+            $prompt=[Microsoft.PowerShell.PSConsoleReadLine]::ReadLine([runspace]::DefaultRunspace,$ExecutionContext)
+            if ($prompt) { $script:LfoLineEditor.Add($prompt) }
+        } else { $prompt = Read-Host "LFO" }
     }
-    if ($null -eq $prompt) { continue }
+    if ($null -eq $prompt) { if ([Console]::IsInputRedirected) { break }; continue }
 
     $commandState=Get-LfoSlashCommandState $prompt
     if($commandState -in @('USAGE','UNKNOWN')){
@@ -3879,7 +4344,7 @@ while ($true) {
             }
             continue
         }
-        '^/restart$' {
+        '^/(?:restart|re)$' {
             if ($script:LfoImportActive -or $env:LFO_RUNTIME_BATCH -eq '1' -or $env:LFO_INTERACTIVE_RESTART -cne '1') {
                 Write-Host '[Restart requires a direct command in launcher-managed interactive LFO.]' -ForegroundColor Yellow
                 continue
@@ -3887,10 +4352,10 @@ while ($true) {
             Write-Host '[Restarting LFO with saved settings; persistent memory retained.]' -ForegroundColor Cyan
             exit 75
         }
-        '^/exit$' {
+        '^/(?:exit|ex)$' {
             exit 0
         }
-        '^/clear$' {
+        '^/(?:clear|cl)$' {
             Clear-PersistentConversationMemory
             $script:LfoLastExportAnswer=''
             Write-Host "Working memory and active conversation context cleared. Historical logs retained."

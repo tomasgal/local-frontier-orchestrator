@@ -1,5 +1,9 @@
 # Release history
 
+## v9.7.4.4 (release candidate)
+
+Selective typed memory, semantic deltas, associative graph retrieval, build-bound self-description, shared context management and bounded adaptive retrieval. A failed KKM operation no longer disables retrieval on subsequent turns across a FRONTIER handoff. Standard turns default to 90 seconds. Terminal refinements and explicit runtime packaging. See [upgrade and rollback](docs/RELEASE-v9.7.4.4.md).
+
 ## v9.7.4 candidate
 
 Optional KKM retrieval, independent knowledge scope, per-branch availability, bounded retrieval and evidence-aware status. The release includes a pinned runtime ZIP and offline build identity. See [release notes](docs/RELEASE-v9.7.4.md).

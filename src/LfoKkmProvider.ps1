@@ -27,10 +27,14 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
         if ($name -isnot [string] -or $name -cnotin @('wikipedia','kiwix','semantic','calibre','bibliotheca') -or
             ($topic -and $name -cin @('wikipedia','bibliotheca'))) { throw 'Invalid KKM branch or topic scope.' }
     }
+    # PlanArguments owns shape, types and bounds. The transport also
+    # limits UTF-16 length and disallows control characters.
     $validate={
         param($a)
-        $a.Count -eq 3 -and $a.branch -is [string] -and $a.branch -cin $branches -and
-            $a.query -is [string] -and $a.query.Length -le 600 -and $a.query -notmatch '[\x00-\x1f]'
+        if ($a.ContainsKey('branch')) {
+            return ($a.branch -cin $branches -and $a.query.Length -le 600 -and $a.query -notmatch '[\x00-\x1f]')
+        }
+        return ($a.entity.Length -le 240 -and $a.need.Length -le 240 -and ($a.entity+$a.need) -notmatch '[\x00-\x1f]')
     }.GetNewClosure()
     $execute={
         param($request)
@@ -98,6 +102,9 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
             }
             if ($out.Result.Length -gt 65536) { throw 'Invalid KKM output.' }
             $r=ConvertFrom-Json -InputObject $out.Result -ErrorAction Stop
+            if ($p.ExitCode -eq 1 -and $r.error -ceq 'endpoint_unavailable') {
+                return [pscustomobject]@{Status='UNAVAILABLE';FailureCode='KKM_ENDPOINT_UNAVAILABLE'}
+            }
             if ($p.ExitCode -eq 1 -and $r.timeout) { throw [TimeoutException]::new() }
             if ($p.ExitCode -notin @(0,2) -or ($p.ExitCode -eq 0 -and $r.status -cne 'complete') -or
                 ($p.ExitCode -eq 2 -and $r.status -cne 'partial') -or
@@ -111,7 +118,7 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
                   polarity='UNSPECIFIED';modality='REPORTED'}
             }
             [pscustomobject]@{Status=$(if ($p.ExitCode) {'PARTIAL'} else {'OK'}); Hits=@($hits); Omission=$r.omission; Stores=$r.stores
-                Details=$r.details; Covered=($r.covered -eq $true)}
+                Lookup=$r.lookup; Details=$r.details; Covered=($r.covered -eq $true)}
         } finally {
             if (!$p.HasExited) {
                 try { $p.Kill(); [void]$p.WaitForExit(500) } catch [InvalidOperationException] {}
@@ -128,10 +135,7 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
         $operations.KKM_EVIDENCE=@{TimeoutMs=45000;Execute=$execute
             PlanDescription='Read Wikipedia passages. Use an exact article title and English keywords for missing facts.'
             PlanArguments=@{entity=@{type='string';minLength=1;maxLength=240};need=@{type='string';minLength=1;maxLength=240};limit=@{type='integer';minimum=1;maximum=8}}
-            ValidateArguments={param($a)
-                $a.Count -eq 3 -and $a.entity -is [string] -and $a.need -is [string] -and
-                $a.entity.Length -le 240 -and $a.need.Length -le 240 -and ($a.entity+$a.need) -notmatch '[\x00-\x1f]'
-            }}
+            ValidateArguments=$validate}
     }
     $operations.KKM_HEALTH=@{Execute=$execute;ValidateArguments={param($a) $a.Count -eq 1 -and $a.limit -eq 1}}
     if ($Probe) { $operations.KKM_HEALTH.TimeoutMs=5000 }

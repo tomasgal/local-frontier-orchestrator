@@ -135,7 +135,7 @@ function Invoke-I1Walkthrough {
         $storedHash=Get-I1JsonHash @($before)
         Save-I1Json (Join-Path $RunRoot 'r1-records.json') @($before)
         $schemaBefore=(Invoke-LfoEpistemicQuery $conn 'INFO FOR DB;')[-1].result
-        Assert-I1 ((@($schemaBefore.tables.PSObject.Properties.Name) -join '|') -ceq 'observations') 'no profile/trait tables'
+        Assert-I1 ((@($schemaBefore.tables.PSObject.Properties.Name | Sort-Object) -join '|') -ceq 'associations|contributions|observations') 'no profile/trait tables'
         # The owned RocksDB process is restarted. Existing services are never stopped.
         Stop-I1Store
         Start-I1Store

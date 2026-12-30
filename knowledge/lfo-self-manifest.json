@@ -2,13 +2,13 @@
   "schema": "lfo.self-manifest/1",
   "manifest_id": "lfo:self-description",
   "language": "en",
-  "document_status": "DRAFT_M09_DEV",
+  "document_status": "VERSION_BOUND",
   "version_binding": {
-    "release_version": null,
-    "runtime_contract": null,
+    "release_version": "v9.7.4.4",
+    "runtime_contract": "v9.7.4",
     "source_commit": null,
     "distribution_commit": null,
-    "manifest_revision": null,
+    "manifest_revision": "9.7.4.4-2",
     "published_utc": null,
     "required_for_release_import": [
       "release_version",
@@ -16,11 +16,8 @@
       "source_commit",
       "distribution_commit",
       "manifest_revision"
-    ]
-  },
-  "draft_basis": {
-    "date": "2026-12-29",
-    "note": "Development architecture contract; not a description of an already published release. Implementation and empirical acceptance are distinct. Bind to the actual build before activation."
+    ],
+    "external_binding": "Source commit, distribution commit and publication time come from the verified install record. A candidate has no publication time."
   },
   "provenance": {
     "source_kind": "SOFTWARE_MANIFEST",
@@ -37,8 +34,9 @@
         "note": "Earlier published overview; newer development semantics apply only to builds implementing them."
       },
       {
-        "kind": "development_contract",
-        "note": "Approved memory and orchestration design; not independent proof of empirical effectiveness."
+        "kind": "implementation",
+        "path": "docs/research/G23-M09-M10.md",
+        "note": "Operator acceptance and bounded engineering observations. No general accuracy or performance guarantee."
       }
     ]
   },
@@ -113,7 +111,7 @@
         "id": "lfo:runtime",
         "kind": "component",
         "label": "Runtime orchestrator",
-        "description": "Coordinates authorized work, maintains operational state, chooses routes, executes deterministic operations and invokes model inference when semantic interpretation is needed. Distinguishes requested, available and executed capabilities.",
+        "description": "Coordinates authorized work, maintains operational state, chooses routes, executes deterministic operations and invokes model inference when semantic interpretation is needed. Distinguishes requested, available and executed capabilities. Generation.TurnBudgetSec defaults to 90 seconds for standard turns. Recovery uses the remaining cumulative budget.",
         "scope": "LFO_SOFTWARE"
       },
       {
@@ -155,7 +153,7 @@
         "id": "lfo:L1",
         "kind": "memory_layer",
         "label": "L1 Executive Memory",
-        "description": "Maintains active object identity, goal, strategy, progress, open questions, hypotheses, recommendations and explicit user decisions. Updates are incremental. A user decision retains its exact scope, origin and turn. Identity does not depend on a successful L2 write.",
+        "description": "Maintains active object identity, goal, strategy, progress, open questions, hypotheses, recommendations and explicit user decisions. Updates are incremental. A user decision retains its exact scope, origin and turn. Identity does not depend on a successful L2 write. A proposed next step does not authorize action.",
         "scope": "LFO_SOFTWARE",
         "rank": 1,
         "lifecycle": "working"
@@ -164,7 +162,7 @@
         "id": "lfo:L2",
         "kind": "memory_layer",
         "label": "L2 Structured Memory",
-        "description": "Stores typed attributes, values and simple relations in SQLite with identity, scope, provenance and temporal validity. Safely interpretable user inputs may be processed deterministically; other candidate writes require validation and authorization. Supersession preserves history. A proposal is not an authorized fact.",
+        "description": "Selective SQLite memory for typed facts, requirements, authorized decisions and simple relations. The local model proposes a semantic delta. Runtime checks identity, current user evidence, types and authority per claim, records provenance and supersedes changed values. Missing or ambiguous claims can remain unresolved. Recall is incomplete and does not establish truth.",
         "scope": "LFO_SOFTWARE",
         "rank": 2,
         "storage": "SQLite",
@@ -175,7 +173,7 @@
         "id": "lfo:L3",
         "kind": "memory_layer",
         "label": "L3 Associative Memory",
-        "description": "Stores an n-dimensional semantic knowledge network as a typed graph of concepts, entities, findings, arguments and evidence in SurrealDB. Supports direct and indirect associations, selective retrieval, and reuse of relevant general knowledge across conversations. Whole answers and arbitrary word co-occurrences are not substitutes for semantic relations. Preserve conditions, provenance, scope and epistemic status.",
+        "description": "Stores an n-dimensional semantic knowledge network as a typed graph of concepts, entities, findings, arguments and evidence in SurrealDB. Supports direct and indirect associations, selective retrieval, and reuse of relevant general knowledge across conversations. Whole answers and arbitrary word co-occurrences are not substitutes for semantic relations. Preserve conditions, provenance, scope and epistemic status. Similarity and possible variants guide retrieval without proving identity. Software knowledge is bound to the installed build.",
         "scope": "LFO_SOFTWARE",
         "rank": 3,
         "storage": "SurrealDB",
@@ -231,7 +229,7 @@
         "id": "lfo:clear",
         "kind": "contract",
         "label": "Working-context reset",
-        "description": "The /clear command resets active L0 and L1 working state and starts a new logical epoch. It does not physically delete L2, L3 or L4. Project identity and temporal scope govern access to project facts; relevant reusable knowledge may cross epochs. Authorization remains applicable.",
+        "description": "The /clear command resets active L0 and L1 working state and starts a new logical epoch. It does not physically delete L2, L3 or L4. Project identity and temporal scope govern access to project facts; relevant reusable knowledge may cross epochs. Authorization remains applicable. Explicit named recall may find earlier scoped knowledge without reconstructing the conversation.",
         "scope": "LFO_SOFTWARE"
       },
       {
@@ -254,7 +252,7 @@
         "id": "lfo:KKM",
         "kind": "component",
         "label": "KKM – reference knowledge provider",
-        "description": "Optional read-only reference knowledge plane. Independent corpus and retrieval service; LFO selects, composes and attributes returned evidence. Supports available Wikipedia, Kiwix, semantic, Calibre and Bibliotheca branches. Metadata or a title is not a supporting passage. Missing evidence and partial results must be reported honestly.",
+        "description": "Optional read-only reference knowledge plane. Independent corpus and retrieval service; LFO selects, composes and attributes returned evidence. Supports available Wikipedia, Kiwix, semantic, Calibre and Bibliotheca branches. Metadata or a title is not a supporting passage. Missing evidence and partial results must be reported honestly. A failed branch or turn deadline does not disable subsequent retrieval. A one-turn FRONTIER handoff preserves session routing.",
         "scope": "LFO_SOFTWARE",
         "runtime_state_required": true
       },

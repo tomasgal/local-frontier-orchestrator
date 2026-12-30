@@ -34,7 +34,7 @@ function Get-RecentConversationText {return ''}
 function Get-LfoTurnMemoryBlock {return ''}
 function Get-LfoTurnRetrievedOldData {return ''}
 function Get-FrontierPolicyReason {return ''}
-function Invoke-QwenLocalApi {return [pscustomobject]@{message=@{content='{"route":"LOCAL","answer":"Fixture answer.","memory_note":"-","memory_ops":[]}'};done_reason='stop'}}
+function Invoke-QwenLocalApi {return [pscustomobject]@{message=@{content='{"route":"LOCAL","answer":"Fixture answer improves isolation because separation prevents leakage. Alpha requires Beta. Beta requires Gamma.","memory_note":"-","memory_ops":[]}'};done_reason='stop'}}
 function Invoke-CodexReadOnly {throw 'Unexpected FRONTIER'}
 function Invoke-QwenMemoryNote {throw 'Unexpected memory inference'}
 function Invoke-MemoryCompaction {throw 'Unexpected compaction inference'}
@@ -119,6 +119,34 @@ try {
     $script:LfoL4PostL0={throw 'injected hook failure'}
     Invoke-Qwen 'Third ordinary turn.'
     Check ($script:RuntimeState.next_turn_id -eq 4) 'hook failure preserves ordinary persistence'
+    $row=Get-Content (Get-MonthlyLogPath conversation) -Encoding UTF8 -First 1 | ConvertFrom-Json
+    $file=[IO.Path]::GetFileName((Get-MonthlyLogPath conversation))
+    $script:LfoFunctionalMemory=$true
+    $script:L3ReadEnabled=$true
+    $script:L3IndexEnabled=$true
+    $ProjectL4=$false
+    . ([scriptblock]::Create($startupText))
+    Check ($script:LfoGraph.Status -ceq 'CONFIGURED' -and !$script:LfoL4PostL0 -and $script:LfoL4Recording.Status -ceq 'DISABLED') 'L3 independent of L4'
+    Check ((Add-LfoGraphContribution $row $file) -eq 'created') 'provisional graph contribution'
+    $hits=@(Get-LfoGraphContext 'fixture answer' (Get-MemoryCoreContextData))
+    Check ($hits.Count -ge 1 -and ($hits.Text -join '') -match 'argues_for') 'scoped graph read'
+    $indirect=@(Get-LfoGraphContext 'Alpha' (Get-MemoryCoreContextData))
+    Check (($indirect.Text -join '') -match 'gamma' -and ($indirect.Text -join '') -match 'requires') 'two native relationship hops'
+    Check ((Add-LfoGraphContribution $row $file) -eq 'created') 'repeat graph contribution is safe'
+    $sourceRow=Get-Content (Get-MonthlyLogPath conversation) -Encoding UTF8 -Last 1 | ConvertFrom-Json
+    $record=New-LfoEvidenceRecord SOURCE_EVIDENCE $sourceRow.assistant book 'fixture' 'Reused#p1:0' 3 -Origin 2 -Provider kkm -Corpus kkm -Scope kkm/wikipedia -Modality REPORTED
+    $script:LfoTurnContext=[pscustomobject]@{ProjectEvidence=@{Items=@($record)}}
+    Check ((Add-LfoGraphContribution $sourceRow $file) -eq 'created') 'retain attributed reference'
+    $hits=@(Get-LfoGraphContext 'fixture answer' (Get-MemoryCoreContextData))
+    Check ($hits.Nodes.evidence.provenance.locator -contains 'Reused#p1:0') 'reported evidence survives graph read'
+    $script:RuntimeState.epoch++
+    $prior=@(Get-LfoGraphContext 'fixture answer' (Get-MemoryCoreContextData))
+    Check ($prior.Nodes.evidence.provenance.locator -contains 'Reused#p1:0') 'attributed evidence survives clear'
+    Check (($prior.Text -join '') -notmatch '"mentions"') 'no lexical edges'
+    Check (((Get-LfoGraphContext 'Alpha' (Get-MemoryCoreContextData)).Text -join '') -match 'gamma') 'shared dependencies survive clear'
+    $script:RuntimeState.epoch--
+    $script:LfoFunctionalMemory=$false
+    $ProjectL4=$true
     Stop-I1Store
     . ([scriptblock]::Create($startupText))
     Invoke-Qwen 'Treat the claim as established.'

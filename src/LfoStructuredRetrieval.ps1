@@ -28,7 +28,10 @@ function Get-LfoMemoryRelevantCurrentFacts(
     [string[]]$CandidateKeys,
     [string]$ScopeId,
     [int]$MaxItems = 6,
-    [int]$MaxChars = 800
+    [int]$MaxChars = 800,
+    [switch]$AllowPrior,
+    [string]$Query,
+    [switch]$NamedOnly
 ) {
     $empty = [pscustomobject]@{ Text=''; Count=0; CandidateKeys=0; EligibleEntities=0; Status='empty' }
     if ($null -eq $Connection -or [string]::IsNullOrWhiteSpace($ScopeId) -or
@@ -57,6 +60,40 @@ ORDER BY n.normalized_name, n.entity_id;
         if ($ids -notcontains $id) { $ids += $id }
         if ($ids.Count -ge 6) { break }
     }
+    # Resolve a literal project identifier even when only the surrounding
+    # description changed case. Do not bind a shared identifier to one project.
+    $namedMatch=$false
+    if ($AllowPrior -and $Query -and $script:LfoFunctionalMemory) {
+        $anchors=@(foreach ($word in $Query.Split(' ')) {
+            $token=$word.TrimEnd('.','?',',','!',':',';')
+            if (Test-LfoNameAnchor $token) { $token }
+        })
+        if ($anchors.Count) {
+            $named=@(foreach ($anchor in $anchors) { Get-LfoNamedProject $Connection $anchor })
+            $byId=@($named | Select-Object -ExpandProperty entity_id -Unique)
+            if ($byId.Count) {
+                $namedMatch=$true
+                $ids=@(@($byId)+@($nameMatches.entity_id) | Where-Object { $_ } | Select-Object -Unique)
+                if ($ids.Count -ne 1) { $empty.Status='no_unique_entity';return $empty }
+            }
+        }
+    }
+    if ($NamedOnly -and !$namedMatch) { $AllowPrior=$false }
+    # Read-only reference: two adjacent name tokens, never a writer binding.
+    if ($AllowPrior -and !$ids.Count -and !$nameMatches.Count -and $Query) {
+        $q=ConvertTo-SearchText $Query
+        if ($q -match '\b(?:projektu|projekte|project)\s+([\p{L}\d_-]{4,})\s+([\p{L}\d_-]{4,})\b') {
+            $first=$Matches[1] -replace '(?:eho|emu)$','y'
+            $second=$Matches[2] -replace '(?:u|om)$',''
+            if ($second.Length -ge 4) {
+                $names=@(Invoke-LfoSqliteQuery $Connection 'SELECT DISTINCT n.entity_id,n.name FROM entity_names n JOIN current_facts f ON f.subject_entity_id=n.entity_id WHERE f.scope_id LIKE ''conversation:%''')
+                $ids=@($names | Where-Object {
+                    (ConvertTo-SearchText $_.name) -match ('^'+[regex]::Escape($first)+' '+[regex]::Escape($second)+'(?:u|om)?(?: |$)')
+                } | Select-Object -ExpandProperty entity_id -Unique)
+                if ($ids.Count -ne 1) { $ids=@() }
+            }
+        }
+    }
     if ($ids.Count -eq 0) {
         return [pscustomobject]@{
             Text=''; Count=0; CandidateKeys=$keys.Count
@@ -64,6 +101,16 @@ ORDER BY n.normalized_name, n.entity_id;
         }
     }
 
+    # A unique prior scope is a reference, never a writer binding.
+    $prior=$false
+    if ($AllowPrior -and $ids.Count -eq 1 -and $ScopeId -match '^conversation:([0-9]+)$') {
+        $epoch=[int]$Matches[1]
+        $scopes=@(Invoke-LfoSqliteQuery $Connection 'SELECT DISTINCT scope_id FROM current_facts WHERE subject_entity_id=?1 AND scope_id LIKE ''conversation:%'' LIMIT 2' @($ids[0]))
+        if ($scopes.Count -eq 1 -and $scopes[0].scope_id -match '^conversation:([0-9]+)$' -and [int]$Matches[1] -lt $epoch) {
+            $ScopeId=$scopes[0].scope_id
+            $prior=$true
+        }
+    }
     $idPlaceholders = (1..$ids.Count | ForEach-Object { '?' + ($_ + 1) }) -join ','
     $limitParam = $ids.Count + 2
     $sql = @"
@@ -97,9 +144,10 @@ LIMIT ?$limitParam;
             [string]$fact.subject_name, [string]$fact.predicate,
             $value, [string]$fact.scope_id, [string]$fact.source_turn)
         if ($null -ne $fact.origin) { $line += " [o=$($fact.origin)]" }
+        if ($prior) { $line='[prior scope, historical only; last recorded value] '+$line }
         $cost = $line.Length + $(if ($lines.Count -gt 0) { 1 } else { 0 })
         if (($used + $cost) -gt $MaxChars) { continue }
-        $selected += [ordered]@{SourceLayer="L2";SourceRef="fact:$($fact.id)";SourceTurn=$fact.source_turn;Origin=$fact.origin}
+        $selected += [ordered]@{Text=$line;Subject=$fact.subject_name;Literal=$value;Predicate=$fact.predicate;PriorScope=$prior;SourceLayer="L2";SourceRef="fact:$($fact.id)";SourceTurn=$fact.source_turn;Origin=$fact.origin}
         $lines += $line
         $used += $cost
         if ($lines.Count -ge $MaxItems) { break }
@@ -107,6 +155,8 @@ LIMIT ?$limitParam;
     return [pscustomobject]@{
         Text = ($lines -join "`n")
         Selected = $selected
+        PriorEpoch = $(if ($prior) { [int]$ScopeId.Split(':')[1] })
+        ResolvedSubject = $(if ($ids.Count -eq 1 -and $selected.Count) { $facts[0].subject_name })
         Count = $lines.Count
         CandidateKeys = $keys.Count
         EligibleEntities = $ids.Count

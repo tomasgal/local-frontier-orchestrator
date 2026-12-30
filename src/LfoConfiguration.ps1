@@ -63,9 +63,6 @@ function Get-LfoConfigurationRegistry {
         $meta = $BaseConfig.Metacognitive
         AddEntry 'Chat.Metacognitive.PreMode' 'Routing' $(if($meta.PreMode){$meta.PreMode}else{'OBSERVE'}) 'enum' @('OFF','OBSERVE','ACTIVE') 'Restart' 'PRE metacognitive routing.'
         AddEntry 'Chat.Metacognitive.PostMode' 'Routing' $(if($meta.PostMode){$meta.PostMode}else{'OBSERVE'}) 'enum' @('OFF','OBSERVE','ACTIVE') 'Restart' 'POST metacognitive routing.'
-        AddEntry 'Chat.Metacognitive.ContextPolicy' 'Memory' $(if($meta.ContextPolicy){$meta.ContextPolicy}else{'BASELINE'}) 'enum' @('BASELINE','FULL','COMPACT','VALIDATED','SEPARATED') 'Restart' 'Authority framing for local model requests.'
-        AddEntry 'Chat.Metacognitive.ContextCompression' 'Memory' ([bool]$meta.ContextCompression) 'bool' @() 'Restart' 'Enable selective compression with SEPARATED context.'
-        AddEntry 'Runtime.L1MCalibration' 'Routing' 'Frozen P143C observations' 'string' @() 'Managed' 'Separate Complexity and ExternalNeed dimensions; no numerical escalation threshold.' $false
     }
     AddEntry 'Epistemic.Mode' 'Epistemic' $profile.mode 'enum' @('OFF','OBSERVE','ADVISE','INTERVENE') 'Live' 'Observe, advise or intervene.'
     AddEntry 'Epistemic.InterventionPolicy' 'Epistemic' $profile.interventionPolicy 'enum' @('MINIMAL','STANDARD','CASCADE') 'Live' 'Only active in INTERVENE; maximum two corrective calls.'
@@ -84,7 +81,8 @@ function Get-LfoConfigurationRegistry {
     AddEntry 'Context.Length' 'Inference' 'AUTO' 'auto-int' @('AUTO',256,1024,2048,4096,8192,16384,32768,65536,131072) 'Restart' 'Requested local main-model context window. AUTO requests up to 65536 with Knowledge Retrieval ON, otherwise the installed profile; explicit requests require model metadata and actual capacity checks.'
     $r['Context.Length'] | Add-Member -NotePropertyName Minimum -NotePropertyValue 256
     $r['Context.Length'] | Add-Member -NotePropertyName Maximum -NotePropertyValue 131072
-    AddEntry 'Generation.MaxTokens' 'Inference' 'AUTO' 'auto-int' @('AUTO',16,128,256,512,1024,2048,4096,8192,16384,32768) 'Restart' 'Maximum output tokens per main-model answer or recovery/synthesis request. AUTO uses 32768 with Knowledge Retrieval ON, otherwise the device and operation base budget. Context budgeting can reduce the effective maximum.'
+    AddEntry 'Generation.TurnBudgetSec' 'Generation' $script:LfoDefaultTurnSeconds 'int' @(30,60,90,120,180) 'Restart' 'Standard turn time limit in seconds (4 to 180). Planning, retrieval, generation and recovery share this limit. Complex turns use 180 seconds. Thinking and Research keep their own budgets.'
+    AddEntry 'Generation.MaxTokens' 'Generation' 'AUTO' 'auto-int' @('AUTO',16,128,256,512,1024,2048,4096,8192,16384,32768) 'Restart' 'Maximum output tokens per main-model answer or recovery/synthesis request. AUTO uses 32768 with Knowledge Retrieval ON, otherwise the device and operation base budget. Context budgeting can reduce the effective maximum.'
     $r['Generation.MaxTokens'] | Add-Member -NotePropertyName Minimum -NotePropertyValue 16
     $r['Generation.MaxTokens'] | Add-Member -NotePropertyName Maximum -NotePropertyValue 32768
     AddEntry 'Research.TurnBudget' 'Research' 'STANDARD' 'enum' @('STANDARD','300s') 'Restart' '300s cumulative turn for HUMAN and FRONTIER AI bias research. Memory and KKM are reference evidence only. Does not authorize lookup, extra calls, context or a higher output ceiling.'
@@ -96,9 +94,9 @@ function Get-LfoConfigurationRegistry {
     }
     $r['Sampling.top_k'] | Add-Member NoteProperty Minimum 0
     $r['Sampling.top_k'] | Add-Member NoteProperty Maximum ([int]::MaxValue)
-    AddEntry 'Generation.ThinkingRecovery' 'Inference' $true 'bool' @() 'Restart' 'Thinking Recovery. Allow one local retry with Thinking OFF. Reserve a quarter of the time and output tokens.'
-    AddEntry 'Generation.ThinkingBudgetSec' 'Inference' 120 'int' @(30,60,90,120,180,300,600) 'Restart' 'Shared Thinking turn budget in seconds, including retrieval and recovery (4 to 600).'
-    AddEntry 'Generation.ThinkingMultiplier' 'Inference' '1x' 'enum' @('1x','1.5x','2x','4x','8x') 'Restart' 'Thinking only. Multiply the normal output ceiling for this operation and device. Context and explicit maximum still apply.'
+    AddEntry 'Generation.ThinkingRecovery' 'Generation' $true 'bool' @() 'Restart' 'Thinking Recovery. Allow one local retry with Thinking OFF. Reserve a quarter of the time and output tokens.'
+    AddEntry 'Generation.ThinkingBudgetSec' 'Generation' 120 'int' @(30,60,90,120,180,300,600) 'Restart' 'Shared Thinking turn budget in seconds, including retrieval and recovery (4 to 600).'
+    AddEntry 'Generation.ThinkingMultiplier' 'Generation' '1x' 'enum' @('1x','1.5x','2x','4x','8x') 'Restart' 'Thinking only. Multiply the normal output ceiling for this operation and device. Context and explicit maximum still apply.'
     AddEntry 'Session.Think' 'Inference' $false 'bool' @() 'Live' 'Ollama thinking mode.'
     AddEntry 'Session.Route' 'Routing' 'AUTO' 'enum' @('AUTO','LOCAL','FRONTIER') 'Live' 'Route policy.'
     AddEntry 'Frontier.Provider' 'Routing' 'CODEX' 'enum' @('CODEX','DEEPSEEK') 'Live' 'Select the external provider; routing and authorized memory handoff remain unchanged. DEEPSEEK requires an account-bound API key (F6 / k in configuration). Native web depends on accepted model capability. No automatic fallback.'
@@ -156,21 +154,50 @@ function Get-LfoConfigurationRegistry {
     foreach($name in @('ImportDirectory','ExportDirectory','MemoryDirectory')){
         AddEntry ('Services.'+$name) 'Services' ([string]$InstallState.LFO.$name) 'string' @() 'Provision' 'Bootstrap-managed path.' $false
     }
-    foreach($key in @('HistoryMaxMessages','CodexTimeoutSec')){
-        AddEntry ('Chat.'+$key) 'Inference' $BaseConfig[$key] 'int' @() 'Restart' 'Existing QwenChat setting.'
-    }
-    foreach($group in @('Memory','LocalGeneration','SynthesisGeneration','Frontier','ResearchLogging','L4','HardGates')){
-        if(-not $BaseConfig.ContainsKey($group)){continue}
-        $section=switch($group){'Memory'{'Memory'} 'ResearchLogging'{'Research'} 'L4'{'Memory'} 'HardGates'{'Routing'} 'Frontier'{'Routing'} default{'Inference'}}
-        foreach($key in @($BaseConfig[$group].Keys|Sort-Object)){
-            if($key -match 'Credential|Password|Token|Secret'){continue}
-            $v=$BaseConfig[$group][$key]
-            $kind=if($v -is [bool]){'bool'}elseif($v -is [int] -or $v -is [long]){'int'}elseif($v -is [double] -or $v -is [decimal]){'number'}elseif($v -is [string]){'string'}else{'complex'}
-            $edit=($kind -in @('bool','int','number') -and $group -ne 'L4' -and $key -ne 'L0StageSourcesEnabled')
-            $display=if($kind -eq 'complex'){'[structured value: repository managed]'}else{$v}
-            AddEntry ('Chat.'+$group+'.'+$key) $section $display $kind @() $(if($edit){'Restart'}else{'Managed'}) ($group+'.'+$key+'; existing runtime parameter.') $edit
+    # Keep phase overrides readable for existing profiles, outside the interactive menu.
+    foreach ($phase in 'LocalGeneration','SynthesisGeneration') {
+        foreach ($key in 'Temperature','PresencePenalty','NumPredictNormal','UmaNumPredictNormal') {
+            if ($BaseConfig[$phase].ContainsKey($key)) {
+                AddEntry "Chat.$phase.$key" Compatibility $BaseConfig[$phase][$key] $(if ($key -like '*Predict*') {'int'} else {'number'}) @() Restart 'Saved phase override.'
+            }
         }
     }
+    AddEntry 'Chat.CodexTimeoutSec' 'Routing' $BaseConfig.CodexTimeoutSec 'int' @() 'Restart' 'Timeout for authorized frontier calls in seconds.'
+    AddEntry 'Chat.EFCM.Policy' EFCM AUTO enum @('AUTO','COMPACT','BALANCED','EXTENDED') Restart 'Automatic or fixed utilization of the model window. Explicit percentages take precedence.'
+    AddEntry 'Chat.EFCM.Compression' EFCM $true bool @() Restart 'Compact the context without rewriting evidence.'
+    AddEntry 'Chat.EFCM.Intensity' EFCM MEDIUM enum @('LOW','MEDIUM','HIGH') Restart 'LOW shortens labels. MEDIUM combines adjacent reference messages. HIGH also minimizes framing.'
+    AddEntry 'Chat.EFCM.Deduplication' EFCM $true bool @() Restart 'Keep a single copy of identical context from the same source.'
+    AddEntry 'Chat.EFCM.Utilization' EFCM AUTO auto-int @('AUTO',50,65,75,85,90,95,100) Restart 'Percentage of the physical window for input and output together. Safety checks always apply.'
+    $r['Chat.EFCM.Utilization'] | Add-Member NoteProperty Minimum 1
+    $r['Chat.EFCM.Utilization'] | Add-Member NoteProperty Maximum 100
+    foreach ($key in 'Policy','Compression','Intensity','Deduplication','Utilization') {
+        $r["Chat.EFCM.$key"].DisplayLabel=@{Policy='Context policy';Compression='Compression';Intensity='Compression intensity';Deduplication='Deduplication';Utilization='Utilization limit (%)'}[$key]
+    }
+    $memory=[ordered]@{
+        Enabled='Executive memory and source recording'
+        StructuredEnabled='SQLite'
+        StructuredReadEnabled='L2 read'
+        StructuredWriteEnabled='L2 write'
+        SurrealEnabled='SurrealDB'
+        L3ReadEnabled='L3 read'
+        L3IndexEnabled='L3 write'
+        ResearchEnabled='L4 Research (authorized project)'
+    }
+    foreach ($key in $memory.Keys) {
+        $id="Chat.Memory.$key"
+        $default=if ($BaseConfig.Memory.ContainsKey($key)) { [bool]$BaseConfig.Memory[$key] } else { $key -eq 'StructuredWriteEnabled' }
+        AddEntry $id Memory $default bool @() Restart ($memory[$key]+'. Uses the configured local store and existing access permissions.')
+        $r[$id].DisplayLabel=$memory[$key]
+    }
+    AddEntry 'Chat.AdaptiveRetrieval.Enabled' ARL $true bool @() Restart 'Adaptive evidence retrieval. OFF retains ordinary retrieval.'
+    AddEntry 'Chat.AdaptiveRetrieval.MaxRounds' ARL (Get-LfoAdaptiveMaxRounds $BaseConfig.AdaptiveRetrieval) int @() Restart 'Maximum rounds per turn, 1 to 100.'
+    $r['Chat.AdaptiveRetrieval.Enabled'].DisplayLabel='ARL'
+    $r['Chat.AdaptiveRetrieval.MaxRounds'].DisplayLabel='Maximum rounds'
+    $r['Epistemic.Mode'].DisplayLabel='G2/CES mode'
+    foreach ($key in 'Enabled','IncludeRawText','IncludeMemorySnapshots') {
+        AddEntry "Chat.ResearchLogging.$key" Research ([bool]$BaseConfig.ResearchLogging[$key]) bool @() Restart 'Research logging and retained evidence.'
+    }
+    AddEntry 'Chat.Frontier.MaxPromptChars' Routing $BaseConfig.Frontier.MaxPromptChars int @() Restart 'Maximum authorized outbound prompt length.'
     $helpPath=Join-Path $RepositoryRoot 'config/ConfigurationHelp.json'
     if(Test-Path -LiteralPath $helpPath -PathType Leaf){
         $help=Get-Content -LiteralPath $helpPath -Raw -Encoding UTF8|ConvertFrom-Json
@@ -216,6 +243,7 @@ function ConvertTo-LfoConfigurationValue($Entry,$Value){
         'int' {
             $n=0
             if(-not [int]::TryParse([string]$Value,[ref]$n) -or $n -lt 0 -or $n -gt 10000000){throw 'Integer 0..10000000 required.'}
+            if($Entry.Id -eq 'Generation.TurnBudgetSec' -and ($n -lt 4 -or $n -gt 180)){throw 'Standard turn budget requires 4 to 180 seconds.'}
             if($Entry.Id -eq 'Generation.ThinkingBudgetSec' -and ($n -lt 4 -or $n -gt 600)){throw 'Thinking budget requires 4 to 600 seconds.'}
             if($Entry.Id -match 'CodexTimeoutSec|HistoryMaxMessages|NumPredict|MaxChars|RecentTurns|MaxItems|ScanMaxTurns|MaxPending|NoteMaxChars|StateMaxChars' -and $n -eq 0){throw 'Positive integer required.'}
             return $n
@@ -241,6 +269,11 @@ function Read-LfoConfiguration($Registry,[string]$Path){
     $data=Read-LfoUtf8Text $Path | ConvertFrom-Json
     if($data.schemaVersion -ne 1 -or $null -eq $data.settings){throw 'Unsupported configuration file.'}
     foreach($p in $data.settings.PSObject.Properties){
+        if ($p.Name -eq 'Chat.Metacognitive.ContextCompression' -and !$data.settings.PSObject.Properties['Chat.EFCM.Compression']) {
+            $values['Chat.EFCM.Compression']=ConvertTo-LfoConfigurationValue $Registry['Chat.EFCM.Compression'] $p.Value
+        }
+        if (!$Registry.Contains($p.Name) -and $p.Name -match '^Chat\.(HistoryMaxMessages$|Metacognitive\.Context|LocalGeneration\.|SynthesisGeneration\.|HardGates\.|L4\.)') { continue }
+        if ($p.Name -match '^Chat\.Memory\.(Recent|Retrieval|Compaction|Note|StateMax|ContextMax|Temperature|StructuredReadMax|L3ReadMax|L3TopicRules)') { continue }
         if(-not $Registry.Contains($p.Name)){throw ('Unknown configuration setting: '+$p.Name)}
         $values[$p.Name]=ConvertTo-LfoConfigurationValue $Registry[$p.Name] $p.Value
     }
@@ -267,9 +300,7 @@ function Assert-LfoConfiguration($Registry,$Values){
         $slots=@(@(foreach($i in 1..3){Get-LfoConfigurationValue $Registry $Values ('Models.G2.Secondary'+$i)})|Where-Object {$_ -cne 'NONE'})
         if(@($slots|Group-Object|Where-Object Count -ne 1).Count){throw 'Duplicate secondary slot'}
     }
-    if((Get-LfoConfigurationValue $Registry $Values 'Chat.Memory.StructuredReadEnabled') -and -not (Get-LfoConfigurationValue $Registry $Values 'Chat.Memory.StructuredEnabled')){throw 'Structured read requires structured memory.'}
-    if((Get-LfoConfigurationValue $Registry $Values 'Chat.LocalGeneration.LeanReadPolicyEnabled') -and -not (Get-LfoConfigurationValue $Registry $Values 'Chat.LocalGeneration.CompactReadSchemaEnabled')){throw 'Lean read policy requires compact schema.'}
-    if((Get-LfoConfigurationValue $Registry $Values 'Chat.LocalGeneration.LowerTrustL2EvidenceEnabled') -and -not (Get-LfoConfigurationValue $Registry $Values 'Chat.LocalGeneration.LeanReadPolicyEnabled')){throw 'Lower-trust evidence requires lean read policy.'}
+    if ($Values.ContainsKey('Chat.AdaptiveRetrieval.MaxRounds') -and ($Values['Chat.AdaptiveRetrieval.MaxRounds'] -lt 1 -or $Values['Chat.AdaptiveRetrieval.MaxRounds'] -gt 100)) { throw 'ARL requires 1 to 100 rounds.' }
 }
 function Save-LfoConfiguration($Registry,$Values,[string]$Path){
     Assert-LfoConfiguration $Registry $Values
@@ -302,6 +333,9 @@ function Set-LfoAnswerSampling($Options,$Values,[string]$Phase){
     }
 }
 function Set-LfoChatConfiguration($Config,$Values){
+    if (!$Config.EFCM) {
+        $Config.EFCM=@{Policy='AUTO';Compression=$true;Intensity='MEDIUM';Deduplication=$true;Utilization='AUTO'}
+    }
     foreach($id in $Values.Keys){
         if($id -notlike 'Chat.*'){continue}
         $parts=$id.Split('.')

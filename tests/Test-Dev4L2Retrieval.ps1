@@ -38,6 +38,10 @@ if ($null -eq $reader) { throw 'L2 read-only open returned null on existing DB' 
 try {
     $keys = @(Get-LfoL2MentionKeys 'What operating system does ORION run?')
     if ($keys -notcontains 'orion') { throw 'L2 candidate generator lost ORION alias' }
+    $prior=Get-LfoMemoryRelevantCurrentFacts $reader @('gtx1050') 'conversation:3' -AllowPrior
+    if ($prior.Count -ne 1 -or $prior.Text -notmatch 'historical only.*NVIDIA') { throw 'Scoped prior reference missing' }
+    $ambiguous=Get-LfoMemoryRelevantCurrentFacts $reader $keys 'conversation:3' -AllowPrior
+    if ($ambiguous.Count) { throw 'Conflicting prior scopes selected' }
     $a = Get-LfoMemoryRelevantCurrentFacts $reader $keys 'conversation:1' 6 800
     if ($a.Count -ne 4 -or $a.Text -notmatch 'ORION.os = Debian 13' -or
         $a.Text -notmatch 'ORION.ram_gb = 64' -or

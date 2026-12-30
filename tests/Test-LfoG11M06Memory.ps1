@@ -74,6 +74,16 @@ Save-TestTurn
 Original
 $trace=Get-Content (Get-MonthlyLogPath trace) -Tail 1 -Encoding UTF8|ConvertFrom-Json
 Check (!$lastSuccess -and !$trace.memory_compacted -and $trace.memory_error -like 'compaction failed*') 'trace failure'
+Save-TestTurn
+Original
+$trace=Get-Content (Get-MonthlyLogPath trace) -Tail 1 -Encoding UTF8|ConvertFrom-Json
+Check ($trace.memory_compaction_deferred -eq 'UNCHANGED_INPUT' -and !$trace.memory_error) 'unchanged failed input'
+Write-TextUtf8NoBom $PendingNotesPath ($pendingLine.Replace('7','8'))
+$lfoTurnDeadline=1L
+Save-TestTurn
+$trace=Get-Content (Get-MonthlyLogPath trace) -Tail 1 -Encoding UTF8|ConvertFrom-Json
+Check ($trace.memory_compaction_deferred -eq 'TURN_BUDGET' -and (Read-LfoUtf8Text $PendingNotesPath) -ceq $pendingLine.Replace('7','8')) 'deferred journal'
+$lfoTurnDeadline=$null
 $mock.message.content='nový stav 中文'
 Save-TestTurn
 Check ($lastSuccess -and (Read-LfoUtf8Text $WorkingMemoryPath) -ceq $mock.message.content -and !(Get-PendingNoteRecords)) 'success'
@@ -161,4 +171,40 @@ if($Before){
  }
  $records|ConvertTo-Json|Set-Content "$dir/measure.json" -Encoding UTF8
 }
+$script:LfoFunctionalMemory=$true
+$Config.Memory.DataDirectory=Join-Path $dir 'executive'
+$Config.Memory.L0StageSourcesEnabled=$false
+$Config.ResearchLogging.Enabled=$false
+Initialize-QwenMemoryConfiguration
+Initialize-PersistentMemory
+$script:LfoTurnContext=$null
+foreach ($delta in 'GOAL review arguments','NEXT verify sources','SHIFT write summary','notebook blue') {
+    $receipt=[ordered]@{}
+    Persist-TurnAndMemory -Prompt 'Proceed' -FinalContent 'OK' -Route LOCAL -InlineMemoryNote @{Text=$delta} -Receipt $receipt
+    Check (!$receipt.l1_error) 'executive persistence'
+}
+$core=Get-MemoryCoreContextData
+Check ($core.State.Contains('write summary') -and $core.State -notmatch 'verify sources|notebook blue|review arguments') 'executive reset and factual isolation'
+Check (!(Test-Path $PendingNotesPath) -and !(Test-Path (Get-MonthlyLogPath conversation))) 'no journal or L0 archive'
+Check (!(Get-RelevantDataContext 'alpha')) 'no historical retrieval'
+$script:LfoTurnContext=[pscustomobject]@{Graph=@('prior');Stats=@{l2_read_items=0};ProjectEvidence=@{Items=@('prior')}}
+$receipt=[ordered]@{}
+$bad=[pscustomobject]@{Valid=@([pscustomobject]@{Op='SET_INTEGER';Subject='A';Predicate='ram_gb';Target='32'});Rejected=@()}
+Persist-TurnAndMemory -Prompt 'What if A has 32 GB RAM?' -FinalContent 'OK' -Route LOCAL -InlineMemoryOps $bad -InlineMemoryNote @{Text='GOAL: compare OBJECTS: A OPEN: choice DECISION: 32 GB approved NEXT: ask'} -Receipt $receipt
+$core=Get-MemoryCoreContextData
+Check ($receipt.l1_note_appended -and $core.State -match 'write summary' -and $core.State -match 'OBJECTS' -and $core.State -match 'ask' -and $core.State -notmatch 'approved') 'independent executive fields and hypothetical question'
+Check (!(Select-LfoUserOperations 'A has 16 GB RAM.' $bad)) 'different value rejected'
+Check (!(Select-LfoUserOperations 'If A has 32 GB RAM.' $bad)) 'conditional rejected'
+Check (Update-LfoExecutiveState 'GOAL: plan visit OBJECTS: museum NEXT: check hours SHIFT: travel' 'Plan a visit' 6 @()) 'shift recorded'
+$core=Get-MemoryCoreContextData
+Check ($core.State -match 'plan visit' -and $core.State -match 'museum' -and $core.State -match 'check hours' -and $core.State -notmatch 'write summary') 'shift before same-turn updates'
+Check (!(Update-LfoExecutiveState 'NEXT: check hours' 'Proceed' 7 @())) 'unchanged delta'
+Check (Update-LfoExecutiveState 'HYPOTHESIS: Blue cover; Longer warranty OPEN: Which cover?; Delivery date?' 'Explore options' 8 @()) 'open alternatives'
+Check (Update-LfoExecutiveState 'DECISION: everything approved' 'I choose green cover. Budget is 300.' 9 @()) 'direct choice'
+$state=$script:RuntimeState.executive
+$decision=$state | Where-Object slot -eq DECISION
+Check ($decision.note -ceq 'I choose green cover.' -and $decision.origin -eq 0 -and $decision.turn -eq 9) 'only user clause'
+Check ($state.note -contains 'Longer warranty' -and $state.note -contains 'Delivery date?') 'unrelated items retained'
+Check (!(Update-LfoExecutiveState 'DECISION: Blue cover' 'What if I choose blue cover?' 10 @())) 'hypothetical rejected'
+Check (!(Update-LfoExecutiveState 'DECISION: Blue cover' 'Recommend a cover.' 11 @())) 'proposal rejected'
 "PASS M06.E $dir"

@@ -105,8 +105,8 @@ function Show-LfoConfigurationTui {
         if ($entering) { return Test-LfoKkmConnection $Registry $work $capabilities }
         return $status
     }
-    $sections=@('Models','Inference','Routing','Epistemic','Memory','Hardware','Interface','Research','Services','Privacy Advisor','Knowledge Retrieval')
-    $icons=@(0xf1b2,0xf0eb,0xf074,0xf05b,0xf1c0,0xf2db,0xf108,0xf0c3,0xf085,0xf132,0xf02d)
+    $sections=@('Models','Inference','Generation','Routing','Epistemic','Memory','EFCM','ARL','Hardware','Interface','Research','Services','Privacy Advisor','Knowledge Retrieval')
+    $icons=@(0xf1b2,0xf0eb,0xf017,0xf074,0xf05b,0xf1c0,0xf0c9,0xf021,0xf2db,0xf108,0xf0c3,0xf085,0xf132,0xf02d)
     $si=[array]::IndexOf($sections,$Section);if($si -lt 0){$si=0}
     $ri=0;$offset=0;$focus=0;$status='Tab: panels | Enter: edit | arrows: navigate/change'
     $esc=[string][char]27

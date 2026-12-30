@@ -31,7 +31,7 @@ foreach ($requiredMarker in @(
 if (-not $schemaDefinition.Success) { throw 'Cannot isolate LOCAL schema declaration' }
 Invoke-Expression $schemaDefinition.Value
 $parseDefinition = [regex]::Match(
-    $chat,'(?ms)^function ConvertFrom-QwenStructuredContent\(.*?(?=^# Measure the existing request)')
+    $chat,'(?ms)^function ConvertFrom-QwenStructuredContent\(.*?(?=^function )')
 if (-not $parseDefinition.Success) { throw 'Cannot isolate LOCAL result parser' }
 Invoke-Expression $parseDefinition.Value
 
@@ -175,6 +175,16 @@ if (-not $parsed.Success -or $parsed.Route -ne 'LOCAL' -or
 $frontier = ConvertFrom-QwenStructuredContent '{"route":"FRONTIER","answer":""}' -ExpectRoute
 if (-not $frontier.Success -or $frontier.Route -ne 'FRONTIER' -or
     @($frontier.MemoryOps.Valid).Count -ne 0) { throw 'Compact FRONTIER route parsing FAILED' }
+
+# Bound LOCAL requires exactly the fields chosen before generation.
+$script:LfoTurnContext | Add-Member NoteProperty LocalFields @('answer')
+$bound=ConvertFrom-QwenStructuredContent '{"answer":"Debian 13"}' -ExpectRoute -BoundLocal
+$override=ConvertFrom-QwenStructuredContent '{"route":"FRONTIER","answer":""}' -ExpectRoute -BoundLocal
+if (!$bound.Success -or $bound.Route -ne 'LOCAL' -or $override.Success) { throw 'Bound LOCAL output' }
+$script:LfoTurnContext.LocalFields=@('answer','memory_note','memory_ops')
+$write=ConvertFrom-QwenStructuredContent '{"answer":"OK","memory_note":"CORR OS","memory_ops":[]}' -ExpectRoute -BoundLocal
+$missing=ConvertFrom-QwenStructuredContent '{"answer":"OK"}' -ExpectRoute -BoundLocal
+if (!$write.Success -or $write.MemoryNote.Text -cne 'CORR OS' -or $missing.Success) { throw 'Bound LOCAL extraction' }
 
 # Zero L2 hits, disabled L2 retrieval, or disabled feature must all retain the
 # complete, validated memory schema. No implicit model-write behavior changes.

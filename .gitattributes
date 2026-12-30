@@ -4,3 +4,6 @@
 /install/Install-LFO9742.ps1 -text
 /install/Install-LFO9733.ps1 -text
 /install/Install-LFO9743.ps1 -text
+/install/Install-LFO9744.ps1 -text
+
+/knowledge/lfo-self-manifest.json -text
