@@ -4198,10 +4198,20 @@ while ($true) {
         Microsoft.PowerShell.Utility\Write-Host ((prompt)+(ConvertTo-LfoSafeConsoleText $prompt)) -ForegroundColor DarkGray
     }else{
         $script:LfoImportQueue=$null
+        $readLineArity=0
         if ($Host.Name -eq 'ConsoleHost' -and ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected -and
             !(Test-Path Function:Read-Host) -and (Get-Module -ListAvailable PSReadLine)) {
+            if ($null -eq $script:LfoLineEditor) { Import-Module PSReadLine }
+            $editorType=[Microsoft.PowerShell.PSConsoleReadLine]
+            $signature=[type[]]@([runspace],[System.Management.Automation.EngineIntrinsics])
+            if ($editorType.GetMethod('ReadLine',[type[]]($signature + [Nullable[bool]]))) {
+                $readLineArity=3
+            } elseif ($editorType.GetMethod('ReadLine',$signature)) {
+                $readLineArity=2
+            }
+        }
+        if ($readLineArity) {
             if ($null -eq $script:LfoLineEditor) {
-                Import-Module PSReadLine
                 # QwenChat runs in a dedicated child. Keep the console's input colour.
                 $plain=@{}
                 foreach ($token in 'Default','Comment','Keyword','String','Operator','Variable','Command','Parameter','Type','Number','Member','Error') {
@@ -4231,7 +4241,11 @@ while ($true) {
             }
             $script:LfoHistoryIndex=$script:LfoLineEditor.Count
             Microsoft.PowerShell.Utility\Write-Host (prompt) -NoNewline
-            $prompt=[Microsoft.PowerShell.PSConsoleReadLine]::ReadLine([runspace]::DefaultRunspace,$ExecutionContext)
+            if ($readLineArity -eq 3) {
+                $prompt=[Microsoft.PowerShell.PSConsoleReadLine]::ReadLine([runspace]::DefaultRunspace,$ExecutionContext,$null)
+            } else {
+                $prompt=[Microsoft.PowerShell.PSConsoleReadLine]::ReadLine([runspace]::DefaultRunspace,$ExecutionContext)
+            }
             if ($prompt) { $script:LfoLineEditor.Add($prompt) }
         } else { $prompt = Read-Host "LFO" }
     }
