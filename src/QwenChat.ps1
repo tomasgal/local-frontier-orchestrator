@@ -2733,7 +2733,7 @@ function Invoke-Qwen([string]$Prompt) {
     if ($kkmTurn -and ($script:LfoTurnContext.ProjectEvidence.Status -in 'UNAVAILABLE','TIMEOUT' -or
         $script:LfoTurnContext.ProjectEvidence.Adaptive.stop_reason -in 'UNAVAILABLE','TIMEOUT')) {
         # A failed operation or exhausted turn deadline says nothing about other branches.
-        if ($script:LfoTurnContext.ProjectEvidence.FailureCode -ceq 'KKM_ENDPOINT_REFUSED') {
+        if ($script:LfoTurnContext.ProjectEvidence.FailureCode -ceq 'KKM_ENDPOINT_UNAVAILABLE') {
             $script:LfoKkmOffline=$true
         }
         if (!$script:LfoTurnContext.ProjectEvidence.Items.Count -and $script:LfoProject.Policy -ne 'EVIDENCE_ONLY') {

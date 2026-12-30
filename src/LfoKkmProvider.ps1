@@ -102,8 +102,8 @@ function Register-LfoKkmProvider($Registry,$ProjectId,$Settings,[switch]$Probe) 
             }
             if ($out.Result.Length -gt 65536) { throw 'Invalid KKM output.' }
             $r=ConvertFrom-Json -InputObject $out.Result -ErrorAction Stop
-            if ($p.ExitCode -eq 1 -and $r.error -ceq 'endpoint_refused') {
-                return [pscustomobject]@{Status='UNAVAILABLE';FailureCode='KKM_ENDPOINT_REFUSED'}
+            if ($p.ExitCode -eq 1 -and $r.error -ceq 'endpoint_unavailable') {
+                return [pscustomobject]@{Status='UNAVAILABLE';FailureCode='KKM_ENDPOINT_UNAVAILABLE'}
             }
             if ($p.ExitCode -eq 1 -and $r.timeout) { throw [TimeoutException]::new() }
             if ($p.ExitCode -notin @(0,2) -or ($p.ExitCode -eq 0 -and $r.status -cne 'complete') -or

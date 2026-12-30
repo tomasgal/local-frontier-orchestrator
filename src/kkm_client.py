@@ -522,7 +522,13 @@ def run(payload):
         if 'scope_contract' in health['data'] or 'locality_scope' in health:
             raise ValueError()
     else:
-        health = exchange(address, scope, None, 'health', {}, min(timeout, 2000))
+        try:
+            health = exchange(address, scope, None, 'health', {}, min(timeout, 2000))
+        except OSError as exc:
+            # A shortened turn deadline cannot establish endpoint availability.
+            if isinstance(exc, TimeoutError) and timeout < 2000:
+                raise
+            return dict(status='failed', error='endpoint_unavailable')
     data = health['data']
     revision = health['revision']
     if (health['status'] != 'complete' or data['service'] != 'KKM' or data['catalog'] != 'ok'
@@ -614,7 +620,7 @@ if __name__ == '__main__':
             raise ValueError()
         result = run(json.loads(raw))
     except ConnectionRefusedError:
-        result = dict(status='failed', error='endpoint_refused')
+        result = dict(status='failed', error='endpoint_unavailable')
     except TimeoutError:
         result = dict(status='failed', timeout=True)
     except Exception:
