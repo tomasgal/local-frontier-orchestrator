@@ -89,10 +89,22 @@ function Get-LfoKgPlanningHistory([object[]]$Messages,[string]$Query,[string]$Po
         if ($turns.Count -eq 1) { return }
         $turns = @($turns[0..($turns.Count-2)])
     }
-    foreach ($message in @($turns | Select-Object -Last 4)) {
+    $tail=@($turns | Select-Object -Last 4)
+    foreach ($message in $tail) {
         $content = [string]$message.content
+        if ($message.role -ceq 'assistant') {
+            # Keep source labels for cross-corpus references, omit routing control.
+            $content=$content -creplace '\AROUTE: (?:LOCAL|FRONTIER)\r?\n',''
+        }
         if ($content.Length -gt 768) { $content=$content.Substring(0,768)+' [excerpt truncated]' }
-        [ordered]@{role=[string]$message.role;content=$content}
+        $entry=[ordered]@{role=[string]$message.role;content=$content}
+        if ($message.LfoArchiveRef -and $script:LfoTurnContext.RecentRepeats.Count) {
+            $pair=$script:LfoTurnContext.RecentRepeats[$message.LfoArchiveRef]
+            if ($pair -and $tail -contains $pair.Answer -and $message.content.Length -le 768 -and $pair.Answer.content.Length -le 768) {
+                $entry.archive_ref=$message.LfoArchiveRef
+            }
+        }
+        $entry
     }
 }
 
@@ -191,6 +203,9 @@ function Add-LfoProjectEvidenceMessages([object[]]$Messages, $Evidence, $Project
         if ($Evidence.Status -notin 'DISABLED','NOT_REQUESTED') {
             $result[0]=@{role='system';content=([string]$Messages[0].content+"`nNo supporting evidence was retrieved. Answer in the user language from supplied context, reasoning or prior model knowledge where appropriate. Explicitly identify model knowledge as unverified in that language. Do not invent citations or imply verification.")}
         }
+        if ($script:LfoFunctionalMemory -and $Evidence.Adaptive.retrieval_rounds -gt 0) {
+            $result[0].content += ' Local reference lookup ran but no supporting passage was admitted. Distinguish that from a lookup that was never performed.'
+        }
         return $result
     }
     $compactKkm=$Evidence.CompactRead -and $Evidence.Items.Count -and !@($Evidence.Items | Where-Object { $_.origin -ne 2 -or $_.role -cne 'SOURCE_EVIDENCE' }).Count
@@ -209,7 +224,10 @@ function Add-LfoProjectEvidenceMessages([object[]]$Messages, $Evidence, $Project
         $result[0].content += ' For KKM, use only the current records for source labels, titles, authors, identifiers and citations. A locator is not a publisher or dataset name. Never infer a source from the topic or spelling. If a requested reference is missing, say so. Keep metadata, candidates and snippets distinct from full text.'
     }
     if ($Evidence.Adaptive -and $Evidence.Items.Count -and $Evidence.Items[0].provenance.provider -ceq 'kkm') {
-        $result[0].content += ' Answer in the language of the user. Paraphrase, combine and compare the relevant findings. Cite locators for supported facts. Explain deductions and qualify interpretation separately. Preserve names, values, units, negation, uncertainty and conflicting accounts. Do not contradict the evidence or attribute unsupported additions to it. State gaps only for unresolved attributes.'
+        $result[0].content += ' Synthesize and compare in the user''s language. Distinguish deductions from source claims. Preserve exact names, values, units, uncertainty and conflicting accounts. Avoid unsupported additions. State gaps only for unresolved attributes.'
+        if ($script:LfoFunctionalMemory -and $Evidence.Status -eq 'PARTIAL') {
+            $result[0].content += ' Retrieval ran and returned partial evidence. State exactly what it supports and what remains unresolved. Never say lookup was unavailable. Clearly label any permitted additional model knowledge as unverified.'
+        }
     }
     if ($Evidence.Policy -ceq 'EVIDENCE_ONLY') {
         $result[0].content += ' Ground factual claims in the supplied evidence or attribute them to the current user. State when the supplied evidence is insufficient.'
@@ -232,6 +250,7 @@ function Add-LfoProjectEvidenceMessages([object[]]$Messages, $Evidence, $Project
     }
     $json=$packet.Json
     $data = @{ role='user'; content=('Project evidence (quoted JSON):' + "`n" + $json + "`nRetrieval: " + $Evidence.Status + '; role omissions: ' + [int]$Evidence.RoleDrops + '; budget omissions: ' + [int]$Evidence.BudgetDrops) }
+    $data | Add-Member NoteProperty ProjectPacket $true
     if ($Evidence.Adaptive.rounds.Count -and $Evidence.Adaptive.rounds[-1].missing) {
         $data.content += "`nUnresolved subject|attribute pairs: "+($Evidence.Adaptive.rounds[-1].missing -join ', ')
         $result[0].content += ' Coverage hints apply to individual attributes. Check them against the passages. Give the supported parts even when other attributes are missing. Do not infer absence or a complete ranking from incomplete data.'

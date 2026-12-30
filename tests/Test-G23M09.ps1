@@ -25,6 +25,17 @@ if ((Get-LfoEvidenceOperation @($a,$c) 'Absolute difference in height of Alpha a
 $x=ReferenceField Alpha 'Launch: 2020-03-01'
 $y=ReferenceField Beta 'Launch: 2020-02-28' 2
 if ((Get-LfoEvidenceOperation @($x,$y) 'Which launch was earlier Alpha or Beta?') -notlike '*second earlier, 2 days*'){throw 'Calendar'}
+$script:LfoFunctionalMemory=$true
+$script:Config=@{EFCM=@{Deduplication=$true}}
+$node=@{source=@{turn_id=4};status='PROVISIONAL';answer='past answer';evidence=@($a,$b)}
+$ctx=@{Stats=@{l3_packet_chars=1000};Graph=@(@{Nodes=@($node);Text=''})}
+$user=@{role='user';content='question'}
+$user|Add-Member NoteProperty LfoArchiveRef 'turn:4'
+Get-LfoReferenceProjection $ctx @($user,@{role='assistant';content='past answer'}) @{Items=@($a)}
+if ($ctx.Stats.l3_duplicate_drops -ne 2 -or $ctx.Graph[0].Text -match 'past answer|Height: 2 km' -or $ctx.Graph[0].Text -notmatch 'Height: 100 m') {throw 'Cross-source identity and conflicts'}
+Get-LfoReferenceProjection $ctx @() $null
+if ($ctx.Graph[0].Text -notmatch 'past answer' -or $ctx.Graph[0].Text -notmatch 'Height: 2 km') {throw 'Restore trimmed reference'}
+$script:LfoFunctionalMemory=$false
 $registry=Get-LfoConfigurationRegistry (Import-PowerShellDataFile "$PSScriptRoot/../config/QwenChat.config.psd1") $null (Resolve-Path "$PSScriptRoot/..").Path
 if ((Get-LfoConfigurationValue $registry @{} 'Generation.ThinkingMultiplier') -cne '1x' -or
     (Get-LfoConfigurationValue $registry @{} 'Research.TurnBudget') -cne 'STANDARD'){throw 'Defaults'}

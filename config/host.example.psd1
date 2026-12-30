@@ -25,14 +25,8 @@
         ReadOnly        = $true
     }
 
-    # Example launcher capacity values. These affect how much persistent/recent
-    # context is injected, not what the memory system considers important.
+    # Model capacity hint for EFCM.
     MemoryCapacity = @{
         ContextLengthHint = 32768
-        RecentTurns = 6
-        MemoryContextMaxChars = 600
-        RecentContextMaxChars = 12000
-        RetrievalMaxChars = 4000
-        RetrievalMaxItems = 4
     }
 }

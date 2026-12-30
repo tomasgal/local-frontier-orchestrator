@@ -1462,6 +1462,8 @@ try {
     # Restart the interactive session only after its existing cleanup completes.
     do {
     $state = Get-LfoInstallState $resolvedInstallRoot
+    $startedAt=[datetime]::UtcNow.Ticks
+    $devServer=$null
     $chatExitCode = 0
     . (Join-Path ([string]$state.AppRoot) 'src/LfoConfiguration.ps1')
     . (Join-Path ([string]$state.AppRoot) 'src/LfoG2InstalledRuntime.ps1')
@@ -1520,13 +1522,23 @@ try {
         }
         Assert-LfoOllamaModelAvailable -BaseUri $ollamaUri -Model ([string]$modelSpec.Model)
         $reviewer=Resolve-LfoG2Reviewer $roles ([string]$modelSpec.Model)
-        $runtimePriorityRows = @(Set-LfoConfiguredOllamaPriority -State $state -Priority $runtimePriority)
-        if ($runtimePriorityRows.Count -gt 0) {
+        if ($resolvedInstallRoot -ieq "$env:LOCALAPPDATA\LFO-dev" -and $ollamaUri -eq 'http://127.0.0.1:12473') {
+            $listener=Get-NetTCPConnection -LocalPort 12473 -State Listen
+            $devServer=Get-Process -Id $listener.OwningProcess
+            if ($listener.LocalAddress -ne '127.0.0.1' -or $devServer.Path -ine $state.Ollama.Executable) { throw 'Unexpected DEV listener' }
+        }
+        $runtimePriorityRows = if ($devServer) { @([pscustomobject]@{pid=$devServer.Id;name=$devServer.Name;priority=$devServer.PriorityClass}) }
+            else { @(Set-LfoConfiguredOllamaPriority -State $state -Priority $runtimePriority) }
+        if (@($runtimePriorityRows).Count -gt 0 -and $null -ne $runtimePriorityRows) {
             foreach ($row in $runtimePriorityRows) {
-                Write-Host ("Priority verified: PID {0} {1} = {2}" -f $row.pid,$row.name,$row.priority) -ForegroundColor DarkGray
+                if (($Priority -or $userSettings.ContainsKey('Runtime.Priority')) -and $row.priority -ne $runtimePriority) {
+                    Write-Warning "Ollama PID $($row.pid) priority is $($row.priority), requested $runtimePriority."
+                } else { Write-Host ("Priority verified: PID {0} {1} = {2}" -f $row.pid,$row.name,$row.priority) -ForegroundColor DarkGray }
             }
         } elseif ($null -eq $ownedOllama) {
-            Write-Warning "Ollama is already running, but its configured process tree could not be identified for priority verification."
+            $notice="Ollama is running. Process priority could not be verified."
+            if ($Priority -or $userSettings.ContainsKey('Runtime.Priority') -or !(Test-LfoOllamaReady $ollamaUri)) { Write-Warning $notice }
+            else { Write-Host "[INFO] $notice" -ForegroundColor DarkGray }
         }
 
         # Activate only the initially selected KG service; ordinary chat does not probe it.
@@ -1541,8 +1553,22 @@ try {
                 $ownedKnowledgeSurreal = Start-LfoOwnedSurreal -State $state -Port ([uri]$service.Endpoint).Port -Priority Normal -LogDirectory (Join-Path $logs 'knowledge')
             }
         }
+        Set-LfoChatConfiguration $baseConfig $userSettings
+        $mem=$baseConfig.Memory
+        if (!$L4 -and $project -and $mem.ResearchEnabled -and $mem.SurrealEnabled) { $L4='On' }
         $l4Session = Start-LfoInteractiveL4 $project $L4 $state $baseConfig $logs
         $ownedSurreal = $l4Session.Owned
+        if ($l4Session.Status -eq 'OFF' -and $mem.Enabled -and $mem.SurrealEnabled -and
+            ($mem.L3ReadEnabled -or $mem.L3IndexEnabled) -and $state.SurrealDB.Managed) {
+            try {
+                $uri=[uri]$state.SurrealDB.BaseUri
+                if ($uri.Host -cne '127.0.0.1' -or !$uri.IsLoopback -or
+                    !(Test-Path -LiteralPath (Join-Path $state.SurrealDB.DataDirectory 'observations.db') -PathType Container)) { throw 'No existing local graph' }
+                if (!(Test-LfoSurrealReady $uri.AbsoluteUri.TrimEnd('/'))) {
+                    $ownedSurreal=Start-LfoOwnedSurreal $state $uri.Port Normal $logs
+                }
+            } catch { Write-Warning 'Local graph unavailable. Chat will continue.' }
+        }
 
         # On-demand reference NPU service. Reuse an existing listener; never
         # download models or stop an independently owned FastFlowLM process.
@@ -1578,14 +1604,11 @@ try {
         $env:LFO_EXPORT_DIR = if ($state.LFO.ExportDirectory) { [string]$state.LFO.ExportDirectory } else { Join-Path $resolvedInstallRoot 'export' }
 
         Write-Host ''
-        Write-Host 'Local Frontier Orchestrator (LFO)' -ForegroundColor Cyan
-        Write-Host ''
         Show-LfoStartupBuild (Get-LfoBuild $state $state.AppRoot)
         Write-Host ("Install root:      {0}" -f $resolvedInstallRoot)
         Write-Host ("Device:            {0} (requested: {1})" -f $resolvedDevice,$requestedDevice)
         Write-Host ("Model:             {0}" -f [string]$modelSpec.Model)
         Write-Host ("Priority:          {0} (default: High)" -f $runtimePriority)
-        Write-Host ('L4:                ' + $l4Session.Status)
         Write-Host ("Runtime logs:      {0}" -f $logs)
 
         $args = @(
@@ -1606,6 +1629,10 @@ try {
         $psi.EnvironmentVariables['PSModulePath'] = Get-LfoDesktopModulePath $env:PSModulePath
         $psi.EnvironmentVariables['LFO_INTERACTIVE_RESTART'] = '1'
         $psi.EnvironmentVariables['LFO_STARTUP_BUILD_SHOWN'] = '1'
+        if ($devServer) {
+            $psi.EnvironmentVariables['LFO_DEV_SERVER_PID']=[string]$devServer.Id
+            $psi.EnvironmentVariables['LFO_DEV_START_TICKS']=[string]$startedAt
+        }
         [void]$psi.EnvironmentVariables.Remove('LFO_KNOWLEDGE_QUESTION')
         if ($Question) { $psi.EnvironmentVariables['LFO_KNOWLEDGE_QUESTION'] = $Question }
         foreach ($name in @('LFO_L4_ENABLED','LFO_L4_ENDPOINT','LFO_L4_RUNTIME_CREDENTIAL','LFO_L4_OBSERVABILITY')) {
@@ -1626,7 +1653,18 @@ try {
     } finally {
         if ($qwenAdapter) { Remove-Item -LiteralPath $qwenAdapter -Force -ErrorAction SilentlyContinue }
         if ($null -ne $ownedFlm) { Stop-LfoOwnedProcessTree $ownedFlm }
-        if ($null -ne $ownedOllama) { Stop-LfoOwnedProcessTree $ownedOllama }
+        if ($devServer -and $logs) {
+            try {
+                $devServer.Refresh()
+                [ordered]@{
+                    time=[DateTimeOffset]::Now.ToString('o');pid=$devServer.Id
+                    started=$devServer.StartTime.ToString('o');owned=($null -ne $ownedOllama)
+                    chatExit=$chatExitCode;aliveBeforeCleanup=(!$devServer.HasExited)
+                    action=$(if ($ownedOllama -and (!$chat -or $chatExitCode -notin 0,75)) {'stop'} else {'retain'})
+                } | ConvertTo-Json -Compress | Add-Content -LiteralPath (Join-Path $logs 'ollama.lifecycle.jsonl') -Encoding UTF8
+            } catch { Write-Verbose "DEV lifecycle log unavailable: $_" }
+        }
+        if ($null -ne $ownedOllama -and (!$devServer -or !$chat -or $chatExitCode -notin 0,75)) { Stop-LfoOwnedProcessTree $ownedOllama }
         if ($null -ne $ownedSurreal) { Stop-LfoOwnedProcessTree $ownedSurreal.Process }
         if ($null -ne $ownedKnowledgeSurreal) { Stop-LfoOwnedProcessTree $ownedKnowledgeSurreal.Process }
     }

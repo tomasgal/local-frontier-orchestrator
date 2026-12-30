@@ -92,4 +92,33 @@ foreach($name in @('Test-LfoKgDeliveryRequired','New-LfoKgDelivery')){$fn=@($ast
 $tooLarge.BudgetRejectedItems[0] | Add-Member -NotePropertyName provenance -NotePropertyValue @{provider='fixture';corpus='fixture';locator='P1'}
 $delivery=New-LfoKgDelivery $tooLarge @{Provider='fixture';Corpus='fixture'} 'SHOULD NOT APPEAR'
 Check-Budget ($delivery.SuppressModel -and $delivery.Answer.Contains('admitted=0') -and $delivery.Answer.Contains('P1') -and !$delivery.Answer.Contains('SHOULD NOT APPEAR')) 'Blocked synthesis still delivers validated source with correct admission label'
+$groups=@(Get-LfoContextMessages @{L1CoreText='goal';L2EvidenceText='recorded';Graph=@(@{Text=('a'*6000)})})
+$base=@(@{role='system';content='ok'})+$groups+@(@{role='user';content='test'})
+$alloc=Resolve-LfoEvidenceAllocation $null $base @{} 512 64 (New-LfoContextCapacity 2048 2048) {param($b,$ev) $b}
+Check-Budget ($alloc.Budget.Fits -and $alloc.Messages.Count -eq 4 -and $alloc.Messages[-1].content -ceq 'test' -and
+    $alloc.Messages[1].OptionalContext -eq 'executive' -and $alloc.Messages[2].OptionalContext -eq 'recorded') 'EFCM without provider'
+$script:LfoFunctionalMemory=$true
+$script:Config=@{EFCM=@{Policy='COMPACT';Utilization='AUTO';Compression=$true;Intensity='MEDIUM';Deduplication=$true}}
+Check-Budget ((Get-LfoUsableTokens 10000) -eq 6000) 'Policy'
+$orderedGroups=@(Get-LfoContextMessages @{L1CoreText='goal';L2EvidenceText='recorded';Graph=@(@{Text=('a'*6000)})})
+Check-Budget (($orderedGroups.OptionalContext -join ',') -eq 'provisional,recorded,executive') 'competence order'
+$base=@(@{role='system';content='ok'})+$orderedGroups+@(@{role='user';content='test'})
+$alloc=Resolve-LfoEvidenceAllocation $null $base @{} 512 64 (New-LfoContextCapacity 2048 2048) {param($b,$ev) $b}
+Check-Budget ($alloc.Budget.Fits -and ($alloc.Messages[1].OptionalContext -join ',') -eq 'recorded,executive') 'oversize group retains fallback'
+$Config.EFCM.Utilization=85
+Check-Budget ((Get-LfoUsableTokens 10000) -eq 8500) 'Manual utilization overrides policy'
+$messages=@(Select-LfoContextMessages $base)
+Check-Budget ($messages.Count -eq 3 -and $messages[1].OptionalContext.Count -eq 3 -and $messages[-1].content -eq 'test') 'Packed provenance'
+$Config.EFCM.Compression=$false
+$repeated=@($base[0],$base[1],$base[1],$base[-1])
+Check-Budget (@(Select-LfoContextMessages $repeated).Count -eq 3) 'Identical attributed item'
+$Config.EFCM.Deduplication=$false
+Check-Budget (@(Select-LfoContextMessages $repeated).Count -eq 4) 'Deduplication off'
+Check-Budget (!(Measure-LfoContextBudget $base @{} 2048 (New-LfoContextCapacity 2048 2048)).Fits) 'Physical limit always enforced'
+$script:LfoUserSettings=@{'Knowledge.Enabled'=$true}
+$script:LfoKkmReady=$true
+$g=@{ThinkingMultiplier='2x';NumPredictNormal=1024}
+Check-Budget ((Get-LfoRequestedOutput $g $true UMA) -eq 32768) 'KKM auto ceiling'
+$g.Ctx1MaxTokens=7000
+Check-Budget ((Get-LfoRequestedOutput $g $false UMA) -eq 7000) 'Manual generation ceiling'
 Write-Host "G11 M03 context budget PASS ($script:checks checks)"

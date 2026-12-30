@@ -1,6 +1,7 @@
 # Windows PowerShell 5.1. No installation or network.
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'src/LfoModelControl.ps1')
 foreach ($file in 'install/Install-LFO.ps1','install/Test-LFO974.ps1','src/QwenChat.ps1','src/LfoEvidenceProvenance.ps1') {
     $errors=$null
     $ast=[Management.Automation.Language.Parser]::ParseFile("$root/$file",[ref]$null,[ref]$errors)
@@ -12,8 +13,10 @@ foreach ($file in 'install/Install-LFO.ps1','install/Test-LFO974.ps1','src/QwenC
         }
     }
 }
-if ((Get-LfoTurnSeconds 'Where is Paris?' $false) -ne 60 -or (Get-LfoTurnSeconds 'Compare two books' $false) -ne 180 -or
+if ((Get-LfoTurnSeconds 'Where is Paris?' $false) -ne 90 -or (Get-LfoTurnSeconds 'Compare two books' $false) -ne 180 -or
     (Get-LfoTurnSeconds 'Question' $true) -ne 180) { throw 'Turn budgets' }
+$script:LfoStandardSeconds=112
+if ((Get-LfoTurnSeconds 'Where is Paris?' $false) -ne 112 -or (Get-LfoTurnSeconds 'Compare two books' $false) -ne 180) { throw 'Configured turn budget' }
 if (!(Test-LfoSelfContainedTurn 'Ahoj!') -or !(Test-LfoSelfContainedTurn '3+7') -or (Test-LfoSelfContainedTurn 'Concorde?')) { throw 'Planner bypass' }
 foreach ($status in 'INVALID_PLAN','NO_MATCHES') {
     $ctx=@{ProjectEvidence=@{Status=$status;Items=@()}}

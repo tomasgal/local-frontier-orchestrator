@@ -29,6 +29,12 @@ function Run-Arl([string[]]$Ids,[int]$Max=10,[string]$Policy='SCOPED',[object[]]
         [pscustomobject]@{message=[pscustomobject]@{content=$raw};done_reason='stop'}
     } -MaxRounds $Max -MemoryRecords $MemoryRecords -MemoryScope 'conversation:7'
 }
+$script:LfoFunctionalMemory=$true
+$r=Run-Arl @('a','b')
+Check-Arl ($script:dispatches -eq 1 -and $r.Adaptive.stop_reason -eq 'NO_PROGRESS' -and $r.Adaptive.rounds[0].coverage_gain -eq 0) 'Unverified documents do not prove coverage'
+$r=Run-Arl @('empty','b')
+Check-Arl ($script:dispatches -eq 1 -and $r.Adaptive.stop_reason -eq 'NO_MATCHES') 'No speculative retry'
+$script:LfoFunctionalMemory=$false
 Check-Arl ((Get-LfoAdaptiveMaxRounds $null) -eq 10) 'Default rounds'
 $fixture=@{Role='SOURCE_EVIDENCE';ProjectId='alpha';Text='The surface is frozen.';SourceId='pond'
     Locator='survey:1';Revision='v1';Attribution='fixture';Provider='fixture';Corpus='fixture'}

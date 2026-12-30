@@ -115,6 +115,7 @@ function New-LfoEpistemicConnection {
 function Invoke-LfoEpistemicQuery {
     # Internal transport. Never pass model-generated SQL here.
     param($Connection,[string]$Sql,[hashtable]$Variables=@{})
+    if ($Connection.Offline) { throw 'SurrealDB unavailable for this session.' }
     $pair = $Connection.Credential.UserName + ':' + $Connection.Credential.GetNetworkCredential().Password
     $headers = @{Authorization=('Basic '+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pair)));Accept='application/json';'Surreal-NS'=$Connection.Namespace;'Surreal-DB'=$Connection.Database}
     if (-not $Connection.Bootstrap) { $headers['Surreal-Auth-NS']='lfo';$headers['Surreal-Auth-DB']='epistemic' }
@@ -123,7 +124,12 @@ function Invoke-LfoEpistemicQuery {
     # JSON on the wire is UTF-8. Windows PowerShell 5.1 can guess another
     # encoding when the response Content-Type omits charset. Decode raw bytes
     # explicitly instead of using the already-decoded Content property.
-    $http = Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($Connection.Endpoint+'/rpc') -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $body -TimeoutSec $Connection.TimeoutSec -ErrorAction Stop
+    try {
+        $http = Invoke-WebRequest -UseBasicParsing -Method Post -Uri ($Connection.Endpoint+'/rpc') -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $body -TimeoutSec $Connection.TimeoutSec -ErrorAction Stop
+    } catch {
+        if (!$Connection.Bootstrap) { $Connection | Add-Member NoteProperty Offline $true -Force }
+        throw
+    }
     $buffer = New-Object IO.MemoryStream
     try {
         $stream = $http.RawContentStream

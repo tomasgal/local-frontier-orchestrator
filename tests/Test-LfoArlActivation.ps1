@@ -51,4 +51,10 @@ Test-ActivationCase 'COLD_UNVERIFIED_STOP' $false $false 10 $false 10 1 1 'ARL_C
 Test-ActivationCase 'WARM_NO_REFRESH' $true $true 10 $false 10 2 0 '' @($true,$true)
 Test-ActivationCase 'EXPLICIT_SINGLE_ROUND' $false $true 1 $false 1 1 0 '' @()
 Test-ActivationCase 'FROZEN_REPLAY' $true $true 10 $true 1 1 0 '' @()
-Write-Host 'ARL_ACTIVATION_PASS (5 checks)'
+$script:LfoP144Session=$null
+$script:Config.AdaptiveRetrieval.Enabled=$false
+$script:LfoG2Controller=@{Mode='OFF'}
+function Invoke-LfoKnowledgePlanning { 'ordinary' }
+function Invoke-LfoAdaptiveRetrieval { throw 'ARL disabled' }
+if ((Invoke-LfoProjectKnowledgePlan ([pscustomobject]@{}) 'fixture' 'SCOPED') -cne 'ordinary') { throw 'Ordinary retrieval unavailable' }
+Write-Host 'ARL_ACTIVATION_PASS (6 checks)'

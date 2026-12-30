@@ -1,4 +1,6 @@
 -- R1 immutable annotations, not factual evidence. Run only during explicit bootstrap.
+DEFINE TABLE IF NOT EXISTS contributions SCHEMALESS PERMISSIONS NONE;
+DEFINE TABLE IF NOT EXISTS associations TYPE RELATION IN contributions OUT contributions ENFORCED SCHEMALESS PERMISSIONS NONE;
 DEFINE TABLE IF NOT EXISTS observations SCHEMAFULL PERMISSIONS NONE;
 DEFINE FIELD IF NOT EXISTS observation_id ON observations TYPE string ASSERT string::matches($value, '^[a-f0-9]{32}$');
 DEFINE FIELD IF NOT EXISTS schema_version ON observations TYPE int ASSERT $value = 1;

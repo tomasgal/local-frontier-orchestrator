@@ -412,8 +412,9 @@ def wiki_read(args, request, native, legacy, confirmed=None):
             row = exact(rows, title)
             if not row:
                 if rows or partial or not inner.get('no_match'):
-                    return dict(status='partial', hits=[], omission='KKM_CANDIDATE' if rows else 'KKM_PARTIAL')
-                return dict(status='complete', hits=[])
+                    return dict(status='partial', hits=[], omission='KKM_CANDIDATE' if rows else 'KKM_PARTIAL',
+                                lookup=['TITLE_AMBIGUOUS' if rows else 'TITLE_UNRESOLVED'])
+                return dict(status='complete', hits=[], lookup=['TITLE_NOT_FOUND'])
             loc = row['locator']
             uid = loc['edition_id']
             if uid == TEST or row.get('language', query['language']) != query['language']:
@@ -474,6 +475,7 @@ def wiki_read(args, request, native, legacy, confirmed=None):
                               stores=sorted(stores), partial=partial))
     covered = bool(terms(need) - terms(title)) and matches_need(need, data['fragments'])
     return dict(status='partial' if partial else 'complete', hits=hits, details=details, covered=covered,
+                lookup=[] if hits else ['PASSAGE_NOT_FOUND' if not native or data.get('locator') else 'UNRESOLVED'],
                 stores=sorted(stores), omission='KKM_PARTIAL' if partial else None)
 
 
@@ -494,6 +496,7 @@ def wiki_plan(args, request, native, legacy, confirmed=None):
         return dict(status='failed', timeout=any(r.get('timeout') for r in results))
     partial = any(r['status']!='complete' or not r['hits'] for r in results)
     return dict(status='partial' if partial else 'complete', omission='KKM_PARTIAL' if partial else None,
+                lookup=[code for r in results for code in (['PROVIDER_FAILURE'] if r['status']=='failed' else r.get('lookup', []))],
                 covered=all(r.get('covered') for r in results),
                 hits=[h for r in results for h in r.get('hits', [])],
                 details=[d for r in results for d in r.get('details', [])],

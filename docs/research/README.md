@@ -8,6 +8,9 @@ LFO is a research instrument for studying epistemic mediation, human–AI intera
 
 | Work | Evidence and status |
 |---|---|
+| G23 — selective memory and local inference | [M09 acceptance ledger and M10 distribution](G23-M09-M10.md), [M07 methodology](../G23-M07.md) |
+| L4 — can a signal be recorded, annotated and used safely? | [Recording](../L4_RECORDING_MANUAL_ANALYSIS.md), [annotation](../L4_R2_FROZEN_BASELINE.md), [detector](../L4_D1_FROZEN_BASELINE.md), [intervention](../L4_P2_FROZEN_BASELINE.md), [integration](../L4_I1_INTEGRATION_EVIDENCE.md). Keep each adjacent frozen manifest with its original paths. |
+| Ikhwan — can scoped retrieval retain attribution across graph, passage and comparison queries? | [Lab launcher](../../research/Start-IkhwanDev.ps1), [shared live setup](../../tests/IkhwanLiveFixture.ps1), separate Test-LfoIkhwan* probes for bridge, provider, graph, Rasail, scholarship, retrieval and comparison. Requires the original lab corpus for live checks. |
 | G12 — arbitration, historical evidence and scoped consolidation | [Research synthesis](LFO_9.7.3_G12_RESEARCH_SYNTHESIS.md), [feature-freeze evidence](LFO_9.7.3_EPISTEMIC_MEDIATION.md); technical closure, confirmatory empirical HOLD |
 | G11 — reviewer calibration and evidence binding | [Research report](LFO_9.7.2_EPISTEMIC_MEDIATION.md), [evaluation contract](../G11_RESEARCH_EVALUATION_CONTRACT.md); technical closure, calibration negative |
 | Earlier G2 studies | [Implementation report](../../research/g2/G2_IMPLEMENTATION_REPORT.md), [controller contract](../G2_EPISTEMIC_CONTROLLER_V97.md) |

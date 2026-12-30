@@ -477,6 +477,12 @@ function ConvertTo-LfoEntityNameKey([string]$Name) {
     return $sb.ToString()
 }
 
+# Candidate lookup only. A shared suffix must never create a global alias.
+function Get-LfoNamedProject($Connection,[string]$Anchor) {
+    $sql="SELECT n.entity_id,n.name FROM entity_names n JOIN entities e ON n.entity_id=e.id WHERE n.name=?1 OR (e.entity_type='project' AND substr(n.name,-length(?1)-1)=' '||?1) ORDER BY n.id"
+    Invoke-LfoSqliteQuery $Connection $sql @($Anchor)
+}
+
 function Resolve-LfoMemoryEntityId(
     $Connection,
     [string]$Mention,
@@ -900,7 +906,61 @@ function Apply-LfoStructuredMemoryOps(
                 }
             }
         }
+        # A validated delta batch can reuse the same owner check under this
+        # writer lock. Legacy operations can change aliases and are excluded.
+        $verifiedOwner=$null
         foreach ($op in $valid) {
+            if ($op.ClaimIds -and $verifiedOwner -and $op.Subject -ceq $verifiedOwner -and $op.RequiresCurrent -eq $verifiedActive) {
+                $op.Subject=$canonicalOwner
+            } elseif ($script:LfoFunctionalMemory) {
+                $verifiedOwner=$null
+                $proposedOwner=$op.Subject
+                $collision=$false
+                $anchor=$op.Subject.Split(' ')[-1]
+                if ($op.SubjectType -eq 'project' -and (Test-LfoNameAnchor $anchor)) {
+                    $named=@(Get-LfoNamedProject $Connection $anchor)
+                    if ($named.Count) {
+                        $same=@($named | Where-Object { $_.name -ceq $op.Subject -or $op.Subject -ceq $anchor -or
+                            (Test-LfoPhraseMatch $_.name $op.Subject) })
+                        if (!$same.Count -or @($named.entity_id | Select-Object -Unique).Count -ne 1) { $collision=$true }
+                        else { $op.Subject=$same[0].name }
+                    }
+                }
+                $key=ConvertTo-LfoEntityNameKey $op.Subject
+                $ids=@(Invoke-LfoSqliteQuery $Connection 'SELECT DISTINCT entity_id FROM entity_names WHERE normalized_name=?1' @($key))
+                if (!$collision -and $op.SubjectMention) {
+                    $mentionKey=ConvertTo-LfoEntityNameKey $op.SubjectMention
+                    # A shorthand must not collide with another active owner.
+                    # Never create or reassign a global alias from that shorthand.
+                    $other=@(Invoke-LfoSqliteQuery $Connection 'SELECT DISTINCT n.entity_id FROM entity_names n JOIN current_facts f ON f.subject_entity_id=n.entity_id WHERE n.normalized_name=?1 AND n.entity_id<>?2 AND f.scope_id=?3' @($mentionKey,[long]$ids[0].entity_id,$ScopeId))
+                    $collision=$other.Count -gt 0
+                }
+                if ($op.Replaces -and $ids.Count -eq 1) {
+                    # Resolve explicit replacements under the same writer lock.
+                    $old=@(Invoke-LfoSqliteQuery $Connection "SELECT predicate,value_text FROM current_facts WHERE subject_entity_id=?1 AND scope_id=?2 AND predicate GLOB 'project_decision_[0-9]*'" @([long]$ids[0].entity_id,$ScopeId))
+                    $term=$op.Replaces -replace '\s+(?:riesenia|solution|option)$',''
+                    $match=@($old | Where-Object {
+                        $prior=(ConvertTo-SearchText $_.value_text) -replace (Get-LfoDecisionPrefix),''
+                        $term.Length -ge 4 -and (Test-LfoPhraseMatch $prior $term -Within)
+                    })
+                    if ($match.Count -eq 1) { $op.Predicate=$match[0].predicate }
+                    else { $collision=$true }
+                }
+                if ($collision -or $ids.Count -gt 1 -or ($op.RequiresCurrent -and !(Test-LfoMemoryUniqueCurrentSubject $Connection $op.Subject $ScopeId))) {
+                    if ($op.ClaimIds) { $results+=@{Status='ambiguous'};continue }
+                    Undo-LfoMemoryTransaction $Connection
+                    return [pscustomobject]@{Status='guard-rejected';AppliedCount=0;RejectedCount=$valid.Count;Results=@()}
+                }
+                if ($op.ClaimIds -and $ids.Count -eq 1) {
+                    $verifiedOwner=$proposedOwner
+                    $verifiedActive=$op.RequiresCurrent
+                    $canonicalOwner=$op.Subject
+                }
+            }
+            if ($op.PriorFact) {
+                $actual=@(Invoke-LfoSqliteQuery $Connection 'SELECT id FROM current_facts WHERE subject_entity_id=?1 AND scope_id=?2 AND predicate=?3' @([long]$ids[0].entity_id,$ScopeId,$op.Predicate))
+                if ($actual.Count -ne 1 -or "fact:$($actual[0].id)" -cne $op.PriorFact) { $results+=@{Status='stale'};continue }
+            }
             switch ([string]$op.Op) {
                 'SET_TEXT' {
                     $results += Set-LfoMemoryAttribute $Connection ([string]$op.Subject) ([string]$op.Predicate) ([string]$op.TypedValue) $SourceTurn ([string]$op.SubjectType) $ScopeId
@@ -937,7 +997,7 @@ function Apply-LfoStructuredMemoryOps(
         # Duplicate rows are acknowledged but were not written; count only
         # genuine inserts, including within a repeated or multi-op batch.
         AppliedCount = @($results | Where-Object { [string]$_.Status -eq 'written' }).Count
-        RejectedCount = 0
+        RejectedCount = @($results | Where-Object { $_.Status -in 'ambiguous','stale' }).Count
         Results = @($results)
     }
 }

@@ -31,7 +31,7 @@ try {
     $tree=if(git -C $root status --porcelain --untracked-files=normal){'dirty'}else{'clean'}
     foreach($cmd in '/restart','/exit'){
         $mode=if($cmd -eq '/restart'){'OFF'}else{'HIGH'}
-        @{schemaVersion=1;settings=@{'Privacy.Mode'=$mode}} | ConvertTo-Json | Set-Content "$dir/config/user-settings.json" -Encoding UTF8
+        @{schemaVersion=1;settings=@{'Privacy.Mode'=$mode;'Epistemic.Mode'='OFF'}} | ConvertTo-Json | Set-Content "$dir/config/user-settings.json" -Encoding UTF8
         $lines=& powershell.exe -NoProfile -File $PSCommandPath -Fixture $dir -Command $cmd
         $expected=if($cmd -eq '/restart'){75}else{0}
         $notice=@(
@@ -42,6 +42,8 @@ try {
             'Red|Use FRONTIER only in environments appropriate for external AI processing.'
         )
         $start=[array]::IndexOf($lines,$notice[0])
+        if ($cmd -eq '/exit' -and ($start -lt 3 -or $lines[$start-3] -notlike '*Memory store:*' -or
+            $lines[$start-2] -ne '|' -or $lines[$start-1] -ne '|')) { throw 'Expected two blank lines before notice' }
         $buildLines=@($lines -match '\|(Environment|Runtime contract|Installed release|Build):')
         $badBuild=if($cmd -eq '/exit'){$buildLines.Count -ne 0}else{
             $buildLines.Count -ne 4 -or !($lines -like '*Environment:*DEV') -or
@@ -51,7 +53,7 @@ try {
         if($LASTEXITCODE -ne $expected -or $start -lt 0 -or
             ($lines[$start..($start+4)] -join '|') -cne ($notice -join '|') -or
             !($lines -like "*Privacy Advisor $mode *") -or $badBuild -or
-            ($lines -like "*$sha*") -or !($lines -like '*Disabled by configuration*') -or
+            ($lines -like "*$sha*") -or !(($lines -join ' ') -match 'G2/CES[^|]*\w+\|OFF') -or
             ($lines -match 'path binding mismatch|G2 installed;|G2 installed runtime unavailable')){
             $lines
             throw "Startup/restart failed $cmd"
