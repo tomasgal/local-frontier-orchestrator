@@ -613,6 +613,8 @@ if __name__ == '__main__':
         if len(raw) > 65536:
             raise ValueError()
         result = run(json.loads(raw))
+    except ConnectionRefusedError:
+        result = dict(status='failed', error='endpoint_refused')
     except TimeoutError:
         result = dict(status='failed', timeout=True)
     except Exception:

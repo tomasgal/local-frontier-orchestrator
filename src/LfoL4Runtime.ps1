@@ -26,7 +26,7 @@ function Initialize-LfoSelfManifest($State,$Graph,[bool]$Write) {
     if ($root -ieq "$env:LOCALAPPDATA\LFO-dev\repo") {
         $head=& git -C $root rev-parse HEAD
         if ($head -cnotmatch '^[a-f0-9]{40}$' -or (& git -C $root branch --show-current) -cne 'DEV-G23' -or
-            $hash -cne '4a2d95540aab6b5e376ad362c8f95da8b8a9bded965fe5bc3dd8604f3b247f1d') { throw 'DEV binding mismatch' }
+            $hash -cne '8d5d2b54c6a1dd9c4b811d88a9e3f479d4dfa2b1f0b15e25ba7557503a782e8f') { throw 'DEV binding mismatch' }
         $build="DEV-G23/$head/$contract"
     } else {
         $rc=$State.CandidateVersion -ceq $v.release_version -and !$State.ReleaseVersion

@@ -8,7 +8,7 @@
     "runtime_contract": "v9.7.4",
     "source_commit": null,
     "distribution_commit": null,
-    "manifest_revision": "9.7.4.4-1",
+    "manifest_revision": "9.7.4.4-2",
     "published_utc": null,
     "required_for_release_import": [
       "release_version",
@@ -252,7 +252,7 @@
         "id": "lfo:KKM",
         "kind": "component",
         "label": "KKM – reference knowledge provider",
-        "description": "Optional read-only reference knowledge plane. Independent corpus and retrieval service; LFO selects, composes and attributes returned evidence. Supports available Wikipedia, Kiwix, semantic, Calibre and Bibliotheca branches. Metadata or a title is not a supporting passage. Missing evidence and partial results must be reported honestly.",
+        "description": "Optional read-only reference knowledge plane. Independent corpus and retrieval service; LFO selects, composes and attributes returned evidence. Supports available Wikipedia, Kiwix, semantic, Calibre and Bibliotheca branches. Metadata or a title is not a supporting passage. Missing evidence and partial results must be reported honestly. A failed branch or turn deadline does not disable subsequent retrieval. A one-turn FRONTIER handoff preserves session routing.",
         "scope": "LFO_SOFTWARE",
         "runtime_state_required": true
       },

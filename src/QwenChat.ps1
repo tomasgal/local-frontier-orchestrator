@@ -2621,6 +2621,7 @@ function Invoke-Qwen([string]$Prompt) {
     $script:LfoStreamPreviewEligible = $false
     $script:LfoTurnSourceClarification = $null
     $script:LfoStreamShownPrefix=''
+    $script:LfoTurnContext = $null
     $script:LfoTurnRouteMode=if($env:LFO_RUNTIME_BATCH -eq '1'){'AUTO'}elseif ($script:LfoIntegratedRouting) {$script:LfoRouteMode}else{Get-LfoRequestedRouteMode $Prompt $script:LfoRouteMode}
     if ($script:LfoProject) { $script:LfoTurnRouteMode = 'LOCAL' }
     $activeP143C = $script:LfoP143Session.p143c.mode -ceq 'ACTIVE'
@@ -2709,7 +2710,6 @@ function Invoke-Qwen([string]$Prompt) {
 
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     Start-LfoTurnTelemetry
-    $script:LfoTurnContext = $null
     # A per-turn binding must not alter project storage, route policy or FRONTIER payloads.
     $kkmTurn=$null
     $standalone=$script:LfoIntegratedRouting -and !$script:LfoProject -and !$script:LfoImportActive -and
@@ -2726,13 +2726,16 @@ function Invoke-Qwen([string]$Prompt) {
                 if ($metaTurn.work) { $kkmTurn | Add-Member NoteProperty Work $metaTurn.work }
                 if (!$script:LfoM03Capacity) { $script:LfoM03Capacity=Get-LfoRuntimeContextCapacity }
             }
-        } catch { $script:LfoKkmOffline=$true; $kkmTurn=$null; Write-Host '[Knowledge unavailable for this session.]' -ForegroundColor Yellow }
+        } catch { $kkmTurn=$null; Write-Host '[Knowledge unavailable for this turn.]' -ForegroundColor Yellow }
     }
     Start-LfoTurnContext $Prompt $kkmTurn ($standalone -and !$recentContext -and $script:LfoTurnRouteMode -ceq 'LOCAL' -and
         !(Test-ExplicitMemoryIntentPrompt $Prompt) -and !(Test-ExplicitCorrectionPrompt $Prompt))
     if ($kkmTurn -and ($script:LfoTurnContext.ProjectEvidence.Status -in 'UNAVAILABLE','TIMEOUT' -or
         $script:LfoTurnContext.ProjectEvidence.Adaptive.stop_reason -in 'UNAVAILABLE','TIMEOUT')) {
-        $script:LfoKkmOffline=$true
+        # A failed operation or exhausted turn deadline says nothing about other branches.
+        if ($script:LfoTurnContext.ProjectEvidence.FailureCode -ceq 'KKM_ENDPOINT_REFUSED') {
+            $script:LfoKkmOffline=$true
+        }
         if (!$script:LfoTurnContext.ProjectEvidence.Items.Count -and $script:LfoProject.Policy -ne 'EVIDENCE_ONLY') {
             $script:LfoTurnContext.ProjectEvidence=$null
             $kkmTurn=$null

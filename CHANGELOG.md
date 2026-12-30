@@ -2,7 +2,7 @@
 
 ## v9.7.4.4 (release candidate)
 
-Selective typed memory, semantic deltas, associative graph retrieval, build-bound self-description, shared context management and bounded adaptive retrieval. Standard turns default to 90 seconds. Terminal refinements and explicit runtime packaging. See [upgrade and rollback](docs/RELEASE-v9.7.4.4.md).
+Selective typed memory, semantic deltas, associative graph retrieval, build-bound self-description, shared context management and bounded adaptive retrieval. A failed KKM operation no longer disables retrieval on subsequent turns across a FRONTIER handoff. Standard turns default to 90 seconds. Terminal refinements and explicit runtime packaging. See [upgrade and rollback](docs/RELEASE-v9.7.4.4.md).
 
 ## v9.7.4 candidate
 

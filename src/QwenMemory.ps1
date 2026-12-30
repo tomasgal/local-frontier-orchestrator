@@ -1407,7 +1407,7 @@ function Start-LfoTurnContext([string]$Query,$KkmTurn=$null,[bool]$SelfContained
         $selection = if ($knowledge.PSObject.Properties['Selection']) { $knowledge.Selection } else { Select-LfoEvidenceContext -Policy $binding.Policy -ProjectId $binding.Id -Records $knowledge.Items }
         $evidence = [pscustomobject]@{ Policy=$binding.Policy; Status=$knowledge.Status; Projection=$null; Items=$selection.Items; Omission=$knowledge.Omission
             ScopeDrops=$selection.ScopeDrops; RoleDrops=$selection.RoleDrops; BudgetDrops=$selection.BudgetDrops; DuplicateDrops=$selection.DuplicateDrops
-            PlannedCapability=$knowledge.PlannedCapability }
+            PlannedCapability=$knowledge.PlannedCapability; FailureCode=$knowledge.FailureCode }
         if ($knowledge.PSObject.Properties['Adaptive']) { $evidence | Add-Member -NotePropertyName Adaptive -NotePropertyValue $knowledge.Adaptive }
         if ($KkmTurn) {
             if ($KkmTurn.Work) { $evidence | Add-Member NoteProperty Work $KkmTurn.Work }
