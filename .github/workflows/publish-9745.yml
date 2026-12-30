@@ -1,0 +1,60 @@
+name: Publish immutable LFO v9.7.4.5
+on:
+  push:
+    branches: [build/maintenance-9745]
+    paths: [.github/workflows/publish-9745.yml]
+permissions: {}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # draft, upload and publish this release only
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: 075b7cdd74071bb84e6459805cd716fb024ebd85
+          fetch-depth: 2
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 58c084de83e7f9a21504464e393e5d6fb9a703c2
+          test "$(git diff --name-only HEAD^ HEAD)" = install/Install-LFO9745.ps1
+          python -I -B tools/Build-Lfo974.py 58c084de83e7f9a21504464e393e5d6fb9a703c2 LFO-9.7.4.5.zip
+          echo '4a8b57e8c8aaf50ed90e045279ac45bea6d2c868a6b21ee70b851b351e1418af  LFO-9.7.4.5.zip' | sha256sum -c -
+          git show HEAD:install/Install-LFO9745.ps1 > Install-LFO9745.ps1
+          grep -Fq '4a8b57e8c8aaf50ed90e045279ac45bea6d2c868a6b21ee70b851b351e1418af' Install-LFO9745.ps1
+          grep -Fq '58c084de83e7f9a21504464e393e5d6fb9a703c2' Install-LFO9745.ps1
+          pwsh -NoProfile -Command '$e=$null; $null=[Management.Automation.Language.Parser]::ParseFile((Resolve-Path Install-LFO9745.ps1).Path,[ref]$null,[ref]$e); if($e){throw $e[0]}'
+          sha256sum Install-LFO9745.ps1 > Install-LFO9745.ps1.sha256
+          sha256sum Install-LFO9745.ps1 LFO-9.7.4.5.zip Install-LFO9745.ps1.sha256 | tee SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v9.7.4.5
+          repo=repos/tomasgal/local-frontier-orchestrator
+          test "$(gh api "$repo/immutable-releases" --jq .enabled)" = true
+          test "$(gh api "$repo/releases/latest" --jq .tag_name)" = v9.7.4.4
+          files=(Install-LFO9745.ps1 LFO-9.7.4.5.zip Install-LFO9745.ps1.sha256 SHA256SUMS)
+          gh release create "$tag" --draft --target 075b7cdd74071bb84e6459805cd716fb024ebd85 --title "LFO $tag" --notes "PSReadLine compatibility maintenance release. Supports the three-argument ReadLine in 2.4.5 and two-argument form in 2.0.0, with Read-Host fallback. Runtime source 58c084de83e7f9a21504464e393e5d6fb9a703c2. Verify SHA256SUMS before installation." "${files[@]}"
+          id=$(gh api "$repo/releases" --jq '.[] | select(.tag_name=="v9.7.4.5" and .draft) | .id')
+          test -n "$id"
+          verify() {
+            mkdir "$1"
+            gh api "$repo/releases/$id" > meta.json
+            test "$(jq '.assets|length' meta.json)" = 4
+            for f in "${files[@]}"; do
+              asset=$(jq -r --arg f "$f" '.assets[]|select(.name==$f)|.id' meta.json)
+              gh api "$repo/releases/assets/$asset" -H 'Accept: application/octet-stream' > "$1/$f"
+              cmp "$f" "$1/$f"
+            done
+            (cd "$1" && sha256sum -c SHA256SUMS && sha256sum *)
+          }
+          verify draft
+          gh api -X PATCH "$repo/releases/$id" -F draft=false -f make_latest=true > published.json
+          verify final
+          jq -e '.immutable and (.draft|not) and .tag_name=="v9.7.4.5"' meta.json
+          test "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" = 075b7cdd74071bb84e6459805cd716fb024ebd85
+          test "$(gh api "$repo/releases/latest" --jq .tag_name)" = "$tag"
+          jq -r '"PUBLISHED \(.html_url) \(.published_at) immutable=\(.immutable)"' meta.json
