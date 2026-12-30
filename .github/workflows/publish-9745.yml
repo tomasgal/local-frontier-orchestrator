@@ -34,7 +34,7 @@ jobs:
           set -euo pipefail
           tag=v9.7.4.5
           repo=repos/tomasgal/local-frontier-orchestrator
-          test "$(gh api "$repo/immutable-releases" --jq .enabled)" = true
+          gh api "$repo/releases/latest" | jq -e '.immutable == true and .draft == false'
           test "$(gh api "$repo/releases/latest" --jq .tag_name)" = v9.7.4.4
           files=(Install-LFO9745.ps1 LFO-9.7.4.5.zip Install-LFO9745.ps1.sha256 SHA256SUMS)
           gh release create "$tag" --draft --target 075b7cdd74071bb84e6459805cd716fb024ebd85 --title "LFO $tag" --notes "PSReadLine compatibility maintenance release. Supports the three-argument ReadLine in 2.4.5 and two-argument form in 2.0.0, with Read-Host fallback. Runtime source 58c084de83e7f9a21504464e393e5d6fb9a703c2. Verify SHA256SUMS before installation." "${files[@]}"
