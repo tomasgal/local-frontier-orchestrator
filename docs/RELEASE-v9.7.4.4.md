@@ -11,9 +11,54 @@ Runtime contract **v9.7.4**. The operator accepted M09 including the CLI and M10
 - Compatible resident models can be reused. The CLI adds a status panel, a shared wait indicator, history navigation and /cl, /re and /ex aliases.
 - Runtime packaging lists dependencies explicitly. Research corpora, experimental runners and developer-only launchers remain outside the ZIP.
 
-## Distribution
+## FRONTIER and KKM isolation
 
-A failed KKM branch or turn timeout no longer marks the entire endpoint offline for the session. Explicit session routing remains in force. See the matching distribution commit for the replacement hashes and installation commands. Discard earlier unpublished packages.
+This candidate supersedes the earlier unpublished v9.7.4.4 package. A failed operation or short deadline no longer disables unrelated retrieval for the session. A one-turn FRONTIER decision preserves session routing. An unavailable endpoint still disables further automatic dispatch. The same-session regression used local Kiwix, recorded-style plans and simulated language model responses including the external provider. It checked admission and continuity, not search quality or external service availability.
+
+## Distribution record
+
+- Runtime source `60f0361f608bf9359bb74024f0a3510bdb2bf801`. Build with `python -I -B tools/Build-Lfo974.py 60f0361f608bf9359bb74024f0a3510bdb2bf801 LFO-9.7.4.4.zip` from that source.
+- ZIP SHA-256 `e3a8f6be7814b2989d39f0e7153212c4d9734b66f9d991b13bb9cef294a1748a`.
+- Installer SHA-256 `161eb07c3b5961d87acbf464f4a5d0559a4a3ae9ea8dc50b065decd3ff207bf3`.
+- Self-manifest SHA-256 `8d5d2b54c6a1dd9c4b811d88a9e3f479d4dfa2b1f0b15e25ba7557503a782e8f`.
+- Resolve the distribution commit from the immutable v9.7.4.4 tag. It must directly follow the runtime source. Publication time remains unknown until GitHub publishes the release.
+
+Earlier candidate checks and focused replacement verification used Windows PowerShell 5.1. Isolated Windows PowerShell 5.1 acceptance used the verified v9.7.4.3 archive with synthetic installation state. CPU and GPU upgrades preserved the config, private file fixtures, model marker and data including SQLite. UMA used simulated version and model inventory. Verified an automatic rollback, a 90-second default, a 111-second override and 47 recording checks. A separate local SurrealDB 3.3.0 exercise covered the prior schema, read-only admission, repeated import, simulated publication and checksum rejection. No fresh online provision, hardware smoke, Core test or live chat was performed in this phase.
+
+## Installation after publication
+
+Use 64-bit Windows PowerShell 5.1. Close LFO sessions. Follow the [existing prerequisites](RELEASE-v9.7.4.3.md#pinned-installation), including local UMA weights. Upgrade a standard v9.7.4.3 installation with its existing profile. Install v9.7.4.3 first for older supported paths. Keep the same Windows account. Back up the installation and ensure sufficient space for a cold snapshot.
+
+Download Install-LFO9744.ps1, LFO-9.7.4.4.zip and SHA256SUMS from the same [immutable release](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.4.4). Verify the installer against the independently pinned hash in the distribution commit. The installer verifies the archive. Run the following in the download directory only after publication. Use the actual GitHub publication timestamp and the full commit resolved from the approved release tag.
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+$release = Invoke-RestMethod 'https://api.github.com/repos/tomasgal/local-frontier-orchestrator/releases/tags/v9.7.4.4'
+if ($release.tag_name -cne 'v9.7.4.4' -or $release.draft -or $release.prerelease -or !$release.immutable -or !$release.published_at) { throw 'Immutable publication required' }
+$distribution = Read-Host 'Verified release tag commit (40 lowercase hex characters)'
+if ($distribution -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid distribution commit' }
+$pin = '161eb07c3b5961d87acbf464f4a5d0559a4a3ae9ea8dc50b065decd3ff207bf3'
+if ((Get-FileHash .\Install-LFO9744.ps1 -Algorithm SHA256).Hash -ine $pin) { throw 'Installer mismatch' }
+$published = ([datetimeoffset]$release.published_at).UtcDateTime.ToString('o')
+$exe = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+$install = @('-NoProfile','-ExecutionPolicy','Bypass','-File', (Resolve-Path .\Install-LFO9744.ps1).Path, '-PublishedUtc', $published, '-DistributionCommit', $distribution)
+~~~
+
+Choose exactly one profile.
+
+~~~powershell
+# UMA
+& $exe @install -Profile UMA
+if ($LASTEXITCODE) { throw 'Bootstrap failed' }
+# GPU
+& $exe @install -Profile GPU
+if ($LASTEXITCODE) { throw 'Bootstrap failed' }
+# CPU
+& $exe @install -Profile CPU
+if ($LASTEXITCODE) { throw 'Bootstrap failed' }
+~~~
+
+Verify /version, device, model, memory and routing before resuming work. Existing user settings and data stay in place. Retired controls are ignored. Optional graph access requires configured SurrealDB and L3 permissions. First writable graph startup adds missing tables without replacing existing records. A read-only installation needs prior provisioning for the current self-manifest.
 
 ## Rollback to v9.7.4.3
 
