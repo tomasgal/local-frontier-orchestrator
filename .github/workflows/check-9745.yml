@@ -1,0 +1,43 @@
+name: LFO 9745 compatibility and reproducibility
+on:
+  push:
+    branches: [build/maintenance-9745]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          ref: 58c084de83e7f9a21504464e393e5d6fb9a703c2
+          persist-credentials: false
+      - shell: powershell
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
+          foreach($v in '2.0.0','2.4.5'){
+            Save-Module PSReadLine -RequiredVersion $v -Path $pwd -Repository PSGallery -Force
+            $env:TEST_VERSION=$v
+            @'
+          $ErrorActionPreference='Stop'
+          $v=$env:TEST_VERSION
+          Import-Module ".\PSReadLine\$v\PSReadLine.psd1"
+          $source=Get-Content src/QwenChat.ps1 -Raw -Encoding UTF8
+          $start=$source.IndexOf('$editorType=[Microsoft.PowerShell.PSConsoleReadLine]')
+          $end=$source.IndexOf('if ($readLineArity)',$start)
+          $test=$source.Substring($start,$end-$start).TrimEnd().TrimEnd('}')
+          $readLineArity=0
+          . ([scriptblock]::Create($test))
+          $expected=if($v -eq '2.0.0'){2}else{3}
+          if($readLineArity -ne $expected){throw "Unexpected signature $readLineArity"}
+          $readLineArity=0
+          . ([scriptblock]::Create($test.Replace('[Microsoft.PowerShell.PSConsoleReadLine]','[string]')))
+          if($readLineArity -or !$source.Contains('else { $prompt = Read-Host "LFO" }')){throw 'Fallback failed'}
+          '@ | Set-Content check.ps1
+            powershell.exe -NoProfile -NonInteractive -File .\check.ps1
+            if($LASTEXITCODE){throw "Failed $v"}
+          }
+          python tools/Build-Lfo974.py 58c084de83e7f9a21504464e393e5d6fb9a703c2 LFO-9.7.4.5.zip
+          if($LASTEXITCODE){throw 'Build failed'}
+          python tools/Build-Lfo974.py 58c084de83e7f9a21504464e393e5d6fb9a703c2 repeat.zip
+          if($LASTEXITCODE -or (Get-FileHash repeat.zip).Hash -ne (Get-FileHash LFO-9.7.4.5.zip).Hash){throw 'Rebuild mismatch'}
