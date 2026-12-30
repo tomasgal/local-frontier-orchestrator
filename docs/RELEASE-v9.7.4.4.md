@@ -11,11 +11,21 @@ Runtime contract **v9.7.4**. The operator accepted M09 including the CLI and M10
 - Compatible resident models can be reused. The CLI adds a status panel, a shared wait indicator, history navigation and /cl, /re and /ex aliases.
 - Runtime packaging lists dependencies explicitly. Research corpora, experimental runners and developer-only launchers remain outside the ZIP.
 
+## Distribution record
+
+- Runtime source `2838e0bd888628c3807961774531f053ec74b329`. Build with `python -I -B tools/Build-Lfo974.py 2838e0bd888628c3807961774531f053ec74b329 LFO-9.7.4.4.zip` from that source.
+- ZIP SHA-256 `ac09e29eecba2da8f4f567180007b471c32e98145570be74b976250a86e68a84`.
+- Installer SHA-256 `d3dd14f702e85d59e57cb7e1bf83d5174484cbccbdab105308ab5344915f7de2`.
+- Self-manifest SHA-256 `4a2d95540aab6b5e376ad362c8f95da8b8a9bded965fe5bc3dd8604f3b247f1d`.
+- Resolve the distribution commit from the immutable v9.7.4.4 tag. It must directly follow the runtime source. Publication time remains unknown until GitHub publishes the release.
+
+Isolated Windows PowerShell 5.1 acceptance used the verified v9.7.4.3 archive with synthetic installation state. CPU and GPU upgrades preserved the config, private file fixtures, model marker and data including SQLite. UMA used simulated version and model inventory. Verified an automatic rollback, a 90-second default, a 111-second override and 47 recording checks. A separate local SurrealDB 3.3.0 exercise covered the prior schema, read-only admission, repeated import, simulated publication and checksum rejection. No fresh online provision, hardware smoke, Core test or live chat was performed in this phase.
+
 ## Installation after publication
 
 Use 64-bit Windows PowerShell 5.1. Close LFO sessions. Follow the [existing prerequisites](RELEASE-v9.7.4.3.md#pinned-installation), including local UMA weights. Upgrade a standard v9.7.4.3 installation with its existing profile. Install v9.7.4.3 first for older supported paths. Keep the same Windows account. Back up the installation and ensure sufficient space for a cold snapshot.
 
-Download Install-LFO9744.ps1, LFO-9.7.4.4.zip and SHA256SUMS from the same immutable release. Verify the installer against the independently pinned hash in the distribution commit. The installer verifies the archive. Run the following in the download directory only after publication. Use the actual GitHub publication timestamp and the full commit resolved from the approved release tag.
+Download Install-LFO9744.ps1, LFO-9.7.4.4.zip and SHA256SUMS from the same [immutable release](https://github.com/tomasgal/local-frontier-orchestrator/releases/tag/v9.7.4.4). Verify the installer against the independently pinned hash in the distribution commit. The installer verifies the archive. Run the following in the download directory only after publication. Use the actual GitHub publication timestamp and the full commit resolved from the approved release tag.
 
 ~~~powershell
 $ErrorActionPreference = 'Stop'
@@ -23,24 +33,28 @@ $release = Invoke-RestMethod 'https://api.github.com/repos/tomasgal/local-fronti
 if ($release.tag_name -cne 'v9.7.4.4' -or $release.draft -or $release.prerelease -or !$release.immutable -or !$release.published_at) { throw 'Immutable publication required' }
 $distribution = Read-Host 'Verified release tag commit (40 lowercase hex characters)'
 if ($distribution -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid distribution commit' }
-$pin = Read-Host 'Trusted installer SHA-256 from the approved distribution'
+$pin = 'd3dd14f702e85d59e57cb7e1bf83d5174484cbccbdab105308ab5344915f7de2'
 if ((Get-FileHash .\Install-LFO9744.ps1 -Algorithm SHA256).Hash -ine $pin) { throw 'Installer mismatch' }
 $published = ([datetimeoffset]$release.published_at).UtcDateTime.ToString('o')
-$install = @{PublishedUtc=$published; DistributionCommit=$distribution}
+$exe = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+$install = @('-NoProfile','-ExecutionPolicy','Bypass','-File', (Resolve-Path .\Install-LFO9744.ps1).Path, '-PublishedUtc', $published, '-DistributionCommit', $distribution)
 ~~~
 
 Choose exactly one profile.
 
 ~~~powershell
 # UMA
-.\Install-LFO9744.ps1 -Profile UMA @install
+& $exe @install -Profile UMA
+if ($LASTEXITCODE) { throw 'Bootstrap failed' }
 # GPU
-.\Install-LFO9744.ps1 -Profile GPU @install
+& $exe @install -Profile GPU
+if ($LASTEXITCODE) { throw 'Bootstrap failed' }
 # CPU
-.\Install-LFO9744.ps1 -Profile CPU @install
+& $exe @install -Profile CPU
+if ($LASTEXITCODE) { throw 'Bootstrap failed' }
 ~~~
 
-Use a clean Windows PowerShell process with process-only execution policy bypass if required. Verify /version, device, model, memory and routing before resuming work. Existing user settings and data stay in place. Retired controls are ignored. Optional graph access requires configured SurrealDB and L3 permissions. First writable graph startup adds missing tables without replacing existing records. A read-only installation needs prior provisioning for the current self-manifest.
+Verify /version, device, model, memory and routing before resuming work. Existing user settings and data stay in place. Retired controls are ignored. Optional graph access requires configured SurrealDB and L3 permissions. First writable graph startup adds missing tables without replacing existing records. A read-only installation needs prior provisioning for the current self-manifest.
 
 ## Rollback to v9.7.4.3
 

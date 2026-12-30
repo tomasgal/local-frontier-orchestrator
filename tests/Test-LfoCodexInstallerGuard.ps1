@@ -25,7 +25,7 @@ if ($matches.Count -ne 1) {
 $blockText = $matches[0].Extent.Text
 $hashPosition = $blockText.IndexOf('Get-Sha256 $codexInstaller', [StringComparison]::Ordinal)
 $verifyPosition = $blockText.IndexOf('Assert-Lfo ($actualCodexInstallerSHA256 -ceq $CodexInstallerSHA256)', [StringComparison]::Ordinal)
-$executePosition = $blockText.IndexOf('$installProc=Start-Process powershell.exe', [StringComparison]::Ordinal)
+$executePosition = $blockText.IndexOf('$installProc=Start-Process $nativePowerShell', [StringComparison]::Ordinal)
 if ($hashPosition -lt 0 -or $verifyPosition -lt $hashPosition -or $executePosition -lt $verifyPosition) {
     throw 'Missing or reordered bootstrap hash check; refusing to test a different code path.'
 }
@@ -38,6 +38,7 @@ $codexInstaller = Join-Path $testRoot 'synthetic-installer.ps1'
 $CodexInstallerUrl = 'mock://codex-installer'
 $script:MockPayload = 'LFO_TEST_DATA_ONLY_NOT_EXECUTABLE_INSTALLER'
 $script:MockStartProcessCalls = 0
+$nativePowerShell=Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
 
 # These functions shadow the real network and process execution commands inside the extracted block.
 function Info { param([string]$Text) }
@@ -51,6 +52,7 @@ function Invoke-WebRequest {
 function Start-Process {
     param([Parameter(Position = 0)][string]$FilePath, [switch]$Wait,
         [switch]$PassThru, [switch]$NoNewWindow, [string[]]$ArgumentList)
+    if ($FilePath -ine $nativePowerShell -or $ArgumentList[-1] -cne $codexInstaller) { throw 'Unexpected installer target.' }
     $script:MockStartProcessCalls++
     return [pscustomobject]@{ ExitCode = 0 }
 }
